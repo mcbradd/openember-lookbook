@@ -21,7 +21,7 @@ async function inspect(browser,[width,height,deviceScaleFactor,hasTouch]){
  const activate=async el=>hasTouch?el.tap():el.click()
  const report=[]
  const count=await p.locator('#strip button').count()
- assert.equal(count,7)
+ assert.equal(count,8)
  for(let i=0;i<count;i++){
    const button=p.locator('#strip button').nth(i)
    const name=(await button.getAttribute('aria-label')).slice(3)

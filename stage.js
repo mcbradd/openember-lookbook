@@ -6,7 +6,8 @@ const scenes=[
   async()=> (await import('./redline.js?v=32')).createRedline,
   async()=> (await import('./monolith.js?v=21')).createMonolith,
   async()=> (await import('./eclipse.js?v=21')).createEclipse,
-  async()=> (await import('./bloom.js?v=21')).createBloom
+  async()=> (await import('./bloom.js?v=21')).createBloom,
+  async()=> (await import('./orrery.js?v=1')).createOrrery
 ]
 
 export function createStage(canvas){

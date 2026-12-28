@@ -281,7 +281,7 @@ dialog p + p {margin-top:14px}
 .bar nav .contact {background:#0002}
 @media (hover:hover) {.bar nav .contact:hover {background:var(--ink)}}
 @media(max-aspect-ratio:1/1),(max-width:770px) and (min-height:560px) {
-  #strip {display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+  #strip {display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}
   #strip button {width:100%;aspect-ratio:1.6}
 }
 
@@ -314,6 +314,8 @@ dialog p + p {margin-top:14px}
 #stepBack svg {transform:rotate(180deg)}
 .labLinks {gap:24px;margin-top:9px}
 .labLinks button {min-height:44px;font-size:14px;color:#fff}
+.labLinks a {display:inline-flex;align-items:center;min-height:44px;pointer-events:auto;font-size:13px;color:#ffb493;text-decoration:underline;text-underline-offset:4px}
+#studio:not(.orrery) .labLinks a,#lab.live .labLinks a {display:none}
 .labLinks svg {width:17px;height:17px;color:#ffa075}
 #lab:not(.live) .dials,#lab.live .passes,#lab.live #description,#lab:not(.live) #restore {display:none}
 #lab.live .notes h3 {font-size:clamp(23px,2.4vw,44px);max-width:16em;text-wrap:balance;line-height:1.15}
@@ -426,12 +428,12 @@ dialog p + p {margin-top:14px}
 }
 
 @media(min-aspect-ratio:1.001) and (min-width:771px) {
-  #strip {left:54%;width:min(56vw,calc(100% - 326px));display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+  #strip {left:54%;width:min(56vw,calc(100% - 326px));display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}
   #strip button {width:100%}
 }
 @media(max-width:770px) and (max-height:559px) and (orientation:landscape) {
   #strip {left:50%;gap:6px}
-  #strip button {width:min(6vw,calc((89vw - 226px)/7))}
+  #strip button {width:min(6vw,calc((89vw - 226px)/8))}
   .count {display:none}
 }
 
@@ -463,32 +465,50 @@ dialog p + p {margin-top:14px}
   #hero .tag:has(#sequence:not([hidden]))::before {display:none}
 }
 #transport :focus-visible {outline-offset:0;border-radius:24px}
-#studio.cinema.redline #stage {
+#studio.cinema:is(.redline,.orrery) #stage {
   --margin:max(8px,env(safe-area-inset-left),env(safe-area-inset-right));
   --reserve:max(calc(54px + max(20px,env(safe-area-inset-top))),calc(56px + max(12px,env(safe-area-inset-bottom))));
-  width:min(calc(100% - 2 * var(--margin)),calc((100dvh - 2 * var(--reserve)) * 25 / 11));
-  aspect-ratio:25/11;
+  --ratio:25 / 11;
+  width:min(calc(100% - 2 * var(--margin)),calc((100dvh - 2 * var(--reserve)) * var(--ratio)));
+  aspect-ratio:var(--ratio);
 }
-#studio.redline #transport {
+#studio.cinema.orrery #stage {--ratio:16 / 9}
+#studio:is(.redline,.orrery) #transport {
   width:min(560px,calc(100% - 2 * max(8px,env(safe-area-inset-left),env(safe-area-inset-right))));
   bottom:max(12px,env(safe-area-inset-bottom));
 }
 @media(orientation:landscape) and (max-height:560px) {
-  #studio.cinema.redline #stage {
+  #studio.cinema:is(.redline,.orrery) #stage {
     top:env(safe-area-inset-top);
     bottom:calc(52px + max(12px,env(safe-area-inset-bottom)));
-    width:min(calc(100% - 2 * var(--margin)),calc((100dvh - env(safe-area-inset-top) - 52px - max(12px,env(safe-area-inset-bottom))) * 25 / 11));
+    width:min(calc(100% - 2 * var(--margin)),calc((100dvh - env(safe-area-inset-top) - 52px - max(12px,env(safe-area-inset-bottom))) * var(--ratio)));
   }
-  #studio.cinema.redline #exit {top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}
+  #studio.cinema:is(.redline,.orrery) #exit {top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}
 }
-#studio.redline #transport button {min-height:44px}
-#studio.redline #seek {height:44px;margin-block:0}
+#studio:is(.redline,.orrery) #transport button {min-height:44px}
+#studio:is(.redline,.orrery) #seek {height:44px;margin-block:0}
 #sound {min-width:44px}
 #sound[aria-pressed=true] {color:var(--fire)}
 #sound[aria-busy=true] {opacity:.7}
-#studio.redline #hero .tag:has(#sequence:not([hidden])) {display:flex}
+#studio:is(.redline,.orrery) #hero .tag:has(#sequence:not([hidden])) {display:flex}
 @media(max-width:420px) {
-  #studio.redline #transport {gap:6px;padding-right:10px}
-  #studio.redline #transport #roll {width:34px}
-  #studio.redline #transport button {font-size:12px}
+  #studio:is(.redline,.orrery) #transport {gap:6px;padding-right:10px}
+  #studio:is(.redline,.orrery) #transport #roll {width:34px}
+  #studio:is(.redline,.orrery) #transport button {font-size:12px}
+}
+#studio.orrery #lab.live :is(.dial,.energy) {grid-template-columns:8em minmax(40px,1fr) 3em}
+@media(max-width:560px), (max-height:560px) and (orientation:landscape) {
+  #studio.orrery .labLinks {gap:12px}
+  #studio.orrery .labLinks a {font-size:12px}
+}
+@media(max-height:560px) and (orientation:landscape) {
+  #studio.orrery .labLinks a {min-height:36px}
+}
+@media(max-width:380px) {
+  #studio.orrery .labLinks {gap:9px}
+  #studio.orrery .labLinks button {gap:5px}
+}
+@media(max-height:485px) and (orientation:portrait) {
+  #studio.orrery #hero .tag {font-size:0;gap:0}
+  #studio.orrery #hero .tag::before {display:none}
 }

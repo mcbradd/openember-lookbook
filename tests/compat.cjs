@@ -25,7 +25,7 @@ async function verify(engine,mode){
     await page.waitForSelector(ready)
     await page.waitForLoadState('load')
     assert.equal(await page.locator('video').getAttribute('src'),null)
-    for(let i=0;i<7;i++){
+    for(let i=0;i<8;i++){
       await page.locator('#strip button').nth(i).click()
       await page.waitForSelector(ready)
       await page.locator('#poster').evaluate(img=>img.decode())

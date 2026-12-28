@@ -5,7 +5,7 @@ const assert = require('node:assert/strict')
 const { writeFileSync } = require('node:fs')
 const site = process.env.SITE || 'http://127.0.0.1:8241/'
 const capture = process.argv.includes('--capture')
-const names = ['ashfall','undertow','flux','redline','monolith','eclipse','bloom']
+const names = ['ashfall','undertow','flux','redline','monolith','eclipse','bloom','orrery']
 
 async function test(browser){
   const errors = []
@@ -19,7 +19,7 @@ async function test(browser){
   await page.waitForSelector('#studio.ready')
   assert.equal(await page.locator('#toggle').getAttribute('aria-label'),'Resume motion')
   await page.evaluate(async()=>{
-    const {createStage} = await import('./stage.js?v=32')
+    const {createStage} = await import('./stage.js?v=33')
     window.target = document.createElement('canvas')
     window.stage = createStage(window.target)
   })
@@ -98,7 +98,7 @@ async function test(browser){
           const small=suffix==='sm'
           target.width=small?360:1800
           target.height=small?160:800
-          stage.draw([1.4,2.2,1.6,1.8,1.6,1.2,1.6][index],0,0,small?0:Number(suffix.at(-1)))
+          stage.draw([1.4,2.2,1.6,1.8,1.6,1.2,1.6,0][index],0,0,small?0:Number(suffix.at(-1)))
           return target.toDataURL('image/webp',small?.82:.9)
         },{suffix,index})
         assert(data.startsWith('data:image/webp;base64,'))

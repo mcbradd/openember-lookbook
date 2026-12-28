@@ -37,6 +37,11 @@ const shots=[
     alt:'A coral flower unfolds around a cluster of golden stamens.',
     detail:'Turn the light to move the shadows between petals and catch dew on their veins. A tap shakes pollen from the tips of the stamens.',
     action:'Drag to turn the flower and see how the petals overlap.'
+  },{
+    name:'Orrery', frames:360, loop:true, focus:64, technique:'Mechanical motion & solar flares',
+    alt:'A mechanical orrery surrounds a glowing sun with nested brass rings.',
+    detail:'Tilt the gimbals to change how the rings cross the sun. Turn the window light to trace the edges of the metal.',
+    action:'Drag to orbit the rings and tap for a solar burst.'
   }
 ]
 const directions=[
@@ -46,9 +51,10 @@ const directions=[
   ['Light the rain','Drag to orbit. Flash the headlights with a tap.','Rain angle'],
   ['Steer the wind','Tap to call lightning. Drag to orbit the ring.','Wind'],
   ['Bend the light','Tap to send a flare inward. Drag to orbit the disc.','Inclination'],
-  ['Open the petals','Tap to release pollen. Drag to turn the flower.','Sun angle']
+  ['Open the petals','Tap to release pollen. Drag to turn the flower.','Sun angle'],
+  ['Move the rings','Drag or use WASD to orbit. Tap or press F for a solar burst.','Window light']
 ]
-const amount=$('#amount'),amountNames=['Lava flow','Approach','Trail length','Runoff','Pull','Gravity','Unfurl']
+const amount=$('#amount'),amountNames=['Lava flow','Approach','Trail length','Runoff','Pull','Gravity','Unfurl','Gimbal travel']
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
 let playing=!motion.matches, index=0, stage, ready=false, fallback=false
 let time=0, last=0, raf=0, pass=0, token=0, quality=1, timings=[], budget
@@ -67,7 +73,7 @@ const shotFromHash=()=>Math.max(0,names.indexOf(location.hash.slice(1).toLowerCa
 const thumbs=$$('#strip button')
 const imagePath=()=>{
   const saved='-pass'+pass
-  return names[index]+saved+'.webp?v='+(index===3?32:21)
+  return names[index]+saved+'.webp?v='+(index===7?1:index===3?32:21)
 }
 const inspecting=()=>!lab.hidden
 
@@ -75,7 +81,7 @@ function sizeStage(){
   const area=cinema?$('#stage'):studio
   const w=area.clientWidth,h=area.clientHeight
   const portrait=Math.min(1,Math.max(0,(1-w/h)*2))
-  const shift=portrait*[0,.092,0,.136,.092,.07,.07][index]
+  const shift=portrait*[0,.092,0,.136,.092,.07,.07,.07][index]
   const span=Math.min(1,.46+w/h*.51)-shift*1.96
   poster.style.height=(span*100)+'%'
   poster.style.top=(shift*100)+'%'
@@ -166,7 +172,11 @@ async function show(i,update=true,launch=false){
   $('#sequence').hidden=true
   const shot=shots[index], name=names[index]
   studio.classList.toggle('redline',index===3)
-  $('#sequence').lastChild.textContent=index===3?'Play shot':'Play 10s shot'
+  studio.classList.toggle('orrery',index===7)
+  $('#explore').title=index===7?'WASD to orbit, F for a solar burst':''
+  $('#sequence').title=index===7?'WASD to orbit during playback':''
+  $('#roll').title=$('#sequence').title
+  $('#sequence').lastChild.textContent=index===3?'Play shot':index===7?'Play 15s shot':'Play 10s shot'
   ready=false
   resetControls()
   quality=1
@@ -196,7 +206,7 @@ async function show(i,update=true,launch=false){
   sizeStage()
   if(fallback)return
   try{
-    const {createStage}=await import('./stage.js?v=32')
+    const {createStage}=await import('./stage.js?v=33')
     if(ticket!==token)return
     if(!stage)stage=createStage(canvas)
     if(!await stage.select(index)||ticket!==token)return
@@ -212,6 +222,7 @@ async function show(i,update=true,launch=false){
 
 function updateNotes(){
   $('#amountName').textContent=amountNames[index]
+  $('[for="intensity"]').textContent=index===7?'Flare strength':'Intensity'
   $('[data-pass="4"]').hidden=false
   $('#steerName').textContent=directions[index][2]
   $('#credit').textContent=directing()?directions[index][0]:'Procedural 3D · WebGL 2'
@@ -285,9 +296,15 @@ function stopSource(){
   origin=clock()-elapsed
 }
 function advanceShot(){
-  elapsed=Math.min(shotDuration(),Math.max(elapsed,clock()-origin))
+  const duration=shotDuration()
+  elapsed=Math.max(elapsed,clock()-origin)
+  if(shots[index].loop&&elapsed>=duration){
+    origin+=Math.floor(elapsed/duration)*duration
+    elapsed%=duration
+  }
+  elapsed=Math.min(duration,elapsed)
   time=Math.min(elapsed,shots[index].frames/fps)
-  if(elapsed>=shotDuration()){
+  if(elapsed>=duration){
     playing=false
     stopSource()
   }
@@ -508,6 +525,10 @@ studio.addEventListener('pointerdown',e=>{
   studio.setPointerCapture(e.pointerId)
   move(e)
 })
+function burst(x,y){
+  const age=index===7&&!playing?.14:0
+  tap={time:time-age,x,y}
+}
 function endStroke(e){
   if(!drag||e.pointerId!==drag.id)return
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
@@ -515,15 +536,35 @@ function endStroke(e){
     Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.65
   if(e.type==='pointerup'&&Math.hypot(dx,dy)<7){
     const r=studio.getBoundingClientRect()
-    if(!cinema)tap={time,x:(e.clientX-r.left)/r.width,y:1-(e.clientY-r.top)/r.height}
+    if(!cinema)burst((e.clientX-r.left)/r.width,1-(e.clientY-r.top)/r.height)
   }
   drag=null
   if(swipe)show(index-Math.sign(dx))
   else if(!playing)render()
 }
 for(const type of ['pointerup','pointercancel','lostpointercapture'])studio.addEventListener(type,endStroke)
+function orbitKey(e){
+  if(index!==7||!ready||e.isComposing||e.shiftKey||e.defaultPrevented)return
+  if(!e.target.closest('button,input[type="range"]')||!studio.contains(e.target))return
+  if(cinema&&!e.target.closest('#transport,#exit'))return
+  if(!cinema&&(!inspecting()||!directing()))return
+  switch(e.key){
+    case 'a': yaw-=.12;break
+    case 'd': yaw+=.12;break
+    case 'w': pitch-=.1;break
+    case 's': pitch+=.1;break
+    case 'f':
+      if(cinema||e.repeat)return
+      burst(.5,.5)
+      break
+    default:return
+  }
+  e.preventDefault()
+  if(!playing)render()
+}
 document.addEventListener('keydown',e=>{
   if($('dialog[open]')||e.ctrlKey||e.metaKey||e.altKey)return
+  orbitKey(e)
   if(e.key==='Escape'){
     if(inspecting())inspect(false)
     else if(!$('#exit').hidden)immersive(false)
