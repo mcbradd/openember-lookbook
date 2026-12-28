@@ -12,6 +12,8 @@ The helmet has a strong silhouette. At the baseline, its entire visible side com
 - Carve molten channels into a height field. Tie the light on the surrounding basalt to the same advected heat value as the flowing crust. Send hot fragments from the crater into a wind-sheared plume.
 - Look across the visor at a shallow angle. Move the camera and check that the reflected crater slides across the glass while scratches remain fixed to the surface. Scatter and cool embers against the moving shell.
 
+**Current build** · Ashfall now traces the terrain from the camera and from the curved visor. Turn the shell to inspect the pressure seal, fasteners, hoses and pack. The eruption responds to a tap. Nearby sparks slide over an ellipsoid fitted to the exterior. Small projections such as individual bolts have no separate collision shapes.
+
 ### Undertow
 
 At the baseline, eight thin strips move independently, but the far fin and mouth inherit the original perspective. The diver is part of a texture. Caustic lines follow screen coordinates. The eye can blink, yet there is no eyeball behind the lids.

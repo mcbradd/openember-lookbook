@@ -19,7 +19,7 @@ async function test(browser){
   await page.waitForSelector('#studio.ready')
   assert.equal(await page.locator('#toggle').getAttribute('aria-label'),'Resume motion')
   await page.evaluate(async()=>{
-    const {createStage} = await import('./stage.js?v=5')
+    const {createStage} = await import('./stage.js?v=6')
     window.target = document.createElement('canvas')
     window.stage = createStage(window.target)
   })
@@ -62,7 +62,7 @@ async function test(browser){
       }
       const a=frame(1.6),split=frame(1.6,3)
       return {
-        ...(index===2?{pulse:changed(a,frame(1.6,0,.65,0,{x:.62,y:.6}))}:{}),
+        ...(index===0||index===2?{pulse:changed(a,frame(1.6,0,.65,0,{x:.62,y:.6,time:1.6}))}:{}),
         motion:changed(a,frame(2.2)),
         orbit:changed(a,frame(1.6,0,.65,1.28)),
         control:changed(frame(1.6,0,0),frame(1.6,0,1)),
@@ -73,12 +73,12 @@ async function test(browser){
     },index)
     console.log(name,stats)
     assert(stats.motion>1000 && stats.control>100 && stats.left>500 && stats.right<10)
-    if(index===2)assert(stats.pulse>500)
+    if(index===0||index===2)assert(stats.pulse>500)
     assert(stats.mesh>1000)
-    if(index===1||index===2||index>=5)assert(stats.orbit>10000)
+    if(index<=2||index>=5)assert(stats.orbit>10000)
     if(capture && (!process.env.SHOT || process.env.SHOT.split(',').includes(name))){
       assert.equal(new URL(site).hostname,'127.0.0.1')
-      for(const suffix of index===1||index===2||index>=5?['pass0','pass1','pass2','sm']:['pass0','pass2','sm']){
+      for(const suffix of index<=2||index>=5?['pass0','pass1','pass2','sm']:['pass0','pass2','sm']){
         const data=await page.evaluate(({suffix,index})=>{
           const small=suffix==='sm'
           target.width=small?360:1800

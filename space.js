@@ -8,6 +8,7 @@ uniform sampler3D field;
 uniform float time,amount,energy,steering,split;
 uniform int pass;
 uniform vec2 resolution,pointer,orbit;
+uniform vec3 strike;
 const float TAU=6.28318530718;
 float sat(float v){return clamp(v,0.,1.);}
 float sq(float x){return x*x;}
@@ -61,7 +62,7 @@ export function createSpace(gl,field,layers){
     }
     return {p,u,draw}
   })
-  return (time,x,y,pass,energy,{amount=.65,steering=.5,yaw=0,pitch=0,split=.5})=>{
+  return (time,x,y,pass,energy,{tap,amount=.65,steering=.5,yaw=0,pitch=0,split=.5})=>{
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.bindVertexArray(null)
@@ -81,6 +82,7 @@ export function createSpace(gl,field,layers){
       if(u.resolution)gl.uniform2f(u.resolution,w,h)
       if(u.orbit)gl.uniform2f(u.orbit,yaw,pitch)
       if(u.pointer)gl.uniform2f(u.pointer,x,y)
+      if(u.strike)gl.uniform3f(u.strike,tap?.x??0,tap?.y??0,tap?time-tap.time:10)
       for(const [k,v] of Object.entries({time,amount,steering,energy,split}))
         if(u[k])gl.uniform1f(u[k],v)
       if(draw)draw(gl,Math.min(w,h)<650,pass,u)
