@@ -1,7 +1,7 @@
 // All clocks are absolute. Instance IDs address regular birth times in the
 // chassis history, so scrubbing neither moves deposits nor advances an RNG.
 import {rainField} from './redline-rain.js?v=1'
-import {redlineDynamics,redlineMotion} from './redline-motion.js?v=10'
+import {redlineDynamics,redlineMotion} from './redline-motion.js?v=11'
 
 // The motion spline already supplies total rear heat. Split that source
 // by instantaneous wheel losses (newtons times metres per second). A
@@ -9,7 +9,7 @@ import {redlineDynamics,redlineMotion} from './redline-motion.js?v=10'
 const workHz=10,workSamples=48,workNow=workSamples-2
 const workTicks=15*workHz
 const tireWork=new Float32Array(workSamples+workTicks)
-// The two rounded side outlets each have a 0.050 m² throat. Sample
+// The two rounded side outlets each have a 0.050 mÂ² throat. Sample
 // discharge speed in m/s and the sprung pose on the same 10 Hz clock
 // as the tire work. These droplets stay airborne for under 0.4 s.
 const ductSamples=6,ductNow=ductSamples-2
@@ -79,7 +79,7 @@ void outletMist(){
                 .348+state.w+1.091*side*sin(roll)+up*cos(roll),
                 .235*cos(pitch)-.052*sin(pitch));
  vec4 pose=history(age);
- // Quadratic drag in still air: integrate dv/dt = -v²/L.
+ // Quadratic drag in still air: integrate dv/dt = -vÂ²/L.
  float travel=.58*log(1.+age*state.x/.58);
  float carry=(1.-exp(-6.5*age))/6.5;
  float seed=hash(917.+tick*3.+side);
@@ -118,7 +118,9 @@ void tailMist(){
  vec3 v=normalize(worldToCar(camera())-vec3(.706*side,.549-chassisDrop,-2.70));
  float along=smoothstep(.80,.966,-v.z);
  radii=vec3(.48,.188,.48);
- absorb=.81046*history(.106).w*brake*along;
+ // A strong crossflow strips coarse spray from the exposed lens.
+ float crossflow=smoothstep(7.1,9.,(turn(yaw)*speedAt(.045,vec3(0.,.42,-2.38)).xz).x);
+ absorb=.81046*history(.106).w*brake*along*(1.-.893*crossflow*smoothstep(.788,.898,-v.z));
  dye=vec3(1.84,.175,.232);
 }
 // Wind strips a film off the lamp return and into the lip of the wet
@@ -156,10 +158,14 @@ void guideMist(){
    absorb=work*brake*rear*peel*mix(.752,1.61,oblique);
    dye=vec3(1.71429,.25289,.35289);
  }else{
-   origin=carToWorld(vec3(.432*side,.818,-2.53));
-   radii=vec3(.605,.248,.22);
-   absorb=work*brake*rear*crosswind*mix(.671,.12665,flow)*(1.-dry);
-   dye=mix(vec3(1.071,.517,.561),vec3(.928,.034,.06),flow);
+   // Flow along the underside of the wing spreads the illuminated
+   // water laterally. Only the scattering response depends on view.
+   float wake=flow*crosswind;
+   float lip=wake*smoothstep(.76,.946,-view.z);
+   origin=carToWorld(vec3((.432-.055*wake)*side,.818+.01*wake,-2.53-.034*wake));
+   radii=vec3(.605+.134*wake,.248-.108*wake,.22);
+   absorb=work*brake*rear*crosswind*mix(.671,.12665+.503*lip,flow)*(1.-dry);
+   dye=mix(vec3(1.071,.517,.561),vec3(.928,.034,.06)+vec3(.992,.222,.276)*lip,flow);
  }
 }
 void lingeringMist(){
@@ -627,6 +633,19 @@ void tireVapor(){
  if(low){
    dye+=vec3(.07618,.0078,.04226)*slow;
    absorb*=1.+slow*.5282;
+   // A thin tire film separates into droplets under lateral shear.
+   // Coarse water falls out quickly, leaving fine mist in suspension.
+   float spin=abs(pose.z-history(age+.05).z)/.05;
+   float shear=finale*smoothstep(2.11,2.41,spin);
+   float fallout=shear*smoothstep(.304,.466,age);
+   absorb*=1.-.725*fallout;
+   float sheet=shear*smoothstep(.095,.29,age);
+   // As the sheet mixes, it thickens and drifts back to the road.
+   float loft=sheet*(1.-smoothstep(.41,.9,age));
+   radii.y*=1.-.515*loft;
+   origin.y+=.165*loft;
+   absorb*=1.+.18*sheet-.266*fallout;
+   dye+=vec3(.022,.11,.078)*sheet;
  }
  absorb*=max(.16,1.+response.a);
 }
@@ -818,9 +837,13 @@ void main(){
    float dipped=group*.49*smoothstep(.08,.35,lamp);
    // At the far corner the dipped units overlap. Their shared
    // forward lobe scatters through a longer column of mist.
-   float scatter=.471*exp(-sq((uv.x+.265)*4.9)-sq((uv.y+.017)*7.88));
+   float scatter=.471*exp(-sq((uv.x+.259)*4.9)-sq((uv.y+.029)*7.88));
    scatter+=.4*exp(-sq((uv.x+.034)*5.1)-sq((uv.y-.022)*12.7));
-   bright=mix(bright,(scatter+.026*mist)*smoothstep(.05,.878,beam)+.29*core,sideScatter);
+   // The outer lobe fills before the core reaches full output. The
+   // same weather attenuation that limits the beam limits this spill.
+   float transmission=clamp(beam/max(.805*lamp,.05),0.,1.);
+   float scatterPower=smoothstep(.05,.878,beam)*(1.+1.5*sat(lamp)*(1.-sat(lamp)))*mix(1.,transmission,.95);
+   bright=mix(bright,(scatter+.026*mist)*scatterPower+.29*core,sideScatter);
    dipped*=1.-.72*sideScatter;
    // A little residual scatter from the warmed glass remains as
    // the dipped bank powers down on the return.
@@ -870,6 +893,7 @@ out vec2 ribbon;
 out float intensity;
 out float moisture;
 out float lateral;
+out vec2 guide;
 void main(){
  float f=shotTime*24.;
  // Empirical shutter envelopes for the two turns and their short echo.
@@ -898,7 +922,7 @@ void main(){
  if(fog){
    float reach=.431*(1.-exp(-age*16.));
    p.xz+=turn(-pose.z)*vec2(.047*side,-reach);
-   lift+=.232;
+   lift+=.228;
  }
  // The older, suspended lobe settles faster in the inside wake.
  float wide=smoothstep(222.,237.,f);
@@ -916,6 +940,18 @@ void main(){
  float settle=second*returning;
  p.y+=settle*(-.0600+u*.1536)*sin(u*3.14159);
  width-=settle*.0026;
+ // A lamp facing the observer sends a narrow direct return through
+ // the spray. The broader reflected component survives on the far side.
+ vec2 axis=turn(-pose.z)*vec2(0.,-1.);
+ vec2 observer=normalize(camera()-p).xz;
+ float alignment=dot(observer,axis);
+ vec3 viewFromTail=normalize(worldToCar(camera())-vec3(0.,.688,-2.46));
+ float passing=1.-smoothstep(.08,.54,viewFromTail.x);
+ float direct=second*passing*smoothstep(.451,.878,alignment);
+ float flank=dot(observer,vec2(-axis.y,axis.x));
+ float leading=smoothstep(-.64,.47,flank);
+ width*=1.-direct*mix(.14,.42,leading);
+ p.y+=.052*direct*(1.-exp(-10.*age))*(1.-smoothstep(.29,.606,age));
  p.y+=signY*width;
  ribbon=vec2(signY,u);
  float shutter=.41+.174*returning+.07*(1.-smoothstep(288.,296.,f));
@@ -928,6 +964,10 @@ void main(){
  float transverse=abs(drift.x-drift.z*view.x/min(-.01,view.z));
  intensity*=smoothstep(.03,1.07,transverse);
  intensity*=tip==2?.23+.56*returning:1.;
+ // Scattered light dies as the film separates from the moving guide.
+ intensity*=1.-direct*mix(.632,.97,leading)*smoothstep(.189,.629,age);
+ guide=vec2(second*passing*smoothstep(.12,.56,alignment),age);
+ intensity*=1.-.36*direct*leading*smoothstep(.114,.324,age);
  gl_Position=project(p);
 }
 `
@@ -937,6 +977,7 @@ in vec2 ribbon;
 in float intensity;
 in float moisture;
 in float lateral;
+in vec2 guide;
 out vec4 pixel;
 void main(){
  if(before())discard;
@@ -973,6 +1014,10 @@ void main(){
  float film=mist*(1.-smoothstep(.028,.273,u));
  tint.r+=4.31*film-.395*mist;
  core.r*=1.-.248*mist;
+ // Fresh, backlit droplets scatter more neutral light than the older streak.
+ float young=guide.x*(1.-smoothstep(.052,.432,guide.y));
+ tint.gb+=vec2(.092,.105)*young;
+ core.gb+=vec2(.052)*young;
  vec3 rgb=(max(vec3(0.),tint)*broad+core*line)*intensity*fade;
  // The slow sweep has more blue scatter because the traversed bank
  // is denser. The delivery from each guide remains depth-tested.
@@ -980,6 +1025,7 @@ void main(){
  float absorption=(.346+.1344*side)*rgb.r*scatter;
  // The near bank attenuates the lamp reflection while scattering neutral light.
  float haze=(2.4483-.02132*fresh)*mist*intensity*broad*fade;
+ haze+=.225*young*rgb.r;
  pixel=vec4(rgb+vec3(.49,.0,.0)*absorption,absorption+haze);
 }
 `

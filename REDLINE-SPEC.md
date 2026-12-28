@@ -2,7 +2,7 @@
 
 **Release criterion.** In the [live shot](https://mcbradd.github.io/openember-lookbook/?shot=redline), each of the six measured categories must stay strictly below 5% error. The implementation must also pass the interaction, rendering, performance and visual checks below. This document defines the target. A release report must supply the results. Missing evidence leaves the corresponding claim open.
 
-**Current interpretation.** The reconstruction assumes a fictional fan-assisted prototype to fit the close pass. It reverses the previous steering assumption at frames 284–287. The clip supports a wider visible rim there. It provides no direct evidence of powered extraction, tire forces or a unique steering history. The [eleventh review](#eleventh-review-of-steering-and-load) explains the revised assumptions, tests and remaining disagreements. The [twelfth review](#twelfth-review-of-shutter-continuity-and-reflections) covers the revised steering, shutter and reflections. The original camera marks pass. The tower moves in the wrong direction during parts of the return, which reopens the camera verdict. Earlier reports describe their own revisions.
+**Current interpretation.** The reconstruction assumes a fictional fan-assisted prototype to fit the close pass. It reverses the previous steering assumption at frames 284–287. The clip supports a wider visible rim there. It provides no direct evidence of powered extraction, tire forces or a unique steering history. The [eleventh review](#eleventh-review-of-steering-and-load) explains the revised assumptions, tests and remaining disagreements. The [twelfth review](#twelfth-review-of-shutter-continuity-and-reflections) covers the revised steering, shutter and reflections. The [thirteenth review](#thirteenth-review-of-launch-and-camera-motion) records the launch preload assumption, the revised tower motion and the remaining grip, camera and lighting gaps. Earlier reports describe their own revisions.
 
 ## Inspect the construction
 
@@ -209,6 +209,21 @@ Round twelve preserves the active assignments. The original integration and tech
 | Independent physical review | `gpt-6.3-astra` | xhigh | Challenge approach steering, rolling speed, tire force allocation and phase continuity. Compare the alternative trajectory separately from the final fit. |
 | Camera study | `gpt-6.3-astra` | xhigh | Investigate the conflict between rigid fixture registration and the camera path with the existing vehicle kinematics. The study is separate from the released camera. |
 
+Round thirteen keeps all ongoing assignments and their effort levels. The camera study now contributes the shared return path. No running worker changed model.
+
+| Owner | Model | Effort | Assignment |
+| --- | --- | --- | --- |
+| Coordinator and auditor | `gpt-6.3-astra` | Ultra | Coordinate and independently audit the assembly, photographic comparisons, live player and release decision. No implementation. |
+| Camera | `gpt-6.3-astra` | xhigh | Fit the shared camera path, fixed beacon and rail observations. Measure speed, direction, fixture registration and sensitivity. |
+| Launch motion | `gpt-6.3-astra` | Max | Fit the sprung-body response, bound its stroke, check pressure and power and preserve the planted wheels and trajectory. |
+| Coachwork | `gpt-6.3-astra` | Max | Build the roof intake, carrier and duct returns. Check glazing and wheel clearance, hardware, shoulder and aperture. |
+| Wet optics | `gpt-6.3-astra` | High | Revise the ground reflection and glare for the moving lamp and camera. Verify pool boundaries, color and viewing-angle sensitivity. |
+| Layered finish | `gpt-6.3-astra` | xhigh | Refine lacquer, metallic grain and light from the lamp housing across the lift and closing views. |
+| Effects | `gpt-6.3-astra` | Max | Adjust the spinning wake, low mist and illuminated trails. Verify opacity, motion, depth order and cues. |
+| Independent physical review | `gpt-6.3-astra` | xhigh | Audit forces, energy, center-of-mass sensitivity, accumulator and clearances. |
+| Independent visual review | `gpt-6.3-astra` | High | Compare calibrated frames and motion, challenge the visibility and photometry claims and inspect regressions. |
+| Integration and release | `gpt-6.3-astra` | Max | Integrate the approved modules, write the launch and tower regression, maintain the specification, refresh previews and verify local and public builds. |
+
 ### Integration sequence
 
 1. Freeze the source split, shot clock, units, landmarks, component IDs and pass numbers. Capture the previous release. Write reference observations independently of the renderer.
@@ -381,6 +396,7 @@ node tests/redline-construction.cjs
 node tests/redline-catch-cpu.mjs
 node tests/redline-timing.mjs
 node tests/redline-exposure.mjs
+node tests/redline-camera.cjs
 node tests/redline-catch.cjs
 node tests/redline-startup.cjs
 python tests/redline.py --self-test
@@ -1010,5 +1026,51 @@ With motion fixed, the revised rubber reduced mean tire error over selected appr
 | Lighting | 355/651 | 5.491 | 15.252 | 28.290 | 276, first neon core |
 
 Lighting misses fell from 360 to 355, with RMS error falling from 8.083% to 7.821%. Effects RMS increased from 1.365% to 1.432%. The cold stage test took 5.537 seconds with parallel compilation and 5.563 with the extension masked. The four sampled outputs matched. Peak estimated local synchronization error was 17.05 ms. Full-frame RGB median, 95th percentile and maximum were 9.033%, 10.803% and 14.895%. The original scorer still exits with failure. The incremental changes leave substantial visual, camera and physical discrepancies.
+
+[Public release twelve](https://github.com/mcbradd/openember-lookbook/commit/7f887e60155dd64323bccc6e1aeef1c90cbd6d54) matched all 21 requested URLs, 1,333 calibration files and 31 player views. All 16 functional jobs passed locally and publicly. Warm Chrome playback with audio on the RTX 4090 at 1,904 × 838 presented all 361 frame indices with an 18.1 ms 95th percentile interval and 18.6 ms maximum. The signed review missed one check each in models (157 total), effects (348), physics (68) and camera (227). It missed 356/652 lighting checks. All 927 audio checks passed.
+
+#### Thirteenth review of launch and camera motion
+
+**Launch.** The film shows the nose rising and the wing dropping while the front wheel center stays nearly still. The first crest precedes appreciable rear wheel torque in the fitted motion. A driver-commanded hydraulic preload is one possible explanation. The film and mixed audio cannot establish its presence. The shot uses a symmetric settling pulse followed by 11 overlapping 0.27-second force pulses. The sprung body responds in pitch and heave at 240 Hz with an assumed 940 kg mass, 980 kg m² pitch inertia, 12 rad/s natural frequency and 0.20 damping ratio. The trim settles by 1.64 seconds, with peak pitch 11.16 mrad and peak launch stroke 18.32 mm. The nominal horizontal dynamics and four wheel phases are unchanged.
+
+Across 34 opening calibration frames, mean absolute vertical tracking errors fell from 3.47 to 0.97 pixels for the nose, 2.79 to 0.85 for the hood and 3.32 to 0.71 for the near lamp. At frame 12 the nose rises six pixels against ten in the film, the hood rises ten against eight and the wing drops two against four. The hood highlight also shifts eleven pixels horizontally against three. Across the opening hood box (0–24), mean absolute green-channel error fell from 14.43% to 8.21%, while at 348–360 it rose from 5.22% to 5.36%. The assumed 18.5 mm stroke at each end of a 3.28 m wheelbase limits pure pitch to about 11.3 mrad. The nose would rise only about 6.8 pixels at that limit.
+
+**Engineering assumptions.** The selected trim accounts for the small longitudinal displacement of the sprung mass as it pitches. The first trial exceeded the assumed rear capacity by 0.079% near frame 32.2 when this displacement was included. Adjusting seven rear force pulses after 0.602 seconds changed projected nose height by less than 0.05 pixel. Under the geometric sensitivity check, peak tire utilization is 0.99943 at nominal center height, 0.99975 at +10 mm and 1.00011 at +20 mm. Adding wheel spin and baseline vertical acceleration in a separate stress check gives a peak of 1.00318 and exceeds unity for 0.371 s, versus 0.357 s previously. These sensitivities go beyond the nominal planar torque and force checks. A fully coupled suspension and tire solution remains open.
+
+The separate launch circuit assumes 800 mm² struts, a 5 MPa regulated rail, a 5.1–5.5 MPa header and a 2 kW pump. With ideal delivery and 65% efficiency two analyses require 22.34–22.37 mL from a precharged reserve with 30 mL usable. At 60% efficiency demand reaches 31.44 mL and exceeds that reserve. The usable volume excludes the compressed gas volume. Modeled recharge costs 2.90 kJ over two seconds, outside the existing wheel and fan totals. Real valve delay, pump response and friction are unknown.
+
+**Camera.** The shared rig adjusts orbit, dolly, view angles, focal length and optical center. One outer emitter moves 60 mm along X on its existing support, with the same position for direct and reflected light. The tower stays fixed. A camera trial that reduced tower error but lost the streak and reflected lamp boundaries was rejected. The selected view reduces peak eye acceleration over 210–334 from 43.40 to 35.05 m/s² and peak pan acceleration from 371 to 217°/s². It increases peak focal rate from 508 to 986 px/s and peak optical-center speed from 234 to 302 px/s. The mechanism of this apparent stabilization is unknown.
+
+| Tower diagnostic at 285–324 | Release twelve | Revised camera |
+| --- | ---: | ---: |
+| Wrong direction in adjacent pairs | 13/33 | 0/33 |
+| Horizontal position RMS | 13.50 px | 4.39 px |
+| Peak horizontal error | 26.48 px at 311 | 9.75 px at 286 |
+| Horizontal speed RMS error | 5.86 px/frame | 0.85 px/frame |
+
+The same 37 visible positions informed the camera fit. The direction is corrected in these calibration pairs, but peak leftward speed is only 2.66 px/frame against 4.48 in the film. This evidence does not establish the path at unseen times.
+
+Run `node tests/redline-camera.cjs` against the served build. Verify that the nose and lamps move together, the rear wing moves in the opposite direction, the front hub stays within half a pixel of its initial height before release, and the pitch rebounds. In the shaded return, locate the narrow red ridge with three horizontal difference-of-Gaussian filters without using the projected point to select a peak. Check each center against the same fixed tower axis, then test net travel and all 33 adjacent movements. The old build failed both the nose and tower checks in buffer replay. On the local candidate the tower travels 62.79 pixels and stays within 0.26 pixel of its projected axis. This measures internal agreement only. Frozen nose and reversed tower mutations must also fail. These checks use rendered controls and pixels alone. They remain separate from the original photographic scorer.
+
+**Construction and finish.** The roof intake has a 322 mm outer lip, 284 mm opening, recessed seal and a 164 mm carbon passage that rises 6 mm over the glass. The measured minimum vertical separation is 10.52 mm at the bore and 10.15 mm at the gasket. Hood ducts have tapered lower returns and deeper vanes. The clearcoat catches the lamp housing at the turned edge and grain varies beneath the upper reflection. All four wheel sweeps clear 206,154 chassis triangles in a 154,674-vertex, 247,674-triangle mesh. In the opening view the thresholded aperture spans columns 524–563, previously 537–566. It remains one row too tall at each end. Eight of twelve tagged hood checks still miss.
+
+**Wet optics.** The outer return and front aperture share one corner. Subtracting their overlap as the lens turns toward the viewer keeps the housing from doubling the reflected beam. Grazing rays can still see beneath the lip. The angular spread and slope distribution remain estimates. Check the area above 150 luma codes around the side return as well as the fixed pool windows. The revised counts at 276, 277 and 304 were 458, 374 and 410 pixels against 445, 368 and 407. A matching area cannot establish the intensity, shape or timing of individual glints. In a separate road comparison mean error rose from 5.04% to 5.24% over 273–284 but fell from 10.10% to 6.16% over 299–312. All 65 white-pool extent and length checks and 39 effects checks pass. All 52 pool color and luminance checks miss.
+
+**Rear wake.** During the spin, yaw rate at emission controls how the tire film rises, narrows and settles. Crossflow moves mist beneath the wing. The historic lamp axis and droplet age control the direct streak. At 306 the illuminated red fraction over the upper 170 rows falls from 52.4% to 23.5%, against 24.4% in the film. In the last 112 rows mean luminance falls from 67.9 to 39.8 codes against 36.6. These regions also contain bodywork and reflections. They cannot isolate a physical fog density. Mean full-frame RGB error over 300–312 falls from 12.37% to 9.42%, then increases from 9.17% to 9.42% over 313–324.
+
+**Frozen local result.** All 331 calibration frames and expected observations were present. This table uses the original automated checks before signed visual review.
+
+| Category | Misses / checks | Median % | 95th percentile % | Maximum % | Worst observation |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Models | 0/153 | 2.395 | 4.601 | 4.790 | 96, left canopy edge at row 130 |
+| Effects | 0/345 | 0 | 3.639 | 4.737 | 252, streak coverage |
+| Sound | 0/926 | 0 | 0 | 0.691 | 301, estimated synchronization |
+| Physics | 0/62 | 2.058 | 4.435 | 4.762 | 156, wheel 15 contact |
+| Camera | 0/207 | 0.194 | 3.115 | 4.819 | 96, visible height |
+| Lighting | 335/651 | 5.233 | 14.512 | 33.297 | 288, first neon core |
+
+Lighting misses fell from 355 to 335 and RMS error from 7.821% to 7.669%. The duct red channel at 300 was the only new miss. The largest error rose from 28.290% to 33.297%. Estimated synchronization error peaked at 13.83 ms. Exploratory full-image RGB mean fell from 9.0605% to 8.8951%. Median, 95th percentile and maximum were 9.042%, 10.325% and 11.001% with the maximum at 297. The score remains a failure. The improved return movement does not establish film agreement, tire force closure or a unique mechanical explanation.
+
+All 17 serial functional checks passed locally, including seven viewport sizes. The two cold startup runs took 6.03 s with parallel compilation and 6.13 s with the fallback. All four sampled renders agreed exactly between those runs.
 
 The implementation contracts are executable and the live candidate demonstrates the full shot. Multiple checks share the same pixels, view or physical cause. Their counts cannot establish a probability of success. Visible disagreement in the body, smoke, reflections and other lighting prevents a credible claim of 95% confidence in meeting every tolerance in one pass. The release remains a work in progress until the independently verified live result clears every category. The blind set remains sealed.

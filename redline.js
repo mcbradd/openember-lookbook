@@ -1,8 +1,8 @@
 import {rainSurface} from './redline-rain.js?v=1'
 import {createSpace,createProgramBatch} from './space.js?v=11'
-import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=10'
-import {carLayer, roofContacts} from './redline-car.js?v=13'
-import {fxLayers} from './redline-fx.js?v=12'
+import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=11'
+import {carLayer, roofContacts} from './redline-car.js?v=14'
+import {fxLayers} from './redline-fx.js?v=13'
 import {createExposure} from './redline-post.js?v=5'
 
 // World coordinates are metres. The garage and the motorway are deliberately
@@ -28,7 +28,7 @@ float bayLight(float station){
 // break the rail at the service bay and the expansion joint.
 vec2 tube(vec3 p){
  float s=p.x;
- float center=s< -21.8?-24.03:s< -7.55?-20.11+2.774*clamp(floor((s+20.11)/2.774+.5),0.,4.):
+ float center=s< -21.8?-24.09:s< -7.55?-20.11+2.774*clamp(floor((s+20.11)/2.774+.5),0.,4.):
    -5.854+2.16*max(0.,floor((s+5.854)/2.16+.5));
  if(center< -16.&&center> -22.)center-=.19;
  float halfWidth=s< -21.8?.752:s< -7.55?.93:.79;
@@ -389,6 +389,34 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
    float facing=smoothstep(1.66,3.25,nz*inCar.z);
    float corner=smoothstep(.73,.93,side*lateralRatio)*(1.-smoothstep(.21,.52,nz*inCar.z/carRange));
    if(front)facing=max(facing,corner*smoothstep(-.07,.18,inCar.z/carRange));
+   // The outer prism wraps around the front shoulder. It can reflect in
+   // the water while the recessed line still faces away from the eye.
+   float axial=nz*inCar.z/carRange;
+   float flankGuide=front?smoothstep(.74,.96,side*lateralRatio):0.;
+   // A low ray sees more of the diffuser below the lip. At a steep
+   // angle the slotted housing limits the outgoing vertical spread.
+   float underLip=1.-smoothstep(.53,.69,eyePos.y);
+   float roll=flankGuide*(1.-smoothstep(.015,.286,axial));
+   if(roll>.001){
+     vec3 shoulder=carToWorld(vec3(1.003*side,.31,2.407))-eyePos;
+     float d=max(.1,dot(shoulder.xz,along));
+     float height=2.*eyePos.y+shoulder.y;
+     float depth=max(.1,length(shoulder.xz));
+     float exitSlope=height/depth;
+     float incidence=dot(-shoulder.xz,axleBasis()[2].xz)/depth;
+     float aperture=smoothstep(-.80-.13*underLip,-.39,incidence);
+     float angle=smoothstep(-.52,.03,incidence);
+     float width=mix(.003,.0048,angle)+underLip*mix(.0002,.0031,angle);
+     float breadth=.019-.0095*smoothstep(.115,.185,exitSlope)+underLip*.003;
+     float x=dot(crossDir,shoulder.xz)/d;
+     float y=slope+height/d;
+     float scatter=exp(-sq(x/width)-sq((y-.002)/breadth));
+     // Both lobes share the corner. Remove the portion already covered
+     // by the front aperture as the guide turns toward the viewer.
+     float overlap=mix(facing*(1.+.52*(1.-facing)),.18*facing,underLip);
+     float prism=aperture*mix(1.65,2.3,underLip)*(1.-overlap);
+     r+=vec3(.83,.84,.975)*roll*scatter*prism*(.68+.45*grain);
+   }
    if(facing<.01)continue;
    // The louver hides the return at each end from the road surface.
    float nearSide=smoothstep(-.7,1.4,side*inCar.x);
@@ -415,6 +443,9 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
    float curl=grazing*nearSide;
    float sideWet=smoothstep(.48,.66,lateralRatio)*(1.-distant)*nearSide;
    float returnView=pool*profile*nearSide;
+   float edge=nearSide*smoothstep(.66,.80,abs(lateralRatio))*(1.-distant)*(1.-high);
+   float bent=edge*smoothstep(.10,.39,axial);
+   float dipped=obliqueFar*sat(lamp);
    if(front){
      // The black housing clips the luminous aperture differently at
      // the two ends. Offsets here are metres along the vehicle axle.
@@ -432,6 +463,9 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
      outer+=.00465*direct+.00288*nearLip+.025*overhang+.037*curl;
      p.xz+=axleBasis()[0].xz*side*inner;
      b.xz+=axleBasis()[0].xz*side*outer;
+     // At a glancing angle the lit end curls back toward the tire.
+     b.xz-=axleBasis()[2].xz*.062*bent;
+     p.xz+=axleBasis()[2].xz*.01*bent;
    }
    // Grazing light sees a short, glossy painted lip just outboard
    // of the white guide. Its wider red return tracks the front corner.
@@ -491,6 +525,8 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
      blur*=1.+.106*direct+.016*overhang+.082*crossFall-.090*obliqueFar+.100*nearLip;
      dy+=.0038*crossFall-.00536*direct-.00359*nearLip+.0152*overhang+.0008*obliqueFar+.0025*curl;
      dy-=.001*upperCenter;
+     dy+=mix(.003,-.002,smoothstep(.37,.6,axial))*bent-.002*dipped+.004*flankGuide*corner*underLip;
+     blur*=1.+.085*bent-.01*dipped;
      tilt+=.00244*face-.00125*crossFall+.0012*upperCenter+.00031*obliqueFar;
      tilt+=.0012*direct-.000685*nearLip+.00405*curl;
      tilt-=(.00191*running+.00015)*obliqueFar+.00178*face;
@@ -510,7 +546,7 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
      // The bright center samples many small slopes. Fold their remaining
      // variance into its angular width and keep the broken outer return.
      float fill=exp(-sq(sideError*305.)-sq(dy/blur));
-     integrated=smoothstep(.16,.73,fill)*sat(.814-.414*pool-.26*approach-.594*highFar);
+     integrated=smoothstep(.16,.73,fill)*sat(.814-.414*pool-.26*approach-.594*highFar+.55*dipped);
      blur*=sqrt(1.+.0392*integrated)*(1.+.014*high);
      // The rounded end directs a wider skirt toward the foreground.
      float tip=lowFar*nearSide*smoothstep(.62,.94,h)*smoothstep(.65,1.5,-dy/blur);
@@ -540,6 +576,7 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
      gain+=.096*lipView-.230*pool*headOn-.282*upperView;
      gain+=.063*upperCenter-.017*face-.36*nearSide*running*sideView;
      gain+=(2.*h-1.)*(.18*obliqueFar+.314*face-.076*crossFall+.365*direct+.70*nearLip);
+     gain+=.17*bent+.15*dipped+.24*flankGuide*corner*underLip;
      power*=exp(clamp(gain,-2.,1.97))*(1.+1.42*corner)*(1.-.96*rake*profile);
      // Smooth water returns a broken image of the aperture. Between
      // the specular grains the same footprint receives diffuse light.
