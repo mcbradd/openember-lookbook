@@ -1,5 +1,6 @@
 // All clocks are absolute. Instance IDs address regular birth times in the
 // chassis history, so scrubbing neither moves deposits nor advances an RNG.
+import {rainField} from './redline-rain.js?v=1'
 const emission=`
 const float chassisDrop=.032;
 vec3 place(vec4 pose,vec3 p){
@@ -11,7 +12,7 @@ vec3 speedAt(float age,vec3 p){
  return (place(history(lo),p)-place(history(age+.0125),p))/(age+.0125-lo);
 }
 vec2 corner(){
- return vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+ return vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1))*2.-1.;
 }
 `
 
@@ -22,6 +23,18 @@ const vaporVertex=`
 flat out vec3 origin,radii,dye;
 flat out float absorb;
 out vec3 ray;
+void lampMist(){
+   // A cone of illuminated rain mist along each guide, clipped against
+   // the car by the same depth texture as the moving tire smoke.
+   int row=gl_InstanceID/2;
+   float side=gl_InstanceID%2==0?-1.:1.;
+   float d=.17+.33*float(row);
+   float spread=.31+.22*d;
+   origin=carToWorld(vec3(side*(.74+.06*d),.34-.055*d,2.28+d));
+   radii=vec3(spread,.087+.09*d,.45);
+   dye=vec3(.68,.81,1.);
+   absorb=(.025+.168*lamp)*amount*exp(-.68*d);
+}
 void lingeringMist(){
  // Lingering mist behind the car before ignition and as the shot settles.
  // Tie it to the pavement. The tire-density pass isolates new emissions.
@@ -210,17 +223,19 @@ void tireVapor(){
 void main(){
  gl_Position=vec4(2.,2.,2.,1.);
  absorb=0.;
- if(gl_InstanceID>=12*48)lingeringMist();
+ if(directed==0)lampMist();
+ else if(gl_InstanceID>=12*48)lingeringMist();
  else tireVapor();
  if(absorb<.002)return;
  vec3 dist=origin-camera();
  if(mirrored!=0)dist.y=-dist.y;
  vec3 q=dist*basis();
  float z=-q.z;
- if(z<=-radii.x)return;
+ float radius=directed==0?max(radii.x,radii.z):radii.x;
+ if(z<=-radius)return;
  // Conservative projected bounds including the nearer rim of the volume.
- vec2 bounds=vec2(radii.x,length(basis()[1]*radii));
- vec2 ex=(bounds+abs(q.xy)*radii.x/max(.03,z))/max(.03,z-radii.x);
+ vec2 bounds=vec2(radius,length(basis()[1]*radii));
+ vec2 ex=(bounds+abs(q.xy)*radius/max(.03,z))/max(.03,z-radius);
  vec2 slope=q.xy/max(.03,z)+corner()*ex;
  ray=basis()*vec3(slope,-1.);
  if(mirrored!=0)ray.y=-ray.y;
@@ -255,6 +270,7 @@ void main(){
  if(entry>=exitDepth)discard;
  vec3 world=ro+ray*mix(entry,exitDepth,.44);
  vec3 w=world*4.2-vec3(.61,1.6,-.93)*shotTime;
+ if(directed==0)w-=vec3(1.5*steering-.36,-.6,.5)*time;
  float wave=n(w*.61);
  float billow=cloud(w+2.*wave);
  float density=smoothstep(-.105,.49,1.-r2+1.1*(billow-.58));
@@ -420,7 +436,7 @@ void main(){
 // The rain impacting the car follows the triangle contacts supplied by the
 // body mesh. Airborne rain has its own ground hit and secondary trajectory.
 // Tire spray is emitted from the history of all four rolling contact patches.
-const waterVertex=`
+const waterVertex=rainField+`
 layout(location=0) in vec3 hit;
 layout(location=1) in vec3 hitNormal;
 uniform int source;
@@ -472,11 +488,16 @@ void main(){
      p=carToWorld(hit);
      normal=carBasis()*hitNormal;
    }else{
-     p=vec3(23.*b-13.,0.,21.*c-13.);
+     if(directed==0){
+       vec3 drop=groundStrike(vec2(id%128,id/128)-64.);
+       p=vec3(drop.x,0.,drop.y);
+       t=drop.z;
+     }else p=vec3(23.*b-13.,0.,21.*c-13.);
      vec3 local=worldToCar(p);
      if(abs(local.x)<1.14&&abs(local.z)<2.55)return;
    }
    if(t<=0.){
+     if(directed==0&&gl_VertexID>=4)return;
      v=fall;
      p+=fall*t;
      exposure=.017;
@@ -487,12 +508,29 @@ void main(){
      vec3 h=vec3(sin(phi),0.,cos(phi));
      v=.56*(h-dot(h,normal)*normal)+normal*(.31+e*.65);
      vec3 offset=t*(v-vec3(0.,4.905*t,0.));
+     if(directed==0){
+       // Each child inherits the parent contact. Launch around its tangent
+       // plane, then fall under gravity and die on returning to the surface.
+       float incidence=max(0.,-dot(normal,normalize(fall)));
+       float angle=phi+TAU*.25*float(gl_VertexID/4);
+       vec3 tangent=normalize(cross(normal,vec3(1.,0.,0.)));
+       vec3 radial=tangent*cos(angle)+cross(normal,tangent)*sin(angle);
+       float impulse=(.4+.65*e)*incidence;
+       v=radial*(.24+.47*b)+normal*impulse+.026*(fall-normal*dot(fall,normal));
+       offset=t*(v-vec3(0.,4.905*t,0.));
+     }
      if(dot(offset,normal)<0.)return;
      p+=offset;
      v.y-=9.81*t;
      exposure=.012;
      width=.0029;
      light=.13;
+   }
+   if(directed==0){
+     exposure=t>0.?min(t,.009):.019;
+     float beam=inBeam(p);
+     light*=(carHit?1.62:1.48)+beam*(2.8+9.*lamp);
+     if(t>0.)light*=1.95*(1.-smoothstep(.02,.195,t));
    }
    light*=rain*(.37+.94*e)*(carHit?.67:1.);
  }
@@ -564,7 +602,7 @@ export function fxLayers(gl,scene,lighting,contact,car){
  const occluder=car&&{
    vertex:car.vertex,fragment:'void main(){}',
    draw(gl,small,pass,u,m){
-     if(!m.directed||pass===1||pass===4||pass===5)return
+     if(pass===1||pass===4||pass===5||(!m.directed&&pass===6))return
      if(width!==gl.drawingBufferWidth||height!==gl.drawingBufferHeight){
        width=gl.drawingBufferWidth
        height=gl.drawingBufferHeight
@@ -582,13 +620,13 @@ export function fxLayers(gl,scene,lighting,contact,car){
  const smoke={
    vertex:scene+lighting+emission+vaporVertex,fragment:scene+vaporFragment,reflect:true,
    draw(gl,small,pass,u,m){
-     if(!m.directed||pass===1||pass===4||pass===5)return
+     if(pass===1||pass===4||pass===5||(!m.directed&&pass===6))return
      begin(gl,false)
      gl.activeTexture(gl.TEXTURE4)
      gl.bindTexture(gl.TEXTURE_2D,depth)
      gl.uniform1i(u.opaqueDepth,4)
      gl.uniform1i(u.clipBody,car?1:0)
-     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,12*48+18)
+     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.directed?12*48+18:16)
      gl.bindTexture(gl.TEXTURE_2D,null)
      gl.activeTexture(gl.TEXTURE1)
      finish(gl)
@@ -623,10 +661,12 @@ export function fxLayers(gl,scene,lighting,contact,car){
        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,5600)
      }
      gl.uniform1i(u.source,2)
-     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,small?12500:17400)
+     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.directed?(small?12500:17400):128*128)
      gl.bindVertexArray(vao)
      gl.uniform1i(u.source,1)
-     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,contact.length)
+     // Opposite arms keep the crown balanced at the smaller budget.
+     const step=m.directed?4:small?2:1
+     for(let j=0;j<4;j+=step)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,j*4,4,contact.length)
      finish(gl)
    }
  }

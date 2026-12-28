@@ -1048,6 +1048,22 @@ vec3 canopyLight(vec3 p,vec3 V){
 }
 // The droplets use local coordinates. Wind and gravity move the streaks
 // while the specular response follows the light and the viewing ray.
+// A bead slides down a curved lane on the canopy. Its wake narrows as
+// the glass drains. The local coordinates stay attached during an orbit.
+vec3 canopyRun(vec2 flow){
+ float lane=flow.x*36.;
+ float id=floor(lane);
+ float s=hash(id*11.+49.);
+ float t=time*(.124+.37*amount)*(.42+.88*s)+hash(id+23.)*4.;
+ float y=fract(flow.y*3.7+t);
+ float x=fract(lane)-.5+.28*(hash(id*13.+5.)-.5);
+ x+=.094*sin(flow.y*43.+s*16.)+.11*sin(flow.y*17.-s*19.);
+ float d=(y-.13)*7.4;
+ float edge=exp(-sq(x*6.1)-sq(d*3.9));
+ float trail=exp(-sq(x*16.))*smoothstep(.12,.16,y)*(1.-smoothstep(.18,.76,y));
+ float gain=amount*smoothstep(.14,.52,s);
+ return vec3(x,d,1.)*((edge+.52*trail)*gain);
+}
 vec3 rainCoat(vec3 p,vec3 N,bool glass,out float water){
  vec2 flow=glass?vec2(p.x,p.y-.14*p.z):vec2(p.x+.42*p.z,p.y-.73*p.z);
  float run=time*(.027+.16*amount);
@@ -1063,6 +1079,11 @@ vec3 rainCoat(vec3 p,vec3 N,bool glass,out float water){
  float seal=glass?1.-smoothstep(.017,.082,abs(p.y-.708)):.0;
  water=amount*(bead+.38*trail*(glass?1.:.28)+.085*seal);
  vec3 perturb=carBasis()*vec3(q.x,q.y,-q.y*.57);
+ if(glass&&directed==0){
+   vec3 drop=canopyRun(flow);
+   water+=drop.z;
+   N+=carBasis()*vec3(drop.x,drop.y,-drop.y*.14)*.75;
+ }
  return normalize(N+perturb*water*.064);
 }
 // Integrate a reflected strip over the clearcoat footprint. Increase the
@@ -1255,6 +1276,11 @@ void main(){
    float grain=n(p*257.);
    if(glass){
      c=vec3(.0017,.0014,.0019)+env*(.011+.017*rim)+canopyLight(p,V);
+     if(directed==0){
+       float high=pow(sat(dot(normal,normalize(V+vec3(-.35,.86,.18)))),6.);
+       c+=vec3(.58,.76,.97)*(.009+.025*high)*(.45+.55*sat(normal.y));
+       c+=vec3(.59,.77,1.)*(.092+.27*high)*water*water;
+     }
    }else{
      c=automotive(p,normal,V,ao,water);
    }

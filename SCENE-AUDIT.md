@@ -4,6 +4,38 @@ Baseline [4e7f9d3](https://github.com/mcbradd/openember-lookbook/commit/4e7f9d38
 
 Descriptions and improvement lists below refer to the baseline. Current build notes document the implementation and remaining approximations.
 
+## Seven studies in motion
+
+These matched frames use the same time, controls and camera as the [earlier release](https://github.com/mcbradd/openember-lookbook/commit/5a8c15cc571eb8dd21465ef6ec30987c843f18bf). Select a frame to enlarge it or open the live scene by name. The [toolbox audit](VFX-RESEARCH.md) documents the source material.
+
+| Live study | Before | After |
+| --- | --- | --- |
+| [Ashfall](https://mcbradd.github.io/openember-lookbook/#ashfall) · 1.4 s | [![Ashfall before](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/ashfall-pass0.webp)](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/ashfall-pass0.webp) | [![Ashfall after](ashfall-pass0.webp)](ashfall-pass0.webp) |
+| [Undertow](https://mcbradd.github.io/openember-lookbook/#undertow) · 2.2 s | [![Undertow before](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/undertow-pass0.webp)](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/undertow-pass0.webp) | [![Undertow after](undertow-pass0.webp)](undertow-pass0.webp) |
+| [Flux](https://mcbradd.github.io/openember-lookbook/#flux) · 1.6 s | [![Flux before](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/flux-pass0.webp)](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/flux-pass0.webp) | [![Flux after](flux-pass0.webp)](flux-pass0.webp) |
+| [Redline](https://mcbradd.github.io/openember-lookbook/#redline) · 1.8 s | [![Redline before](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/redline-pass0.webp)](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/redline-pass0.webp) | [![Redline after](redline-pass0.webp)](redline-pass0.webp) |
+| [Monolith](https://mcbradd.github.io/openember-lookbook/#monolith) · 1.6 s | [![Monolith before](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/monolith-pass0.webp)](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/monolith-pass0.webp) | [![Monolith after](monolith-pass0.webp)](monolith-pass0.webp) |
+| [Eclipse](https://mcbradd.github.io/openember-lookbook/#eclipse) · 1.2 s | [![Eclipse before](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/eclipse-pass0.webp)](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/eclipse-pass0.webp) | [![Eclipse after](eclipse-pass0.webp)](eclipse-pass0.webp) |
+| [Bloom](https://mcbradd.github.io/openember-lookbook/#bloom) · 1.6 s | [![Bloom before](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/bloom-pass0.webp)](https://raw.githubusercontent.com/mcbradd/openember-lookbook/5a8c15cc571eb8dd21465ef6ec30987c843f18bf/bloom-pass0.webp) | [![Bloom after](bloom-pass0.webp)](bloom-pass0.webp) |
+
+### What to look for
+
+- **Ashfall** · Tap the crater and watch the arcs trail off in the wind. Move across the visor while the head dips. The reflected ridge stays continuous across the glass.
+- **Undertow** · Follow a pulse from the eye through the rows of luminous organs. The fins respond and the pupil contracts. A diver kicks below, leaving bubbles at earlier mask positions.
+- **Flux** · Orbit across a crossing. The ridged glass core occludes the rear ribbons. A tap leaves a moving wake. In Split, compare the raw render with the bright strands spreading light into the dark.
+- **Redline** · In Explore, increase Runoff and tap the headlights. Watch the beams catch the rain, the canopy drain and the reflected strips break at impacts. The separate directed shot retains its own reconstruction targets.
+- **Monolith** · Look down through the portal. The nearer aperture wins over the lake and reveals the waterfall. A flash picks out the gold inlay and branches across the sky. Rain disturbs the reflection at impact.
+- **Eclipse** · Lower the inclination toward edge-on. A thin glowing layer remains visible. Hot regions shear around the disc while the stars follow the bent rays. The force law and disc thickness are artistic approximations.
+- **Bloom** · Rotate the sun with the blossom partly closed. Petals shade one another, dew highlights turn and pollen lifts from the moving stamens when tapped.
+
+### How to reproduce the checks
+
+The renderer still uses one WebGL 2 context. Shader and particle behavior is implemented locally. No MCP service, editor or generated model is needed to play these studies. The original reel remains a historical edit.
+
+Run `node tests/scenes.cjs` as described in the [README](README.md#browser-checks). The test renders a pulse at 1.60 seconds, changes the orbit and advances to 4.90 seconds, then returns to the earlier pose. It compares the replay, reset and both halves of Split at 900 × 400. The comparison counts pixels whose summed absolute RGB difference exceeds 12. It excludes the divider. Flux compares against its complete ungraded image with meteors, while Strands isolates the braid. Separate browser checks exercise the camera shots, mobile layouts and saved frames.
+
+See the [Redline evaluation](REDLINE-SPEC.md) for the limits of the independent reference comparison. Passing a playback or replay check cannot certify the car, smoke or lighting against the source film.
+
 ## Original studies
 
 ### Ashfall

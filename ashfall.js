@@ -44,14 +44,16 @@ float heightAt(vec2 p){
  return floorY+ledge+22.02*cone*cone+4.57*exp(-.182*length(p-vent))+(.94*ridge+.61*rock-.45)*(1.+apron*2.2)
    +rim*(1.-cone)*(2.7+ridge*6.)+.74*n(vec3(p*.037,8.))*apron;
 }
-float ignition(){return exp(-sq((time-1.05)*2.83))+burst();}
+// Repeat the distant vent for longer free orbits. The directed ten
+// seconds still contain exactly the original ignition and impact.
+float ignition(){return exp(-sq((mod(time,13.)-1.05)*2.83))+burst();}
 float eruption(){return smoothstep(6.35,7.43,time)*(1.-.51*smoothstep(8.04,9.82,time))+burst();}
 vec3 plume(vec3 ro,vec3 rd,float maxT,vec3 sky,vec3 core,float blast){
  vec3 q=core-ro;
  float closest=dot(q,rd);
  if(closest<0.||closest>maxT+17.)return sky;
  vec3 p=ro+rd*closest-core;
- float glow=heat()*(.18+energy)*(.135+blast*1.85);
+ float glow=heat()*(.18+energy)*(.16+blast*1.62);
  sky+=fire( .135*glow)*exp(-.246*length(p))*smoothstep(-10.,.1,maxT-closest);
  if(p.y< -5.||length(p.xz)>17.+abs(p.y)*.71)return sky;
  vec4 sum=vec4(0.);
@@ -61,17 +63,21 @@ vec3 plume(vec3 ro,vec3 rd,float maxT,vec3 sky,vec3 core,float blast){
    vec3 v=ro+t*rd-core;
    float h=max(v.y,0.);
    v.x-=shift()*h*.61;
-   float dist=length(v.xz);
-   vec3 flow=v*.331-vec3(0.,.58*time,0.);
-   float billow=cloud(flow+1.61*n(flow*.73));
-   float density=smoothstep(.207,.615,billow-.085*dist+.027*h+.11)*smoothstep(-3.5,.7,v.y);
-   float scatter=sat(.33+1.62*(billow-cloud(flow+vec3(.34,.32,.31))));
-   vec3 c=mix(vec3(.003,.002,.004),vec3(.063,.033,.024),scatter);
-   c+=fire(glow*2.35*exp(-.339*h-.344*dist))*(.46+1.21*billow);
+   vec3 flow=v*.38-vec3(0.,.83*time,0.);
+   vec3 warp=flow+1.59*n(flow*.73);
+   float billow=cloud(warp);
+   float dist=length(v.xz)+1.84*(billow-.5);
+   float density=smoothstep(.223,.651,billow-.083*dist+.027*h+.11)*smoothstep(-3.5,.7,v.y);
+   // Probe the same field toward the light. The opaque center absorbs
+   // the glow and thinner, rolling edges pick up a scattering rim.
+   float scatter=sat(.44+2.93*(billow-cloud(warp+vec3(.34,.32,.31))));
+   vec3 c=mix(vec3(.003,.002,.004),vec3(.097,.041,.023),scatter*scatter);
+   c+=fire(glow*2.27*exp(-.314*h-.399*dist))*(.41+1.26*scatter);
    float alpha=(1.-sum.a)*density*.85;
    sum+=alpha*vec4(c,1.);
  }
- return sky*(1.-sum.a)+sum.rgb;
+ float coverage=smoothstep(-5.,-1.,p.y)*(1.-smoothstep(11.,17.,length(p.xz)-abs(p.y)*.71));
+ return mix(sky,sky*(1.-sum.a)+sum.rgb,coverage);
 }
 float channels(vec2 q){
  float r=length(q);
@@ -114,6 +120,10 @@ vec3 terrain(vec3 p,float t){
  rock*=(.13+key)*(.28+micro);
  vec3 c=rock+vec3( .245,.041,.005)*exp(-river*.62)*smoothstep(-35.,-18.,p.x)+fire(m*heat())+vec3(.31,.031,.002)*glow*chips*energy*streams;
  c+=vec3(.61,.17,.049)*exp(-.078*r)*heat()*chips;
+ // The rising vent grazes the broken faces of the near ridge and the
+ // molten seams reflect in the same landscape traced from the visor.
+ vec3 toVent=vec3(vent.x,-1.6,vent.y)-p;
+ c+=fire((.26+ignition())*exp(-.15*length(toVent)))*sat(dot(N,normalize(toVent)))*(.33+chips);
  float steam=cloud(vec3(p.xz*.077+time*.019,p.y*.113));
  float fog=smoothstep(21.,84.,t);
  c*=.48+.52*smoothstep(-3.,4.,p.y);
@@ -230,7 +240,7 @@ void main(){
  pixel=vec4(film(c),1.);
 }`
 
-const suit=scene+lightProjection+`\n#define PRESSURE\n`+hardware+`
+const orientation=`
 uniform vec2 neck;
 vec3 orient(vec3 p,float weight){
 
@@ -238,6 +248,8 @@ vec3 orient(vec3 p,float weight){
  p.xz=turn((neck.y+.009+.118*pointer.x+.053*sin(.92*time)-.136*exp(-sq((time-6.79)*2.61))+.054*exp(-sq((time-7.91)*3.))+.08*exp(-sq((time-3.22)*1.86)))*weight)*p.xz;
  return p;
 }
+`
+const suit=scene+lightProjection+`\n#define PRESSURE\n`+hardware+orientation+`
 // Local rotations run from the extremities back to the parent. Flexible
 // sleeves share these pivots with solid parts in both lighting passes.
 void pose(vec3 p,vec3 n,int j,out vec3 v,out vec3 normal){
@@ -281,7 +293,7 @@ void pose(vec3 p,vec3 n,int j,out vec3 v,out vec3 normal){
  v.xy=pivot.xy+m*(v.xy-pivot.xy);normal.xy=m*normal.xy;
 }
 `
-const material=land+metalInputs+finishes+`
+const material=land+metalInputs+finishes+orientation+`
 out vec4 pixel;
 void main(){
  vec3 V=normalize(camera()-pos);
@@ -301,6 +313,14 @@ void main(){
  vec3 dpdx=dFdx(pos),dpdy=dFdy(pos);
  float footprint=max(.0001,max(length(dpdx),length(dpdy)));
  float detail=1.-smoothstep(.002,.014,footprint);
+ // The upper and lower glass sections inflect near eye level. Trace with
+ // one smooth optical normal to avoid doubling the reflected horizon.
+ // Keep the original normals for the calibrated clay and mesh views.
+ float clayEdge=pow(1.-sat(dot(N,V)),3.);
+ if(part==1){
+   N=orient(normalize((raw-vec3(0.,.053,.258))*vec3(1.086,.94,1.)),1.);
+   R=reflect(-V,N);
+ }
  float nv=sat(dot(N,V));
  float aoTerm=pow(ao,1.55);
  float grit=cloud(raw*18.4);
@@ -319,11 +339,15 @@ void main(){
    vec3 terrain=landscape(pos,normalize(R+vec3(0.,.028,0.)));
    float polish=pow(sat(dot(R,normalize(vec3(.11,.56,.71)))),68.);
    float wear=cuts*.41+abrasion*.11;
-   c=terrain*vec3(1.22,.747,.218)*(.602+.68*f);
+   c=terrain*vec3(1.36,.812,.221)*(.689+.75*f);
    c+=vec3(1.,.442,.059)*smoothstep(-.013,.32,R.y)*exp(-sq((R.y-.193)*3.1))*(.143+.121*grit);
    c+=vec3(.71,.246,.067)*(.004+.122*f+wear*(.24+polish*2.)+.003*grain);
    c+=vec3(1.,.52,.106)*(pow(sat(dot(R,L)),91.)*.105+.72*pow(sat(dot(R,normalize(vec3(.057,.065,1.)))),1430.));
-   c+=vec3(1.,.671,.317)*(.121*polish+pow(sat(dot(R,keyDir)),566.)*.73);
+   c+=vec3(1.,.671,.317)*(.145*polish+pow(sat(dot(R,keyDir)),566.)*.73);
+   // Grazing reflections of the blue skylight on the coated outer glass.
+   vec3 skyKey=normalize(vec3(.64,.74,-.31));
+   float skyArc=pow(sat(dot(R,skyKey)),13.);
+   c+=vec3(.255,.443,.648)*skyArc*(.073+f*1.82+wear);
    c*=.32+.68*ao;
  }else{
    bool enamel=part==0||part==4||part==15;
@@ -405,7 +429,7 @@ void main(){
    vec3 sun=vec3(1.39,.493,.126)*heat();
    vec3 rim=vec3(1.734,.646,.196)*(.64+.97*eruption());
    vec3 embers=vec3(1.83,.487,.091)*blast;
-   vec3 env=mix(vec3(.058,.026,.016),vec3(.204,.212,.25),slope);
+   vec3 env=mix(vec3(.051,.019,.012),vec3(.138,.206,.323),slope);
    env+=vec3(.288,.057,.011)*sat(dot(N,bounce))*energy;
    vec3 irradiance=env+keyLight*sat(dot(N,keyDir))+.47*sun*sat(dot(N,L))
       +rim*sat(dot(N,rimDir))*.53+embers*sat(dot(N,lava));
@@ -417,16 +441,19 @@ void main(){
    spec+=highlight(N,V,lava,F0,a+.117)*embers;
    // Broad reflected sky, dark horizon and hot fissures in the lower half.
    float skyMask=smoothstep(.492-.27*rough,.548+.23*rough,hemi);
-   vec3 reflection=mix(vec3(.047,.022,.013),vec3(.391,.378,.392),skyMask);
+   vec3 reflection=mix(vec3(.047,.022,.013),vec3(.254,.351,.524),skyMask);
    reflection+=vec3(.522,.132,.024)*exp(-sq((R.y+.19)*5.))*heat();
    vec3 fresnel=mix(F0,max(vec3(1.-rough),F0),pow(1.-nv,5.));
    c=diffuse*aoTerm*.56+(spec*.591+reflection*fresnel*(1.-.46*rough))*pow(ao,1.14);
+   vec3 skyKey=normalize(vec3(.64,.74,-.31));
+   c+=vec3(.221,.314,.494)*pow(sat(dot(R,skyKey)),mix(43.,6.,rough))*fresnel*aoTerm;
+   c+=vec3(.163,.277,.44)*sq(1.-nv)*sat(dot(N,skyKey))*ao;
    if(hose)c+=vec3(.069,.058,.041)*sq(1.-nv)*ao*(.45+sat(N.y));
    if(cloth)c+=mix(vec3(.15,.107,.067),base,.43)*pow(1.-nv,2.7)*irradiance*ao;
    if(part==12)c=vec3(.045,.673,.811)*(.973+.09*sin(3.2*time));
    if(pass==2)c=base*ao*(sun*key+.65*embers*sat(dot(N,lava))+.46*rim*sat(dot(N,rimDir)));
  }
- if(before())c=vec3(.61,.59,.53)*(.21+.68*key+.23*f)*occlusion;
+ if(before())c=vec3(.61,.59,.53)*(.21+.68*key+.23*clayEdge)*occlusion;
  pixel=vec4(film(c),1.);
 }`
 // Each ribbon samples the same gravity arc at successive ages. At impact
@@ -481,19 +508,78 @@ void main(){
  pixel=vec4(vec3(.061,.023,.012)*alpha+vec3(1.,.46,.063)*(stone*1.68+trail*.74)*heatScale,alpha);
 }`
 
+// Batched, time-addressable filaments. The launch, incandescent head,
+// cooling wake and wind drag are sampled from one ballistic history.
+// Scrubbing never advances or respawns a pool of mutable particles.
+const spray=land+`
+out vec2 trailUV;
+out float brightness;
+void main(){
+ const int pieces=10;
+ int k=gl_VertexID%6;
+ int index=gl_VertexID/6;
+ float id=float(index/pieces);
+ float u=(float(index%pieces)+float(k==2||k==4||k==5))/float(pieces);
+ float side=(k==1||k==2||k==4)?1.:-1.;
+ float seed=hash(id+160.);
+ float spread=hash(id+811.);
+ bool sideVent=mod(id,2.)<1.;
+ vec2 source=sideVent?vent:peak;
+ vec3 start=vec3(source.x,sideVent?-5.61:12.2,source.y);
+ float clock=sideVent?mod(time,13.)-.73:time-6.93;
+ bool triggered=mod(id,4.)>=2.;
+ if(triggered)clock=strike.z;
+ float age=clock-.45*seed;
+ float power=triggered?1.:.96;
+ if(id<56.){
+   // A small, continuous sputter between the larger flashes.
+   age=mod(time+2.3*seed,2.3);
+   power=.47;
+ }
+ float angle=TAU*hash(id+40.);
+ float speed=power*(5.4+8.46*hash(id+407.));
+ float lateral=(.84+5.62*spread)*power;
+ start.xz+=vec2(cos(angle),sin(angle))*(.11+.78*spread);
+ vec3 velocity=vec3(cos(angle)*lateral,speed,sin(angle)*lateral);
+ vec3 gravity=vec3(shift()*2.1,-12.4,.14);
+ float t=max(0.,age-u*(.061+.224*hash(id+451.)));
+ vec3 p=start+t*(velocity+.5*t*gravity);
+ vec3 axis=normalize(cross(p-camera(),velocity+gravity*t));
+ float width=(.068+.131*pow(seed,3.))*(1.-.54*u);
+ p+=axis*width*(side+u*(n(vec3(t*14.,id,4.))-.5));
+ brightness=(.29+energy)*smoothstep(0.,.16,t)*(1.-smoothstep(.56,1.24,age*6.2/speed));
+ trailUV=vec2(u,side);
+ gl_Position=project(p);
+}`
+const incandescent=`
+in vec2 trailUV;
+in float brightness;
+out vec4 pixel;
+void main(){
+ if(before()||brightness<.001)discard;
+ float u=trailUV.x,w=trailUV.y;
+ float core=exp(-32.*w*w-u*4.);
+ float halo=exp(-4.*w*w-u*3.);
+ vec3 light=mix(vec3(1.,.133,.008),vec3(1.,.812,.342),exp(-7.*u));
+ pixel=vec4(light*(core*1.44+halo*.32)*brightness*smoothstep(0.,.09,u),0.);
+}`
+
 const embers=land+`
 out float intensity;
+out vec2 motion;
 void main(){
  float id=float(gl_VertexID);
  float a=hash(id+78.)*TAU;
  float age=fract(hash(id+356.)+time*(.19+.23*hash(id)));
  float b=hash(id+155.);
  vec3 p;
+ vec3 velocity=vec3(0.);
  if(id<258.&&strike.z<1.6){
    vec2 aim=(strike.xy-center())*frame();
    float t=strike.z+.032;
    p=basis()*vec3(aim*3.53/lens(),.62);
    p+=vec3(cos(a)*t*(.42+1.8*b),t*(1.71*sin(a)+.8)-1.1*t*t,t*hash(id+488.));
+   velocity=vec3(cos(a)*(.42+1.8*b),1.71*sin(a)+.8-2.2*t,hash(id+488.));
    if(length(p)<1.116)p=normalize(p)*1.116;
    age=.47+.53*sat(t/1.37);
  }else if(id<820.){
@@ -513,6 +599,7 @@ void main(){
    p=vec3((hash(id+706.)-.5)*8.,-1.93+age*4.8,(hash(id+106.)-.5)*4.9);
    p.x+=.17*sin(age*7.+a)+shift()*(age-.5)*2.;
    p.z+=.19*cos(age*9.+a);
+   velocity=vec3(1.19*cos(age*7.+a)+shift()*2.,4.8,-1.71*sin(age*9.+a))*(.19+.23*hash(id));
    // Slide along an expanded helmet ellipsoid and cool during contact.
    float d=length(p*vec3(1.,.94,.97));
    if(d<1.09){
@@ -522,14 +609,23 @@ void main(){
  }
  intensity=sin(age*3.14159)*(.29+energy)*(.39+1.31*b);
  gl_Position=project(p);
- gl_PointSize=clamp((.72+6.*pow(b,4.))*resolution.y/680.*3.8/gl_Position.w,1.,34.);
+ vec4 previous=project(p-velocity*.014);
+ motion=(gl_Position.xy/gl_Position.w-previous.xy/previous.w)*resolution*vec2(.5,-.5);
+ float size=(.85+7.1*pow(b,4.))*resolution.y/680.*4.8/gl_Position.w;
+ float stretch=length(motion)*smoothstep(.44,.98,b);
+ gl_PointSize=clamp(size+2.*stretch,1.,44.);
+ motion=motion/(length(motion)+.001)*min(.7,2.*stretch/gl_PointSize);
 }`
 const spark=`
 in float intensity;
+in vec2 motion;
 out vec4 pixel;
 void main(){
  if(before())discard;
  vec2 q=gl_PointCoord*2.-1.;
+ float len=length(motion);
+ q-=motion*clamp(dot(q,motion)/(len*len+.0001),-.76,.76);
+ q/=1.-len;
  float d=dot(q,q);
  pixel=vec4(vec3(1.,.36,.057)*(exp(-d*13.)+.14*exp(-d*3.))*intensity,0.);
 }`
@@ -594,6 +690,13 @@ export async function createAshfall(gl,field){
    gl.enable(gl.BLEND)
    gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
    gl.drawArrays(gl.TRIANGLES,0,6*(small?1980:3780))
+  }},
+  {vertex:spray,fragment:incandescent,draw(gl,small,pass){
+   if(pass===1||pass===4)return
+   gl.depthMask(false)
+   gl.enable(gl.BLEND)
+   gl.blendFunc(gl.ONE,gl.ONE)
+   gl.drawArrays(gl.TRIANGLES,0,10*6*(small?216:340))
   }},
   {vertex:embers,fragment:spark,draw(gl,small,pass){
    if(pass===1||pass===4)return

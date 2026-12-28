@@ -5,37 +5,37 @@ const shots=[
   {
     name:'Ashfall', frames:240, focus:59, technique:'Volumetric smoke & molten rock',
     alt:"A volcanic eruption reflected in an astronaut’s visor.",
-    detail:'Watch the light cross chipped enamel, brushed steel and ribbed rubber. The visor reflects the same terrain and rising plume as the camera.',
+    detail:'Watch the spray arc above the crater and cool as it falls. Turn the helmet to see the same plume and lava field reflected across the curved visor.',
     action:'Tap to ignite the crater. Drag to look around the helmet.'
   },{
     name:'Undertow', focus:54, technique:'Bioluminescence & creature animation',
     alt:'A tiny diver swims below a luminous, winged sea creature.',
-    detail:'Fins and tendrils flex on separate meshes. The eye catches surface light as the creature approaches. Each jellyfish contracts its bell before it rises.',
+    detail:'Follow the wave of light from the eye to the fins and tendrils. Below, a trail of bubbles marks the diver’s last few breaths.',
     action:'Drag to orbit the creature. Move to steer the diver’s lamp.'
   },{
     name:'Flux', focus:65, technique:'3D filaments & meteor trails',
     alt:'Ribbons of electric blue and magenta light twist through a cloud of sparks.',
-    detail:'Each meteor follows the same 3D curve as the filaments. Earlier positions form its tapered tail. Five smaller copies of the frame build the bloom.',
+    detail:'Follow the bright crest of a pulse around the glass braid. The trail records where it passed, and only the bright strands spread light into the dark.',
     action:'Tap to send a pulse along the knot. Drag to orbit.'
   },{
     name:'Redline', frames:360, focus:46, technique:'Drift smoke & wet reflections',
     alt:'A scarlet prototype car sits under red neon in the rain.',
-    detail:'Follow the rear tires through the turn. Smoke lifts from the contact patches, red light catches the vapor and the rubber tracks stay on the wet asphalt.',
+    detail:'Flash the headlights to catch drops in the mist and ripples on the asphalt. Play the shot to see tire smoke and fresh tracks through the turn.',
     action:'Drag to orbit. Move across the paint to sweep a light or tap to flash the headlights.'
   },{
     name:'Monolith', focus:76, technique:'Portal, cloth & water reflections',
     alt:'A traveler faces a stone portal that opens onto a sunlit valley above a stormy lake.',
-    detail:'The stone ring tilts above the water. Shards orbit its rim as leaves spiral inward. The lake samples the moving portal and robe through a field of ripples.',
+    detail:'Look down through the ring at the valley. Lightning picks out the gold seams and reaches the lake through a shifting reflection broken by rain.',
     action:'Tap to call lightning. Drag to see through the portal.'
   },{
     name:'Eclipse', focus:64, technique:'Gravitational lensing & stellar plasma',
     alt:'A black hole bends a glowing disc of gold and violet gas into a halo.',
-    detail:'Each ray curves through a rotating disc. A ray can cross the gas more than once, bringing the far side into view above and below the dark center.',
+    detail:'Hot bands shear as they orbit. A bent ray can pass through the disc more than once, showing its far side above and below the dark center.',
     action:'Drag to orbit the disc and watch the stars bend around it.'
   },{
     name:'Bloom', focus:64, technique:'Procedural growth & translucent petals',
     alt:'A coral flower unfolds around a cluster of golden stamens.',
-    detail:'Each petal grows along a curve. Its changing surface normal drives the light on its veins and thin edges. Pollen drifts out of focus as it leaves the flower.',
+    detail:'Turn the light to move the shadows between petals and catch dew on their veins. A tap shakes pollen from the tips of the stamens.',
     action:'Drag to turn the flower and see how the petals overlap.'
   }
 ]
@@ -67,7 +67,7 @@ const shotFromHash=()=>Math.max(0,names.indexOf(location.hash.slice(1).toLowerCa
 const thumbs=$$('#strip button')
 const imagePath=()=>{
   const saved='-pass'+pass
-  return names[index]+saved+'.webp?v='+(index===3?20:16)
+  return names[index]+saved+'.webp?v=21'
 }
 const inspecting=()=>!lab.hidden
 
@@ -196,7 +196,7 @@ async function show(i,update=true,launch=false){
   sizeStage()
   if(fallback)return
   try{
-    const {createStage}=await import('./stage.js?v=20')
+    const {createStage}=await import('./stage.js?v=21')
     if(ticket!==token)return
     if(!stage)stage=createStage(canvas)
     if(!await stage.select(index)||ticket!==token)return

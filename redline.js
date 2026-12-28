@@ -1,7 +1,8 @@
+import {rainSurface} from './redline-rain.js?v=1'
 import {createSpace} from './space.js?v=8'
 import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=3'
-import {carLayer, roofContacts} from './redline-car.js?v=4'
-import {fxLayers} from './redline-fx.js?v=4'
+import {carLayer, roofContacts} from './redline-car.js?v=5'
+import {fxLayers} from './redline-fx.js?v=5'
 import {createExposure} from './redline-post.js?v=2'
 
 // World coordinates are metres. The garage and the motorway are deliberately
@@ -277,7 +278,7 @@ vec3 garageColor(vec3 p){
 }
 `
 
-const road=`
+const road=rainSurface+`
 // Invert the display curve used by the shared RGBA8 mirror before modulating
 // by the water layer. Solve the positive branch of the quadratic in film().
 vec3 unfilm(vec3 rgb){
@@ -447,6 +448,15 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  float a=max(.01,-dir.y);
  float gloss=smoothstep(0.,.6,rim);
  float spread=.006+min(.032,.28*a);
+ vec3 wave=vec3(0.);
+ float beam=0.;
+ if(directed==0&&amount>0.){
+   wave=rainWave(p,range)*smoothstep(.21,.59,damp);
+   beam=inBeam(p)*lamp;
+   vec2 side=normalize(vec2(dir.z,-dir.x)+vec2(.00001));
+   bump+=vec2(.035*dot(wave.xy,side),.12*dot(wave.xy,dir.xz));
+   micro*=max(.14,1.+3.2*dot(wave.xy,dir.xz));
+ }
  vec2 ref=uv+bump*(.55+gloss*.61);
  vec2 delta=vec2(.00073,spread*(.71+.58*grit));
  vec3 reflected=unfilm(texture(wet,ref).rgb)*.46;
@@ -467,6 +477,10 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  vec3 c=vec3(.0022,.00192,.00262)*(.23+damp+.46*grit);
  float surface=cloud(p*vec3(1.99,1.,3.54));
  float pool=clamp(.44+2.21*(damp-.37)+1.96*(surface-.51)+.62*wetSpot,.025,1.);
+ if(directed==0){
+   vec3 scatter=vec3(.64,.8,1.)*(.14*beam+.135*wave.z*(.52+2.8*beam));
+   c+=scatter*pool*(.24+.76*micro);
+ }
  c+=reflected*coat*micro*mix(.21,.72,pool);
  float fleck=clamp(micro+.59*grain-.018,0.,2.8);
  float raised=1.-smoothstep(.53,1.07,eyePos.y);

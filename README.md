@@ -10,6 +10,8 @@
 
 **Breakdown** lets you compare lighting and geometry. In **Split**, both sides share one clock. **Mesh** shows the actual triangles. Eclipse has a ray diagnostic instead. Devices without WebGL 2 get three saved frames per scene.
 
+[Compare all seven scenes before and after](SCENE-AUDIT.md#seven-studies-in-motion) at matched camera positions and times. The [research notes](VFX-RESEARCH.md) cover the 20 suggested tools and the 32-project companion map.
+
 ## New procedural studies
 
 - [Eclipse](https://mcbradd.github.io/openember-lookbook/#eclipse) traces paths through a rotating plasma disc. Orbit, change inclination and vary the strength of the central force. Compare **Straight** and **Final** to see lensing. **Rays** shows closest approach and disc crossings. The force law is a visual approximation.

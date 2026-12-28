@@ -1,12 +1,12 @@
 // All studies share one context. Only compile a scene on its first visit.
 const scenes=[
-  async()=> (await import('./ashfall.js?v=16')).createAshfall,
-  async()=> (await import('./undertow.js?v=8')).createUndertow,
-  async()=> (await import('./flux.js?v=5')).createFlux,
-  async()=> (await import('./redline.js?v=12')).createRedline,
-  async()=> (await import('./monolith.js?v=8')).createMonolith,
-  async()=> (await import('./eclipse.js?v=8')).createEclipse,
-  async()=> (await import('./bloom.js?v=8')).createBloom
+  async()=> (await import('./ashfall.js?v=21')).createAshfall,
+  async()=> (await import('./undertow.js?v=21')).createUndertow,
+  async()=> (await import('./flux.js?v=21')).createFlux,
+  async()=> (await import('./redline.js?v=21')).createRedline,
+  async()=> (await import('./monolith.js?v=21')).createMonolith,
+  async()=> (await import('./eclipse.js?v=21')).createEclipse,
+  async()=> (await import('./bloom.js?v=21')).createBloom
 ]
 
 export function createStage(canvas){

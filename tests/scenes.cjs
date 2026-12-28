@@ -19,7 +19,7 @@ async function test(browser){
   await page.waitForSelector('#studio.ready')
   assert.equal(await page.locator('#toggle').getAttribute('aria-label'),'Resume motion')
   await page.evaluate(async()=>{
-    const {createStage} = await import('./stage.js?v=20')
+    const {createStage} = await import('./stage.js?v=21')
     window.target = document.createElement('canvas')
     window.stage = createStage(window.target)
   })
@@ -45,8 +45,8 @@ async function test(browser){
       target.width=w
       target.height=h
       const gl=target.getContext('webgl2')
-      function frame(t,pass=0,amount=.65,yaw=0,tap){
-        stage.draw(t,0,0,pass,.65,{amount,yaw,tap})
+      function frame(t,pass=0,amount=.65,yaw=0,tap,split=.5){
+        stage.draw(t,0,0,pass,.65,{amount,yaw,tap,split})
         const pixels=new Uint8Array(w*h*4)
         gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
         if(gl.getError())throw Error('Invalid WebGL operation')
@@ -61,8 +61,22 @@ async function test(browser){
         return count
       }
       const a=frame(1.6),split=frame(1.6,3)
+      // An orbit, an effect and a reverse seek must not leave trails or
+      // stale shadow data on an earlier frame. Check an active tap too.
+      const tap={x:.62,y:.6,time:1.41}
+      const active=frame(1.6,0,.83,-.52,tap)
+      frame(4.9,0,.42,1.3)
+      // Flux compares the raw render (including meteors) with bloom.
+      // Strands omits meteors, so use a fully open raw split as reference.
+      const diagnostic=frame(1.6,index===2?3:1,.83,-.52,tap,1)
+      const replay=frame(1.6,0,.83,-.52,tap)
+      const activeSplit=frame(1.6,3,.83,-.52,tap)
       return {
-        pulse:changed(a,frame(1.6,0,.65,0,{x:.62,y:.6,time:1.41})),
+        diagnostic:changed(diagnostic,activeSplit,0,w/2-1),
+        replay:changed(active,replay),
+        lit:changed(active,activeSplit,w/2+1),
+        restored:changed(a,frame(1.6)),
+        pulse:changed(a,frame(1.6,0,.65,0,tap)),
         motion:changed(a,frame(2.2)),
         orbit:changed(a,frame(1.6,0,.65,1.28)),
         control:changed(frame(1.6,0,0),frame(1.6,0,1)),
@@ -73,6 +87,7 @@ async function test(browser){
     },index)
     console.log(name,stats)
     assert(stats.motion>1000 && stats.control>100 && stats.left>500 && stats.right<10)
+    assert(stats.diagnostic<10 && stats.replay<10 && stats.restored<10 && stats.lit<10)
     assert(stats.pulse>100)
     assert(stats.mesh>1000)
     assert(stats.orbit>10000)
