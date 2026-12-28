@@ -439,7 +439,7 @@ dialog p + p {margin-top:14px}
 
 #sequence {min-height:32px;font:700 12px Manrope,sans-serif;letter-spacing:0;text-transform:none;color:var(--ink);background:#1210109e;border:1px solid #ffffff73;border-radius:20px;padding:0 13px;gap:6px}
 #sequence svg {width:13px;height:13px;color:var(--fire);fill:currentColor}
-#sequence:hover,#transport button:hover {color:var(--fire)}
+#sequence:hover,#transport button:not(#sound):hover {color:var(--fire)}
 #transport:not([hidden]) {display:flex;align-items:center;position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(520px,94vw);padding:0 14px 0 4px;gap:10px;background:#0a0909d9;border:1px solid #ffffff38;border-radius:30px;backdrop-filter:blur(12px)}
 #transport button {height:44px;font-size:13px}
 #transport #roll {width:42px}
@@ -487,9 +487,8 @@ dialog p + p {margin-top:14px}
 }
 #studio:is(.redline,.orrery) #transport button {min-height:44px}
 #studio:is(.redline,.orrery) #seek {height:44px;margin-block:0}
-#sound {min-width:44px}
+#sound {flex:0 0 82px;white-space:nowrap}
 #sound[aria-pressed=true] {color:var(--fire)}
-#sound[aria-busy=true] {opacity:.7}
 #studio:is(.redline,.orrery) #hero .tag:has(#sequence:not([hidden])) {display:flex}
 @media(max-width:420px) {
   #studio:is(.redline,.orrery) #transport {gap:6px;padding-right:10px}

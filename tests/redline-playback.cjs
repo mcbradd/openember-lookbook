@@ -82,6 +82,7 @@ async function layout(browser,width,height,touch){
   await page.waitForSelector('#studio.cinema.ready')
   assert.equal(await page.getAttribute('#roll','aria-label'),'Play shot')
   assert.equal(await page.getAttribute('#sound','aria-pressed'),'false')
+  assert.equal(await page.textContent('#sound'),'Sound off')
   assert.equal(await page.inputValue('#seek'),'0')
   assert.equal(await page.getAttribute('#seek','max'),'360')
   assert.equal(await page.getAttribute('#seek','step'),'1')
@@ -130,6 +131,30 @@ async function layout(browser,width,height,touch){
   assert(await page.isVisible('#explore'))
   assert.equal(await page.evaluate(()=>document.querySelector('#film').getContext('webgl2').getError()),0)
   assert.deepEqual(requests,[])
+  if(touch){
+    await hit('#sequence')
+    await hit('#roll')
+    const sound=page.locator('#sound')
+    const color=await sound.evaluate(el=>getComputedStyle(el).color)
+    const bounds=await sound.boundingBox()
+    await page.focus('#seek')
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowRight')
+    await hit('#sound')
+    await page.waitForFunction(()=>window.active&&trace.time>0)
+    assert.equal(await page.evaluate(()=>trace.starts[0].offset),1/24)
+    assert.equal(await page.textContent('#sound'),'Sound on')
+    assert.notEqual(await sound.evaluate(el=>getComputedStyle(el).color),color)
+    assert.deepEqual(await sound.boundingBox(),bounds)
+    assert.equal(await page.getAttribute('#roll','aria-label'),'Pause shot')
+    const before=await page.evaluate(()=>trace.time)
+    await hit('#sound')
+    assert.equal(await page.textContent('#sound'),'Sound off')
+    assert.equal(await sound.evaluate(el=>getComputedStyle(el).color),color)
+    assert.equal(await page.evaluate(()=>window.active),null)
+    await page.waitForFunction(t=>trace.time>t,before)
+    assert.equal(await page.getAttribute('#roll','aria-label'),'Pause shot')
+  }
   assert.deepEqual(errors,[])
   await page.close()
   return {width,height,touch,rects}
@@ -228,10 +253,8 @@ async function sound(browser){
   await page.reload()
   await page.waitForSelector('#studio.ready:not(.cinema)')
   await hit('#sequence')
-  await hit('#roll')
+  await seek(0)
   await hit('#sound')
-  await page.waitForSelector('#sound[aria-pressed=true]:not([aria-busy])')
-  await hit('#again')
   await waitSource(1)
   await page.waitForFunction(()=>trace.stops.length===1,null,{timeout:30000})
   const full=await trace()
@@ -242,6 +265,10 @@ async function sound(browser){
   const maximum=Math.max(...offsets)
   assert(maximum<1000/24,'Estimated offset '+maximum+' ms')
   assert.equal(await page.inputValue('#seek'),'360')
+  await hit('#sound')
+  await hit('#sound')
+  await waitSource(2)
+  assert.equal((await trace()).starts[1].offset,0)
   assert.deepEqual(errors,[])
   await Promise.all(reads)
   assert(Object.keys(assets).some(name=>name.split('?')[0]==='redline-post.js'),'Missing exposure module digest')
@@ -252,6 +279,19 @@ async function sound(browser){
 
 async function failedLoad(browser){
   const {page,errors,hit}=await open(browser,800,550)
+  await page.addInitScript(()=>{
+    const resume=AudioContext.prototype.resume
+    const timeout=window.setTimeout
+    AudioContext.prototype.resume=function(){
+      AudioContext.prototype.resume=resume
+      window.setTimeout=(fn,delay,...args)=>{
+        if(delay!==15000)return timeout(fn,delay,...args)
+        window.setTimeout=timeout
+        return timeout(fn,100,...args)
+      }
+      return new Promise(()=>{})
+    }
+  })
   let release
   const pending=new Promise(resolve=>{release=resolve})
   await page.route('**/redline.wav*',async route=>{
@@ -260,6 +300,10 @@ async function failedLoad(browser){
   })
   await page.goto(site+'?shot=redline')
   await page.waitForSelector('#studio.cinema.ready')
+  await hit('#sound')
+  await page.waitForFunction(()=>document.querySelector('#sound').textContent==='Retry sound')
+  assert.equal(await page.getAttribute('#sound','aria-pressed'),'false')
+  assert.equal(await page.evaluate(()=>trace.starts.length),0)
   await hit('#roll')
   await hit('#sound')
   await hit('#roll')
@@ -269,6 +313,87 @@ async function failedLoad(browser){
   await hit('#again')
   await page.waitForSelector('#sound[aria-pressed=false]')
   await page.waitForFunction(()=>Number(document.querySelector('#seek').value)>2)
+  await hit('#sound')
+  await page.waitForFunction(()=>document.querySelector('#sound').textContent==='Retry sound')
+  assert.equal(await page.getAttribute('#sound','aria-pressed'),'false')
+  await page.unroute('**/redline.wav*')
+  await hit('#sound')
+  await page.waitForFunction(()=>window.active&&trace.time>0)
+  assert.equal(await page.textContent('#sound'),'Sound on')
+  assert.deepEqual(errors,[])
+  await page.close()
+}
+
+async function nativePlayback(browser){
+  const {page,errors,hit}=await open(browser,800,550)
+  await page.addInitScript(()=>{
+    window.AudioContext=window.webkitAudioContext=undefined
+    const AudioElement=window.Audio
+    window.Audio=function(url){return window.native=new AudioElement(url)}
+  })
+  await page.goto(site+'?shot=redline')
+  await page.waitForSelector('#studio.cinema.ready')
+  assert.equal(await page.evaluate(()=>window.native),undefined)
+  const seek=frame=>page.locator('#seek').evaluate((el,value)=>{
+    el.value=value
+    el.dispatchEvent(new Event('input'))
+  },frame)
+  await seek(168)
+  await hit('#sound')
+  await page.waitForFunction(()=>window.native&&!native.muted&&trace.time>7.1)
+  assert(Math.abs(await page.evaluate(()=>native.currentTime-trace.time))<.1)
+  await hit('#roll')
+  assert(await page.evaluate(()=>native.paused))
+  await seek(96)
+  await hit('#roll')
+  await page.waitForFunction(()=>!native.paused&&trace.time>4.1&&trace.time<5)
+  await hit('#sound')
+  assert(await page.evaluate(()=>native.paused))
+  const before=await page.evaluate(()=>trace.time)
+  await page.waitForFunction(t=>trace.time>t,before)
+  await hit('#sound')
+  await page.waitForFunction(()=>!native.paused&&!native.muted)
+  await hit('#exit')
+  assert(await page.evaluate(()=>native.paused))
+  assert.deepEqual(errors,[])
+  await page.close()
+}
+
+async function delayedLoad(browser){
+  const {page,errors,hit}=await open(browser,320,568,true)
+  await page.addInitScript(()=>{
+    const Context=window.AudioContext
+    window.AudioContext=class extends Context{
+      constructor(options){
+        if(options?.sampleRate===32000)throw new Error('Unsupported rate')
+        super({sampleRate:48000})
+      }
+    }
+  })
+  let release
+  const pending=new Promise(resolve=>{release=resolve})
+  await page.route('**/redline.wav*',async route=>{
+    await pending
+    await route.continue()
+  })
+  await page.goto(site+'?shot=redline')
+  await page.waitForSelector('#studio.cinema.ready')
+  const button=page.locator('#sound')
+  const bounds=await button.boundingBox()
+  await page.focus('#seek')
+  await page.keyboard.press('End')
+  for(let i=0;i<12;i++)await page.keyboard.press('ArrowLeft')
+  await page.tap('#roll')
+  await page.tap('#sound')
+  await page.waitForFunction(()=>document.querySelector('#seek').value==='360')
+  assert.equal(await button.textContent(),'Loading…')
+  assert.deepEqual(await button.boundingBox(),bounds)
+  release()
+  await page.waitForFunction(()=>window.active&&trace.time>0&&trace.time<15)
+  assert.equal(await page.evaluate(()=>trace.starts[0].offset),0)
+  assert.equal(await page.evaluate(()=>active.buffer.sampleRate),48000)
+  assert.equal(await button.textContent(),'Sound on')
+  assert.deepEqual(await button.boundingBox(),bounds)
   assert.deepEqual(errors,[])
   await page.close()
 }
@@ -282,6 +407,8 @@ async function failedLoad(browser){
       console.log('Layout',...profile)
     }
     await failedLoad(browser)
+    await nativePlayback(browser)
+    await delayedLoad(browser)
     report.sound=await sound(browser)
     fs.writeFileSync(path.join(out,'redline-playback.json'),JSON.stringify(report,null,2))
     console.log(report.sound.decoded,report.sound.estimatedOffsetMs)

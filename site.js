@@ -64,7 +64,7 @@ const steering=$('#steering'),rate=$('#rate'),comparison=$('#comparison')
 let cinema=false,wasPlaying=false
 const seek=$('#seek'), sound=$('#sound')
 const fps=24, mixDuration=481333/32000
-let elapsed=0, origin=0, audio, mix, source, audioTicket=0, audible=false
+let elapsed=0, origin=0, audio, mix, source, media, audioTicket=0, audible=false, holdFrame=false
 let tap,yaw=0,pitch=0,drag,previousFocus
 const directing=()=>lab.classList.contains('live')
 const passButtons=$$('.passes button')
@@ -281,21 +281,26 @@ function updateShot(){
 const shotDuration=()=>index===3?mixDuration:shots[index].frames/fps
 function clock(){
   if(!source)return performance.now()/1000
+  if(source===media)return media.ended?mixDuration:media.currentTime
   // The output timestamp estimates which sample has reached the device.
   const output=audio.getOutputTimestamp?.()
   return output?.contextTime??Math.max(0,audio.currentTime-(audio.baseLatency||0)-(audio.outputLatency||0))
 }
 function stopSource(){
   audioTicket++
-  sound.removeAttribute('aria-busy')
-  if(source){
+  holdFrame=false
+  if(sound.hasAttribute('aria-busy'))setSound(audible)
+  if(media)media.pause()
+  if(source&&source!==media){
     source.stop()
     source.disconnect()
-    source=null
   }
+  source=null
   origin=clock()-elapsed
 }
 function advanceShot(){
+  if(holdFrame)return
+  if(media&&source===media&&media.error)retrySound()
   const duration=shotDuration()
   elapsed=Math.max(elapsed,clock()-origin)
   if(shots[index].loop&&elapsed>=duration){
@@ -306,7 +311,8 @@ function advanceShot(){
   time=Math.min(elapsed,shots[index].frames/fps)
   if(elapsed>=duration){
     playing=false
-    stopSource()
+    // Keep a pending sound request alive across natural completion.
+    if(source)stopSource()
   }
 }
 function pauseShot(){
@@ -320,14 +326,16 @@ function setSound(on){
   audible=on
   sound.setAttribute('aria-pressed',on)
   sound.removeAttribute('aria-busy')
-  sound.textContent='Sound'
+  sound.textContent=on?'Sound on':'Sound off'
   sound.title=on?'Mute shot':'Enable sound'
 }
 async function loadMix(){
   const response=await fetch('./redline.wav?v=1')
   if(!response.ok)throw new Error('Audio unavailable')
   const buffer=await audio.decodeAudioData(await response.arrayBuffer())
-  if(buffer.numberOfChannels!==2||buffer.length!==481333||buffer.sampleRate!==32000)throw new Error('Unexpected audio format')
+  // decodeAudioData resamples to the device rate if 32 kHz is unavailable.
+  if(buffer.numberOfChannels!==2||buffer.sampleRate!==audio.sampleRate||
+    Math.abs(buffer.length-mixDuration*buffer.sampleRate)>=1)throw new Error('Unexpected audio format')
   return buffer
 }
 function playMix(buffer){
@@ -339,42 +347,86 @@ function playMix(buffer){
   source=node
   origin=start-elapsed
 }
-async function startSound(){
+function retrySound(){
+  stopSource()
+  media=null
+  setSound(false)
+  sound.textContent='Retry sound'
+  sound.title='Sound unavailable. Try again.'
+}
+async function startSound(hold=false){
   const ticket=++audioTicket
-  sound.setAttribute('aria-busy','true')
+  let timer,pending
   try{
     if(audio?.state==='running'&&mix?.duration){
-      sound.removeAttribute('aria-busy')
-      if(playing)playMix(mix)
+      playMix(mix)
+      setSound(true)
       return
     }
-    if(!audio){
-      audio=new (window.AudioContext||window.webkitAudioContext)({sampleRate:32000})
-      audio.onstatechange=()=>{if(source&&audio.state!=='running')pauseShot()}
+    holdFrame=hold
+    sound.setAttribute('aria-busy','true')
+    sound.textContent='Loading…'
+    if(!media&&(!audio||audio.state==='closed')){
+      const Context=window.AudioContext||window.webkitAudioContext
+      try{audio=new Context({sampleRate:32000})}
+      catch{
+        try{audio=new Context()}
+        catch{audio=null}
+      }
+      if(audio)audio.onstatechange=()=>{if(source&&audio.state!=='running')pauseShot()}
     }
-    mix??=loadMix().then(buffer=>mix=buffer).catch(error=>{
-      mix=null
-      throw error
+    let ready
+    if(audio){
+      const resume=audio.resume()
+      pending=mix??=loadMix().catch(error=>{
+        if(mix===pending)mix=null
+        throw error
+      })
+      ready=Promise.all([resume,pending])
+    }else{
+      // Start in the gesture, then align the muted element once playback is ready.
+      media??=new Audio('./redline.wav?v=1')
+      media.muted=true
+      if(media.readyState)media.currentTime=elapsed
+      ready=media.play()
+    }
+    const timeout=new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(new Error('Audio timed out')),15000)
     })
-    const [,buffer]=await Promise.all([audio.resume(),mix])
+    const result=await Promise.race([ready,timeout])
+    if(pending&&mix===pending)mix=result[1]
     if(ticket!==audioTicket||!cinema||!audible||document.hidden||$('dialog[open]'))return
-    sound.removeAttribute('aria-busy')
-    if(!playing)return
-    advanceShot()
-    if(!playing)return
-    playMix(buffer)
+    if(audio&&audio.state!=='running')throw new Error('Audio suspended')
+    if(playing)advanceShot()
+    if(!playing)return startShot(true)
+    holdFrame=false
+    if(media){
+      if(Math.abs(media.currentTime-elapsed)>1/32000)media.currentTime=elapsed
+      media.muted=false
+      source=media
+      origin=0
+    }else playMix(result[1])
+    setSound(true)
   }catch{
+    if(mix===pending&&ticket===audioTicket)mix=null
     if(ticket!==audioTicket)return
-    setSound(false)
-    sound.textContent='Retry sound'
-    sound.title='Sound unavailable. Try again.'
+    retrySound()
+  }finally{
+    clearTimeout(timer)
   }
 }
 sound.onclick=()=>{
   if(playing)advanceShot()
   stopSource()
   setSound(!audible)
-  if(audible)startSound()
+  if(audible){
+    if(time>=shots[index].frames/fps)return startShot(true)
+    const paused=!playing
+    playing=true
+    startSound(paused)
+    syncPlay()
+    return
+  }
   updateShot()
 }
 function startShot(play){
@@ -394,13 +446,14 @@ function startShot(play){
   origin=clock()
   last=0
   playing=play
-  if(play&&audible)startSound()
+  if(play&&audible)startSound(true)
   sizeStage()
   syncPlay()
   render()
 }
 function endShot(){
   stopSource()
+  media=null
   setSound(false)
   cinema=false
   studio.classList.remove('cinema','immersive')
