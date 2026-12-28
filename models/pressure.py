@@ -394,34 +394,79 @@ for side in [-1,1]:
         if i in [9,58]:
             box(c+n*.071,[.235,.036,.016],.004,rubber,n)
             for dx in [-.14,.14]:fastener(c+n*.067+[dx,0,0],n,.012)
-    # Hips and legs just below the photographed crop.
-    sleeve([(-5.32,.581,0,.613,.694),(-5.796,.648,0,.616,.711),(-6.706,.67,0,.539,.57),
+    # Padded hip and femur. Close the crotch under the belt with an
+    # overlapping articulated pelvic guard on a stationary carrier.
+    if s==-1:
+        sleeve([(-4.862,0,0,1.215,.81),(-5.221,0,0,1.246,.812),
+                (-5.59,0,0,1.138,.765),(-5.928,0,0,.528,.546)],canvas,fold=.012,div=33)
+        def groin(x,y,h):
+            return np.stack([x,y,.844-.271*(y+5.241)**2-.289*x*x+h],axis=-1)
+        pressing([(-.662,-5.068),(.662,-5.068),(.433,-5.459),(.241,-5.937),
+                  (-.241,-5.937),(-.433,-5.459)],groin,.102,graphite,.027,.092,.13)
+        for j in range(3):
+            w=.583-.133*j
+            y=-5.124-.228*j
+            def lap(x,v,h):
+                return groin(x,v,h+.088+.037*(y-v))
+            pressing([(-w,y),(w,y),(w-.097,y-.214),(0,y-.274),(-w+.097,y-.214)],
+                     lap,.069,enamel,.018,.053,.11,.027,pauldron)
+    hip=[s*1.143,-5.346,.072]
+    lathe(hip,[s,0,0],[(-.127,.319),(.148,.323),(.197,.278),(.204,.189),(.229,.179),
+          (.233,.107),(.211,.093),(.207,.0)],[webbing,rubber,steel,graphite,alloy,brass,vents],44)
+    attach(6 if s>0 else 9)
+    sleeve([(-5.011,.581,0,.581,.673),(-5.796,.648,0,.647,.719),(-6.706,.67,0,.601,.606),
             (-8.061,.693,.05,.525,.515),(-9.985,.709,0,.439,.415)],9,s,div=48)
     # Continuous hip gusset and conformal thigh shells for portrait framing.
     def thigh(u,v,h):
         t=np.clip((-v-5.71)/1.15,0.,1.)
-        return np.stack([s*(.638+.038*t+(.662-.079*t+h)*sin(u)),v,
-                         (.775-.158*t+h)*cos(u)],axis=-1)
+        return np.stack([s*(.638+.038*t+(.696-.064*t+h)*sin(u)),v,
+                         (.794-.123*t+h)*cos(u)],axis=-1)
     for y in [-5.631,-6.942]:
         a=lin(-1.079,3.933,39)
         grid([thigh(a,np.full_like(a,y+dy),h) for dy,h in [(-.083,-.146),(-.08,.02),
               (.08,.02),(.083,-.146)]],webbing,False,True)
-    pressing([(-.722,-5.608),(-.351,-5.318),(.717,-5.186),(1.418,-5.526),
+    pressing([(-.722,-5.87),(-.351,-5.564),(.717,-5.302),(1.418,-5.526),
               (1.212,-6.731),(.036,-7.134),(-.666,-6.849)],thigh,.088,enamel,.019,.143,.194,.048,titanium)
     def thigh_insert(u,v,h):
         return thigh(u,v,h+.046)
-    pressing([(-.536,-5.632),(.738,-5.362),(1.164,-5.657),(.968,-6.586),
+    pressing([(-.536,-5.893),(.738,-5.503),(1.164,-5.657),(.968,-6.586),
               (.062,-6.959),(-.576,-6.724)],thigh_insert,.071,pauldron,.022,.099,.139)
-    pressing([(-.386,-5.851),(.892,-5.629),(.881,-5.722),(-.374,-5.949)],
+    pressing([(-.386,-6.1),(.892,-5.827),(.881,-5.912),(-.374,-6.179)],
              thigh_insert,.079,oxide,.009,.032,.18)
     for j in range(3):
         u=lin(-.347,.319+j*.137,14)
         tube(thigh(u,-6.651+.103*j+u*.15,.122),.019,titanium,7)
-    for u,v in [(-.378,-5.618),(.003,-6.787),(.974,-5.635)]:
+    for u,v in [(-.378,-5.936),(.003,-6.787),(.974,-5.635)]:
         fastener(thigh(vec([u]),vec([v]),.12)[0],[s*sin(u),0,cos(u)],.032)
-    for y in [-7.387,-7.573,-7.759]:
+    # Folded thigh pocket and webbing retention strap.
+    def flank(u,v,h):
+        return thigh(u,v,h+.022)
+    pressing([(1.245,-5.864),(2.106,-5.821),(2.259,-6.694),(1.262,-6.763)],
+             flank,.153,canvas,.038,.119,.149,.056,webbing)
+    pressing([(1.188,-5.797),(2.217,-5.78),(2.181,-6.131),(1.705,-6.196),(1.209,-6.129)],
+             lambda u,v,h:flank(u,v,h+.119),.061,canvas,.021,.084,.145)
+    attach(7 if s>0 else 10)
+    for y in [-7.311,-7.51,-7.708]:
         lathe([s*.682,y,.05],[0,1,0],[(-.123,.449),(-.068,.589),(.058,.584),(.124,.468)],
               [rubber,graphite,rubber],36)
+    def shin(u,v,h):
+        return np.stack([s*(.701+(.566+h)*sin(u)),v,.05+(.576+h)*cos(u)],axis=-1)
+    pressing([(-1.361,-7.886),(-.789,-7.659),(.768,-7.673),(1.392,-7.939),
+              (1.031,-9.38),(-.728,-9.401)],shin,.094,steel,.027,.083,.151,.051,enamel)
+    for y in [-8.087,-8.212]:
+        u=lin(-.83,.83,22)
+        tube(shin(u,y+.106*u*u,.056),.023,webbing,8)
+    knee=[s*.692,-7.427,.05]
+    lathe(knee,[s,0,0],[(.366,.244),(.606,.244),(.661,.195),(.666,.112),(.681,.104),(.682,0.)],
+          [graphite,steel,enamel,rubber,steel],36)
+    def kneecap(u,v,h):
+        return np.stack([s*(.692+(.599+h)*sin(u)),v,
+                         .061+(.633+h)*cos(u)-.47*(v+7.486)**2],axis=-1)
+    pressing([(-1.282,-7.339),(-.653,-7.021),(.52,-7.045),(1.305,-7.39),
+              (.977,-7.776),(0,-7.984),(-.986,-7.835)],kneecap,.158,titanium,.031,.143,.161,.083,enamel)
+    for i in range(3):
+        u=lin(-.56,.56,19)
+        tube(kneecap(u,-7.478-.093*i+.082*u*u,.11),.019,graphite,7)
     attach(3)
     sleeve([(-1.173,1.387,0,.221,.292),(-1.678,1.559,.013,.407,.54),(-2.557,1.632,.031,.375,.493),
             (-3.436,1.746,.017,.421,.397),(-4.095,1.855,.121,.392,.412),
@@ -516,6 +561,16 @@ for side in [-1,1]:
           (.479,.164),(.516,.141),(.516,.108),(.508,.105),(.508,.001)],
           [rubber,steel,enamel,rubber,graphite,alloy,brass,steel],40)
     fastener([s*2.27,-3.415,.031],[s,0,0],.069)
+    # Outer elbow cup wraps the bearing, leaving the inside of the
+    # joint flexible. Its return lip travels with the forearm.
+    attach(5)
+    def cup(u,v,h):
+        return np.stack([s*(1.768+(.475+h)*cos(u)),v,.032+(.478+h)*sin(u)],axis=-1)
+    pressing([(-1.624,-3.268),(-.488,-3.096),(.743,-3.225),(.983,-3.558),
+              (.585,-3.796),(-1.029,-3.693)],cup,.062,titanium,.02,.071,.154,.038,graphite)
+    lathe(joint,[s,0,0],[(.506,.214),(.554,.206),(.577,.184),(.577,.133),(.581,.125),
+          (.601,.073),(.601,.0)],[rubber,alloy,enamel,steel,graphite,steel],36)
+    fastener([s*2.362,-3.415,.031],[s,0,0],.051)
     for y in (-3.824,-4.765):
         binding(lower,y,.089)
     pressing([(-.91,-3.588),(.846,-3.633),(1.676,-3.927),(1.839,-4.955),
@@ -548,6 +603,7 @@ for side in [-1,1]:
         for j in [-1,0,1]:
             box(center+.223*face+vec([0,.158*j,-.0185*j]),[.219,.094,.04],.016,
                 [oxide,steel,alloy][j+1],face)
+    attach(8)
     # Glove. Curl every digit from its own knuckle. Offset the opposed
     # thumb toward the palm and vary phalanx lengths across the hand.
     sleeve([(-5.236,1.938,.326,.288,.282),(-5.487,1.948,.413,.282,.353),
@@ -630,6 +686,7 @@ for s in (-1,1):
     attach(3)
     sleeve([(-1.29,1.504,0,.225,.36),(-1.714,1.572,0,.432,.596),
             (-2.189,1.672,.021,.377,.515),(-2.42,1.665,.014,.377,.5)],5,s,.012,36)
+    attach(5)
     sleeve([(-3.69,1.80,.027,.375,.383),(-4.373,1.861,.23,.378,.414),
             (-5.099,1.95,.286,.342,.33)],9,s,.008,35)
 
@@ -651,7 +708,7 @@ for p,n,f,m in chunks:
     if m//16==0:
         p[:,1]-=.102*np.exp(-((p[:,1]+1.06)/.51)**2)*np.clip((p[:,2]+.49)*2,0,1)
         p[:,1]+=.132*np.exp(-((p[:,1]+1.9)/1.3)**2)*np.clip((-p[:,2]-.972)*3.,0,1)
-    if m//16==3 or m//16==4 or m//16==5:
+    if m//16 in (3,4,5,8):
         p[:,0]+=np.sign(p[:,0])*.221*np.clip((-p[:,1]-1.52)*.276,0,1)
     if m//16==1 and m%16!=glass:
         p[:,1]-=.026*np.clip((p[:,2]-.625)*2,0,1)*np.clip(-p[:,1]*2,0,1)

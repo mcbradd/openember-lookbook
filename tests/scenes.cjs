@@ -19,7 +19,7 @@ async function test(browser){
   await page.waitForSelector('#studio.ready')
   assert.equal(await page.locator('#toggle').getAttribute('aria-label'),'Resume motion')
   await page.evaluate(async()=>{
-    const {createStage} = await import('./stage.js?v=12')
+    const {createStage} = await import('./stage.js?v=13')
     window.target = document.createElement('canvas')
     window.stage = createStage(window.target)
   })

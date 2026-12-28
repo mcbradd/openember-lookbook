@@ -9,7 +9,7 @@ python models/pressure.py
 
 Each source defines sections, mounting surfaces and materials. The exporter samples short-range visibility in both hemispheres with Embree. Its baked accessibility values supply contact shading. The suit uses 1/2048-unit position steps so the arms and legs fit the signed 16-bit range. The default for smaller models is 1/8192. Each 12-byte vertex also carries a normal, material, joint, accessibility and a byte for edge wear. A 32-bit triangle list shares vertices. The loader expands the index buffer only on the first wireframe inspection.
 
-The suit's origin is the helmet pivot. Positive Z faces out through the glass. The ear hubs share the X axis. The collar remains on the torso and a weighted pipe follows the head. The animated suit extends below the waist for the final pullback and the portrait crop. It contains 423,880 triangles and occupies 4,309,394 bytes on disk.
+The suit's origin is the helmet pivot. Positive Z faces out through the glass. The ear hubs share the X axis. The collar remains on the torso and a weighted pipe follows the head. The animated suit extends below the waist for the final pullback and the portrait crop. It contains 460,510 triangles and occupies 4,678,187 bytes on disk.
 
 ## Review against the original art
 
@@ -17,7 +17,9 @@ The earlier model's rotating lathe looked much like a ball with headphones. Its 
 
 The current model uses different profiles for the chin, temple and brow. The lower seal follows the jaw into the cheek plates, and the crown has a separate arch over each ear pivot. The glass bulges ahead of the face opening. Move from a head-on view to a profile to inspect the seal depth, fasteners, cable connections and chin clearance.
 
-The supplied ten-second orbit provided additional views of the rear hose sockets, the shoulder plates, chest and belt. The mesh keeps one rigid helmet design throughout the move. The model covers the camera range in this shot. It has posed gloves and ends below the knees.
+The supplied ten-second orbit provided additional views of the rear hose sockets, the shoulder plates, chest and belt. The mesh keeps one rigid helmet design throughout the move. The model covers the camera range in this shot. The reference ends at the upper thighs. The overlapping knee cups and shin plates in portrait framing are extrapolations. The model ends below the knees.
+
+The pressure shader applies local rotations from hand to elbow to shoulder. The outer shoulder shield travels less than the upper arm. The wrist and forearm are rigid, and the sleeve blends around the elbow. The legs use separate hip and knee attachments per side, so even the inner bevels keep the correct pivot. The animation is a procedural brace driven by the shot clock and eruption. There is no foot solver or cloth simulation.
 
 ## Industrial suit
 

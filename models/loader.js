@@ -1,7 +1,7 @@
 // Quantized indexed surfaces for beauty. Expand the index stream only for
 // inspection, where each triangle needs distinct barycentric coordinates.
 export async function loadMesh(gl,name){
-  const response=await fetch(new URL(name+'.mesh?v='+(name==='pressure'?3:1),import.meta.url))
+  const response=await fetch(new URL(name+'.mesh?v='+(name==='pressure'?4:1),import.meta.url))
   if(!response.ok)throw Error(name+' mesh unavailable')
   const bytes=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
   const [count,triangles]=new Uint32Array(bytes,0,2)
@@ -60,6 +60,7 @@ layout(location=3) in float contact;
 layout(location=4) in float exposed;
 out float wearMask;
 uniform bool castShadow;
+void pose(vec3 p,vec3 n,int joint,out vec3 point,out vec3 normal);
 #endif
 out vec3 pos,raw,norm,edge;
 out float ao;
@@ -78,13 +79,13 @@ void main(){
  float weight=joint==0?0.:joint==1?1.:smoothstep(-1.126,-.235,raw.y);
  #ifdef PRESSURE
  if(joint>=3){
-   vec3 pivot=vec3(sign(raw.x)*1.55,-1.55,0.);
-   weight=-1.;
-   pos=orient(raw-pivot,weight)+pivot;
+   pose(raw,direction,joint,pos,norm);
  }else
  #endif
- pos=orient(raw,weight);
- norm=orient(direction,weight);
+ {
+   pos=orient(raw,weight);
+   norm=orient(direction,weight);
+ }
  ao=contact;
  int k=gl_VertexID%3;
  edge=vec3(k==0,k==1,k==2);

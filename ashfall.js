@@ -1,13 +1,13 @@
 import {suitPasses,lightProjection,finishes} from './models/finishes.js?v=1'
 import {createSpace} from './space.js?v=9'
-import {hardware,metalInputs,loadMesh} from './models/loader.js?v=3'
+import {hardware,metalInputs,loadMesh} from './models/loader.js?v=4'
 
 const scene=`
 uniform vec4 framing;
 const vec2 peak=vec2(12.,-54.);
 const vec2 vent=vec2(-41.,-1.);
 const float floorY=-10.;
-vec2 center(){return mix(framing.zw,vec2(.5,.64),tall());}
+vec2 center(){return mix(framing.zw,vec2(.5,.638),tall());}
 float lens(){return mix(2.1,1.68,tall());}
 vec3 camera(){
  float a=framing.x+orbit.x-.048*pointer.x,b=clamp(-.052-orbit.y,-.29,1.22);
@@ -38,7 +38,10 @@ float heightAt(vec2 p){
  float rock=abs(n(vec3(p*.59,23.))-.52);
  float rim=smoothstep(36.,75.,length(p));
  float apron=smoothstep(4.,17.,length(p));
- return floorY+22.02*cone*cone+4.57*exp(-.182*length(p-vent))+(.94*ridge+.61*rock-.45)*(1.+apron*2.2)
+ // Broken basalt shelves across the near bank of the molten channel.
+ float shelf=exp(-sq((length(p)-15.2+3.4*ridge)*.39));
+ float ledge=shelf*(.31+.78*smoothstep(.043,.386,rock)+1.01*ridge);
+ return floorY+ledge+22.02*cone*cone+4.57*exp(-.182*length(p-vent))+(.94*ridge+.61*rock-.45)*(1.+apron*2.2)
    +rim*(1.-cone)*(2.7+ridge*6.)+.74*n(vec3(p*.037,8.))*apron;
 }
 float ignition(){return exp(-sq((time-1.05)*2.83))+burst();}
@@ -116,6 +119,41 @@ vec3 terrain(vec3 p,float t){
  c*=.48+.52*smoothstep(-3.,4.,p.y);
  return mix(c,vec3(.029,.016,.014)*(.6+steam),fog*.68)+vec3(.062,.033,.026)*smoothstep(.54,.83,steam)*fog;
 }
+// Integrate wind-blown layers in world space, bounded by the first
+// surface. The visor uses this same density field from the glass.
+vec3 drift(vec3 ro,vec3 rd,float limit,vec3 behind){
+ float reach=min(limit,77.);
+ if(rd.y>.46||reach<3.)return behind;
+ vec3 wind=vec3(shift()*2.4+.43,.19,.31);
+ vec3 light=normalize(vec3(.62,.142,.74));
+ float forward=pow(sat(dot(rd,light)),6.);
+ float pulse=eruption();
+ float stepT=reach/15.;
+ float through=1.;
+ vec3 scatter=vec3(0.);
+ for(int i=0;i<15;i++){
+   float t=(float(i)+.51)*stepT;
+   vec3 q=ro+rd*t;
+   if(q.y>9.)break;
+   vec3 f=(q-wind*time)*vec3(.108,.36,.127);
+   float curl=n(f*.64+vec3(.0,time*.14,.0));
+   f+=1.37*curl;
+   float vapor=.62*n(f)+.27*n(f*2.13)+.11*n(f*4.71);
+   float bed=q.y+5.65+2.73*(curl-.5);
+   float low=exp(-.26*bed*bed);
+   float density=(.003+.051*low)*smoothstep(.401,.762,vapor)*smoothstep(1.,10.,t);
+   float a=1.-exp(-density*stepT);
+   float lit=sat(.42+1.77*(vapor-n(f+vec3(.29,.48,.28))));
+   float crater=exp(-.057*length(q-vec3(peak.x,7.,peak.y)));
+   float lava=exp(-.144*abs(q.z+23.-.348*(q.x-12.)))*low;
+   float flash=exp(-.104*length(q-vec3(-10.,-6.,-23.)))*exp(-sq((time-9.83)*4.1));
+   vec3 radiance=mix(vec3(.012,.009,.012),vec3(.119,.089,.082),lit)
+      +vec3(.94,.363,.132)*(forward*lit+.46*pulse*crater+.29*lava*energy+.88*flash);
+   scatter+=through*a*radiance;
+   through*=1.-a;
+ }
+ return mix(behind,behind*through+scatter,smoothstep(0.,.15,.46-rd.y));
+}
 float hitDistance;
 vec3 landscape(vec3 ro,vec3 rd){
  float d=.2,previous=0.;
@@ -150,6 +188,9 @@ vec3 landscape(vec3 ro,vec3 rd){
    c=mix(vec3(.009,.007,.01),vec3(.077,.043,.037),breakUp);
    c+=vec3(1.2,.295,.052)*(.062+.947*sun)*breakUp*breakUp;
    c+=vec3(.653,.132,.026)*horizon*(.079+.47*breakUp+.41*sun);
+   // Breaks in the storm backlight the distant ridge.
+   float opening=exp(-sq((rd.y-.137)*6.))*smoothstep(.238,.81,detail+.17*sky);
+   c+=vec3(.48,.151,.03)*opening*(.22+.57*sun+.45*eruption());
    c+=vec3(3.,1.3,.36)*pow(sat(dot(rd,normalize(vec3(.58,.105,.85)))),1200.);
    d=120.;
  }
@@ -166,13 +207,17 @@ vec3 landscape(vec3 ro,vec3 rd){
    c=mix(c,cloudFront,smoothstep(0.,.11,dt)*(1.-smoothstep(.83,1.6,dt)));
  }
  c+=vec3(.026,.008,.001)*exp(-.38*length(cross(rd,vec3(-36.,-6.,-8.)-ro)))*sat(-rd.x);
- return c;
+ return drift(ro,rd,d,c);
 }`
 const sky=land+`
 out vec4 pixel;
 void main(){
  vec2 p=(gl_FragCoord.xy/resolution-center())*frame();
  vec3 ray=basis()*normalize(vec3(p,-lens()));
+ // The distant view shimmers where radiant heat rises off the field.
+ vec3 hot=ray*58.-vec3(shift()*time,time*3.,0.);
+ float distortion=.0035*energy*exp(-sq((ray.y+.183)*6.7));
+ ray=normalize(ray+distortion*(vec3(n(hot),n(hot*1.4),n(hot.zxy))-.5));
  vec3 c=landscape(camera(),ray);
  gl_FragDepth=min(1.,1.0005-.115/(hitDistance*dot(ray,-basis()[2])));
  if(before()||pass==4)c=vec3(.027,.023,.023);
@@ -182,11 +227,54 @@ void main(){
 
 const suit=scene+lightProjection+`\n#define PRESSURE\n`+hardware+`
 vec3 orient(vec3 p,float weight){
- if(weight<0.){p.yz=turn(.024*sin(time*1.77))*p.yz;return p;}
+
  p.yz=turn((.129+.125*exp(-sq(time*.39))-.088*pointer.y+.023*sin(1.65*time))*weight)*p.yz;
  p.xz=turn((.009+.118*pointer.x+.053*sin(.92*time))*weight)*p.xz;
  return p;
-}`
+}
+// Local rotations run from the extremities back to the parent. Flexible
+// sleeves share these pivots with solid parts in both lighting passes.
+void pose(vec3 p,vec3 n,int j,out vec3 v,out vec3 normal){
+ float s=sign(p.x);
+ float startle=exp(-sq((time-7.36)*3.6))+.72*exp(-sq((time-9.82)*6.))+burst();
+ float breath=sin(1.72*time+.28*s);
+ v=p;normal=n;
+ if(j==6||j==7||j==9||j==10){
+   // Inside bevels can cross x=0. Resolve side from the attachment.
+   s=j>=9?-1.:1.;
+   // Loaded leg and trailing leg. Hold the shin almost vertical.
+   float hip=.097+.083*s+.012*breath+.024*startle;
+   float k=(j==7||j==10)?1.:1.-smoothstep(-7.61,-7.21,p.y);
+   vec3 knee=vec3(.692*s,-7.42,.05);
+   mat2 m=turn(k*(hip+.068));
+   v.yz=knee.yz+m*(v.yz-knee.yz);normal.yz=m*normal.yz;
+   vec3 socket=vec3(.612*s,-5.32,0.);
+   m=turn(-hip);
+   v.yz=socket.yz+m*(v.yz-socket.yz);normal.yz=m*normal.yz;
+   m=turn(s*(.136+.016*s));
+   v.xy=socket.xy+m*(v.xy-socket.xy);normal.xy=m*normal.xy;
+   return;
+ }
+ vec3 wrist=vec3(2.153*s,-5.22,.339);
+ vec3 elbow=vec3(1.874*s,-3.415,.031);
+ vec3 pivot=vec3(1.55*s,-1.55,0.);
+ float hand=j==8?1.:0.;
+ float lower=j==5||j==8?1.:j==3?1.-smoothstep(-3.62,-3.23,p.y):0.;
+ mat2 m=turn(hand*s*(.31+.094*breath));
+ v.xz=wrist.xz+m*(v.xz-wrist.xz);normal.xz=m*normal.xz;
+ m=turn(hand*(.103+.081*sin(2.1*time+s)));
+ v.yz=wrist.yz+m*(v.yz-wrist.yz);normal.yz=m*normal.yz;
+ m=turn(-lower*(.285+.154*s+.087*breath+.235*startle));
+ v.yz=elbow.yz+m*(v.yz-elbow.yz);normal.yz=m*normal.yz;
+ m=turn(-lower*s*(.116+.047*breath));
+ v.xy=elbow.xy+m*(v.xy-elbow.xy);normal.xy=m*normal.xy;
+ float travel=j==4?.47:1.;
+ m=turn(travel*(.115+.031*breath+.052*s-.057*startle));
+ v.yz=pivot.yz+m*(v.yz-pivot.yz);normal.yz=m*normal.yz;
+ m=turn(travel*s*(.062+.021*breath+.057*startle+.019*s));
+ v.xy=pivot.xy+m*(v.xy-pivot.xy);normal.xy=m*normal.xy;
+}
+`
 const material=land+metalInputs+finishes+`
 out vec4 pixel;
 void main(){
@@ -432,6 +520,45 @@ void main(){
  float d=dot(q,q);
  pixel=vec4(vec3(1.,.36,.057)*(exp(-d*13.)+.14*exp(-d*3.))*intensity,0.);
 }`
+// Irregular tumbling ash. Perspective-sized, depth-tested, lit at the
+// underside by the pulse. Keep unlit fragments dark against bright sky.
+const fallout=land+`
+out vec2 local;
+flat out vec4 tint;
+void main(){
+ float id=float(gl_VertexID/6);
+ int k=gl_VertexID%6;
+ local=vec2(k==1||k==2||k==4?1.:-1.,k==2||k==4||k==5?1.:-1.);
+ float a=hash(id+903.);
+ float b=hash(id+799.);
+ float phase=6.28*hash(id+22.);
+ float age=fract(hash(id+817.)+time*(.067+.095*b));
+ vec3 p=vec3((a-.5)*35.,7.-age*16.,(hash(id+391.)-.5)*38.);
+ float gust=time*1.48+p.z*.57;
+ p.x+=(age-.5)*12.*shift()+.84*sin(gust+phase)+age*4.;
+ p.z+=.72*cos(phase+age*11.);
+ p.y+=.38*sin(gust+p.x*.83);
+ float d=length(p-camera());
+ float alpha=smoothstep(.04,.22,age)*(1.-smoothstep(.81,1.,age))*smoothstep(.85,3.,d);
+ if(length(p.xz)<2.59&&p.y<1.21)alpha=0.;
+ float spin=phase+time*(1.4+2.*a);
+ float radius=(.008+.043*pow(b,5.))*(.73+.26*sin(spin));
+ vec2 corners=turn(spin)*vec2(local.x,local.y*(.24+.43*abs(sin(1.65*spin))));
+ gl_Position=project(p+basis()*vec3(radius*corners,0.));
+ float glow=pow(hash(id+17.),8.)*(.47+.64*eruption());
+ vec3 col=mix(vec3(.085,.066,.057),vec3(.61,.485,.381),sq(sat(sin(spin+.6))));
+ tint=vec4(col+vec3(.99,.28,.045)*glow,alpha*.8);
+}`
+const flake=`
+in vec2 local;
+flat in vec4 tint;
+out vec4 pixel;
+void main(){
+ if(before())discard;
+ float d=abs(local.x+.29*local.y)+.68*abs(local.y);
+ float a=tint.a*(1.-smoothstep(.54,1.,d));
+ pixel=vec4(tint.rgb*a,a);
+}`
 export async function createAshfall(gl,field){
  const draw=await loadMesh(gl,'pressure')
  const render=createSpace(gl,field,[
@@ -447,6 +574,13 @@ export async function createAshfall(gl,field){
    gl.enable(gl.BLEND)
    gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
    gl.drawArrays(gl.TRIANGLES,0,22*6*18)
+  }},
+  {vertex:fallout,fragment:flake,draw(gl,small,pass){
+   if(pass===1||pass===4)return
+   gl.depthMask(false)
+   gl.enable(gl.BLEND)
+   gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+   gl.drawArrays(gl.TRIANGLES,0,6*(small?1980:3780))
   }},
   {vertex:embers,fragment:spark,draw(gl,small,pass){
    if(pass===1||pass===4)return
@@ -474,9 +608,9 @@ const marks=[
  [239,7.74,.473,.718,.04],
  [285,9.11,.492,.705,.03],
  [324,10.89,.48,.713,.037],
- [342,12.57,.48,.726,.014],
- [354,14.48,.492,.753,.007],
- [362,16.34,.504,.77,.007]
+ [342,12.76,.48,.748,.014],
+ [354,15.03,.492,.794,.007],
+ [362,17.11,.504,.817,.007]
 ]
 function track(t){
  t=Math.min(10,Math.max(0,t))
