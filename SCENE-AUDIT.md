@@ -29,6 +29,8 @@ The knot already has a 3D centerline, an opaque swept core, perspective, per-str
 - Inject a traveling pulse at the nearest strand. Show its two wavefronts meeting around the closed path and lighting adjacent trails.
 - Inspect the opaque braid and trail ribbons separately. Rotate across a crossing and check that the rear bundle stays hidden. Compare trajectories with bloom disabled at identical time and shape.
 
+**Current build** · Tap a crossing in Flux. A small depth pass finds the nearest visible section of the knot. Two pulses travel around the curve and briefly push the ribbons outward. The Mesh view isolates the triangular core. Strands hides the meteors and suppresses bloom.
+
 ### Redline
 
 The roofline defines a flat projection of the car. Contacts sample a 2D profile, and the road and building lights are painted into the surrounding image. The wet highlights do not expose the full curvature.

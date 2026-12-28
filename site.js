@@ -16,7 +16,7 @@ const shots=[
     name:'Flux', focus:65, technique:'3D filaments & meteor trails',
     alt:'Ribbons of electric blue and magenta light twist through a cloud of sparks.',
     detail:'Each meteor follows the same 3D curve as the filaments. Earlier positions form its tapered tail. Five smaller copies of the frame build the bloom.',
-    action:'Drag to orbit the knot.'
+    action:'Tap to send a pulse along the knot. Drag to orbit.'
   },{
     name:'Redline', focus:46, technique:'Rain impacts & surface runoff',
     alt:'A scarlet prototype car sits under red neon in the rain.',
@@ -42,7 +42,7 @@ const shots=[
 const directions=[
   ['Paint with fire','Drag through the smoke to light a trail of embers.','Wind'],
   ['Follow the dive','Drag to orbit the creature. Raise Approach to bring the eye closer.','Sun angle'],
-  ['Orbit the knot','Drag to turn the sculpture. Stretch the meteor trails with Trail length.','Shape'],
+  ['Orbit the knot','Tap a strand to fire two pulses. Drag to turn the sculpture.','Shape'],
   ['Light the rain','Drag a light over the car. Adjust Runoff to bring out the rivulets.','Rain angle'],
   ['Steer the wind','Drag to stir the debris. Increase Pull to draw it into the ring.','Wind'],
   ['Bend the light','Drag around the disc. Change Gravity to bend the light paths.','Inclination'],
@@ -55,7 +55,7 @@ let time=0, last=0, raf=0, pass=0, token=0, quality=1, timings=[], budget
 let x=0, y=0, toX=0, toY=0
 const intensity=$('#intensity'), lab=$('#lab'), video=$('video')
 const steering=$('#steering'),rate=$('#rate'),comparison=$('#comparison')
-let down=false,flowTime=0,yaw=0,pitch=0,drag,previousFocus
+let tap,down=false,flowTime=0,yaw=0,pitch=0,drag,previousFocus
 const directing=()=>lab.classList.contains('live')
 const passButtons=$$('.passes button')
 const names=shots.map(shot=>shot.name.toLowerCase())
@@ -86,7 +86,7 @@ function sizeStage(){
 function render(){
   if(!ready||!stage)return
   stage.draw(time,x,y,pass,Number(intensity.value)*.01,{
-    down,flowTime,yaw,pitch,amount:amount.valueAsNumber/100,steering:steering.valueAsNumber/100,split:comparison.valueAsNumber/100
+    tap,down,flowTime,yaw,pitch,amount:amount.valueAsNumber/100,steering:steering.valueAsNumber/100,split:comparison.valueAsNumber/100
   })
   studio.classList.add('ready')
 }
@@ -185,7 +185,7 @@ async function show(i,update=true){
   sizeStage()
   if(fallback)return
   try{
-    const {createStage}=await import('./stage.js?v=4')
+    const {createStage}=await import('./stage.js?v=5')
     if(ticket!==token)return
     if(!stage)stage=createStage(canvas)
     if(!await stage.select(index)||ticket!==token)return
@@ -199,12 +199,13 @@ async function show(i,update=true){
 
 function updateNotes(){
   $('#amountName').textContent=amountNames[index]
-  $('[data-pass="4"]').hidden=index===2
+  $('[data-pass="4"]').hidden=false
   $('#steerName').textContent=directions[index][2]
   $('#credit').textContent=directing()?directions[index][0]:procedural()?'Procedural 3D · WebGL 2':'Textured meshes · WebGL 2'
 }
 function resetControls(){
   time=flowTime=yaw=pitch=x=y=toX=toY=0
+  tap=null
   down=false
   drag=null
   amount.value=intensity.value=65
@@ -347,6 +348,10 @@ function endStroke(e){
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
   const swipe=e.type==='pointerup'&&e.pointerType==='touch'&&!inspecting()&&$('#exit').hidden&&e.timeStamp-drag.t<610&&
     Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.65
+  if(index===2&&e.type==='pointerup'&&Math.hypot(dx,dy)<7){
+    const r=studio.getBoundingClientRect()
+    tap={x:(e.clientX-r.left)/r.width,y:1-(e.clientY-r.top)/r.height}
+  }
   drag=null
   down=false
   if(swipe)show(index-Math.sign(dx))

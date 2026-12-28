@@ -6,6 +6,8 @@ uniform vec2 size, pointer, orbit;
 uniform float time, energy, shape, trail;
 uniform highp int layer, segments;
 out vec3 light;
+out vec2 lattice;
+uniform vec2 impulse;
 const float TAU = 6.283185307;
 float noise1(float p) {
     uint h = uint(p) * 2654435761u;
@@ -24,6 +26,7 @@ void main() {
     float hero = smoothstep(.965,1.,spark);
     float r = noise1(id+103.), k = noise1(id+4031.), q = noise1(id+731.);
     float u = TAU * (dust ? q : float(mesh ? gl_VertexID/2 : gl_VertexID)/float(segments));
+    lattice=vec2(u/TAU,float(gl_VertexID%2));
     float a = TAU * (mesh ? (id+float(gl_VertexID%2))/32. : r);
     float phase = (time*.64 + .34) * .85;
     // Re-evaluate the actual moving curve at eight times along each ribbon.
@@ -43,6 +46,10 @@ void main() {
     vec3 normal = normalize(vec3(-axis.y,axis.x,0.)), b = cross(axis,normal);
     float motion = 3.*u-1.16*phase;
     float width = (.57 + .21*cos(motion+.5)+.08*sin(u+phase*.47)) * (.77+.36*energy);
+    float dist=abs(fract(u/TAU-impulse.x+.5)-.5);
+    float ripple=(dist-impulse.y*.265)*41.;
+    float impact=exp(-ripple*ripple);
+    width*=1.+.31*impact;
     float bundle = a + .36*sin(2.*a+2.*u+phase) + .21*sin(5.*a-3.*u+phase*.5);
     float twist = 3.*u - .57*phase + 1.12*sin(3.*u+phase*.3);
     float radial = mesh ? .44 : .53 + .896*k*k*k;
@@ -98,14 +105,29 @@ void main() {
         float fade=pow(1.-age,1.75);
         light=mix(ink,vec3(1.),.15+.55*hero*fade)*(.089+2.25*pow(spark,6.))*fade*intensity;
     }
+    light=mix(light,light*vec3(1.8,1.8,1.1)+vec3(.13,.37,.18)*(dust?1.-age:mesh?1.:.26),impact);
     light *= (.34+.96*distanceFade)*(.68+.62*pulse);
 }`;
 
 const shade = `#version 300 es
 precision highp float;
 in vec3 light;
+in vec2 lattice;
+uniform highp int mode, segments;
 out vec4 pixel;
 void main() {
+    if(mode==1){
+      pixel=vec4(lattice.x,1.,0.,1.);
+      return;
+    }
+    if(mode==2){
+      vec2 uv=lattice*vec2(float(segments),1.);
+      vec3 d=vec3(uv,uv.x+uv.y);
+      vec3 a=abs(fract(d+.5)-.5)/max(fwidth(d),vec3(.0001));
+      float line=1.-smoothstep(.2,.85,min(a.x,min(a.y,a.z)));
+      pixel=vec4(mix(vec3(.009,.016,.032),vec3(.1,.55,.96),line),1.);
+      return;
+    }
     vec3 c=light;
 
     pixel=vec4(c,1.);
@@ -188,7 +210,8 @@ export function createFlux(gl) {
     });
     gl.bindTexture(gl.TEXTURE_2D,null);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-    const draw = (time,x,y,pass,energy=.65,yaw=0,pitch=0,shape=.5,split=.5,trail=.65)=>{
+    let strike=-10, origin=0, lastTap
+    const draw = (time,x,y,pass,energy=.65,yaw=0,pitch=0,shape=.5,split=.5,trail=.65,tap)=>{
         const w=gl.drawingBufferWidth, h=gl.drawingBufferHeight;
         if(!w || !h)return;
         gl.activeTexture(gl.TEXTURE0);
@@ -224,15 +247,44 @@ export function createFlux(gl) {
         gl.uniform1f(knot.shape,Math.max(0,Math.min(1,shape)));
         gl.uniform1f(knot.trail,trail); gl.uniform1f(knot.time,time); gl.uniform1f(knot.energy,energy);
         gl.uniform1i(knot.layer,0);
+        // Reuse the depth-tested core to pick the front strand. Only read a
+        // small buffer on a tap, never while orbiting or during playback.
+        if(!tap)strike=-10;
+        if(tap&&tap!==lastTap){
+            const pw=Math.min(w,128),ph=Math.min(h,128);
+            gl.viewport(0,0,pw,ph);
+            gl.uniform1i(knot.mode,1);
+            gl.uniform2f(knot.impulse,0.,10.);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,(segments+1)*2,32);
+            const samples=new Uint8Array(pw*ph*4);
+            gl.readPixels(0,0,pw,ph,gl.RGBA,gl.UNSIGNED_BYTE,samples);
+            let nearest=Infinity;
+            for(let i=0;i<pw*ph;i++){
+                if(samples[i*4+1]===0)continue;
+                const deltaX=((i%pw+.5)/pw-tap.x)*w;
+                const deltaY=((Math.floor(i/pw)+.5)/ph-tap.y)*h;
+                const distance=deltaX*deltaX+deltaY*deltaY;
+                if(distance<nearest){
+                    nearest=distance;
+                    origin=samples[i*4]/255;
+                }
+            }
+            strike=time;
+            gl.viewport(0,0,w,h);
+            gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        }
+        lastTap=tap;
+        gl.uniform1i(knot.mode,pass===4?2:0);
+        gl.uniform2f(knot.impulse,origin,Math.min(9,time-strike));
         if(pass!==2)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,(segments+1)*2,32);
         gl.depthMask(false);
         gl.enable(gl.BLEND);
         gl.blendEquation(gl.FUNC_ADD);
         gl.blendFunc(gl.ONE,gl.ONE);
         gl.uniform1i(knot.layer,1);
-        if(pass!==2)gl.drawArraysInstanced(gl.LINE_STRIP,0,segments+1,small?190:320);
+        if(pass!==2&&pass!==4)gl.drawArraysInstanced(gl.LINE_STRIP,0,segments+1,small?190:320);
         gl.uniform1i(knot.layer,2);
-        if(pass!==1)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,16,small?3400:8300);
+        if(pass!==1&&pass!==4)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,16,small?3400:8300);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
         gl.disable(gl.DEPTH_TEST);
@@ -250,7 +302,7 @@ export function createFlux(gl) {
         gl.viewport(0,0,w,h);
         finish.use();
         gl.uniform1f(finish.energy,pass===1?0.:energy);
-        gl.uniform1f(finish.split,pass===3?split:0);
+        gl.uniform1f(finish.split,pass===3?split:pass===1||pass===4?1:0);
         targets.forEach((target,i)=>{
             gl.activeTexture(gl.TEXTURE0+i);
             gl.bindTexture(gl.TEXTURE_2D,target.tex);

@@ -19,7 +19,7 @@ async function test(browser){
   await page.waitForSelector('#studio.ready')
   assert.equal(await page.locator('#toggle').getAttribute('aria-label'),'Resume motion')
   await page.evaluate(async()=>{
-    const {createStage} = await import('./stage.js?v=4')
+    const {createStage} = await import('./stage.js?v=5')
     window.target = document.createElement('canvas')
     window.stage = createStage(window.target)
   })
@@ -33,7 +33,7 @@ async function test(browser){
     await page.click('#restore')
     assert.equal(await page.locator('#amountValue').textContent(),'65%')
     await page.click('#switchMode')
-    for(const pass of index===2?[1,2,3,0]:[1,2,4,3,0]){
+    for(const pass of [1,2,4,3,0]){
       await page.click('[data-pass="'+pass+'"]')
       assert.equal(await page.evaluate(()=>document.querySelector('#film').getContext('webgl2').getError()),0)
     }
@@ -45,8 +45,8 @@ async function test(browser){
       target.width=w
       target.height=h
       const gl=target.getContext('webgl2')
-      function frame(t,pass=0,amount=.65,yaw=0){
-        stage.draw(t,0,0,pass,.65,{amount,yaw})
+      function frame(t,pass=0,amount=.65,yaw=0,tap){
+        stage.draw(t,0,0,pass,.65,{amount,yaw,tap})
         const pixels=new Uint8Array(w*h*4)
         gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
         if(gl.getError())throw Error('Invalid WebGL operation')
@@ -62,17 +62,19 @@ async function test(browser){
       }
       const a=frame(1.6),split=frame(1.6,3)
       return {
+        ...(index===2?{pulse:changed(a,frame(1.6,0,.65,0,{x:.62,y:.6}))}:{}),
         motion:changed(a,frame(2.2)),
         orbit:changed(a,frame(1.6,0,.65,1.28)),
         control:changed(frame(1.6,0,0),frame(1.6,0,1)),
-        mesh:index===2?null:changed(a,frame(1.6,4)),
+        mesh:changed(a,frame(1.6,4)),
         left:changed(a,split,0,w/2-1),
         right:changed(a,split,w/2+1)
       }
     },index)
     console.log(name,stats)
     assert(stats.motion>1000 && stats.control>100 && stats.left>500 && stats.right<10)
-    if(index!==2)assert(stats.mesh>1000)
+    if(index===2)assert(stats.pulse>500)
+    assert(stats.mesh>1000)
     if(index===1||index===2||index>=5)assert(stats.orbit>10000)
     if(capture && (!process.env.SHOT || process.env.SHOT.split(',').includes(name))){
       assert.equal(new URL(site).hostname,'127.0.0.1')

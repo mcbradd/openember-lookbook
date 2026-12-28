@@ -1,6 +1,6 @@
 // Render the environment, shaded subjects, then screen effects and weather.
 // Map camera coordinates through the same crop in every pass.
-import {createFlux} from './flux.js?v=2'
+import {createFlux} from './flux.js?v=5'
 import {createFlow} from './flow.js'
 const plates = ['ashfall', 'undertow', 'flux', 'redline', 'monolith']
 
@@ -142,7 +142,7 @@ export function createStage(canvas){
     const {yaw=0,pitch=0,steering=.5,split=.5,down=false,flowTime=t,amount=.65}=controls
     if(shot<0)return
     if(studies[shot])return studies[shot](t,x,y,pass,energy,controls)
-    if(shot===2)return flux(t,x,y,pass,energy,yaw,pitch,steering,split,amount)
+    if(shot===2)return flux(t,x,y,pass,energy,yaw,pitch,steering,split,amount,controls.tap)
     if(!flow)flow=createFlow(gl)
     flow.update(flowTime,x,y,down,canvas.width/canvas.height,shot)
     flow.bind(2)
