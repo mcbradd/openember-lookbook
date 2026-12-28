@@ -1,11 +1,11 @@
 import {suitPasses,lightProjection,finishes} from './models/finishes.js?v=3'
 import {createSpace} from './space.js?v=10'
-import {hardware,metalInputs,loadMesh} from './models/loader.js?v=7'
+import {hardware,metalInputs,loadMesh} from './models/loader.js?v=8'
 
 const scene=`
 uniform vec4 framing;
-const vec2 peak=vec2(12.,-54.);
-const vec2 vent=vec2(-41.,-1.);
+const vec2 peak=vec2(19.,-47.);
+const vec2 vent=vec2(-33.,-1.);
 const float floorY=-10.;
 vec2 center(){return mix(framing.zw,vec2(.5,.638),tall());}
 float lens(){return mix(2.1,1.68,tall());}
@@ -33,16 +33,22 @@ vec3 fire(float f){
 const land=scene+`
 float heightAt(vec2 p){
  float r=length(p-peak);
- float cone=max(0.,1.-max(1.38,r)*.029);
+ float cone=max(0.,1.-max(1.38,r)*.038);
  float ridge=n(vec3(p*.118,7.));
  float rock=abs(n(vec3(p*.59,23.))-.52);
- float rim=smoothstep(36.,75.,length(p));
+ float rim=smoothstep(33.,62.,length(p));
+ // Broad, broken banks; keep the main flow in a depression between them.
+ float bank=exp(-sq((length(p)-13.-2.*ridge)*.36));
+ float range=length(p);
+ float divide=smoothstep(23.,43.,range)*(1.-smoothstep(45.,57.,range));
+ float farSide=smoothstep(-.25,.47,p.y/max(range,1.));
+ float headland=divide*(1.45+3.1*ridge+1.8*rock)*farSide;
  float apron=smoothstep(4.,17.,length(p));
  // Broken basalt shelves across the near bank of the molten channel.
  float shelf=exp(-sq((length(p)-15.2+3.4*ridge)*.39));
  float ledge=shelf*(.31+.78*smoothstep(.043,.386,rock)+1.01*ridge);
- return floorY+ledge+22.02*cone*cone+4.57*exp(-.182*length(p-vent))+(.94*ridge+.61*rock-.45)*(1.+apron*2.2)
-   +rim*(1.-cone)*(2.7+ridge*6.)+.74*n(vec3(p*.037,8.))*apron;
+ return floorY+headland+bank*(1.1+1.8*rock)+ledge+20.2*cone*cone+6.17*exp(-.18*length(p-vent))+(.94*ridge+.61*rock-.45)*(1.+apron*2.2)
+   +rim*(1.-cone)*(3.95+ridge*7.1)+.74*n(vec3(p*.037,8.))*apron;
 }
 // Repeat the distant vent for longer free orbits. The directed ten
 // seconds still contain exactly the original ignition and impact.
@@ -103,10 +109,17 @@ vec3 terrain(vec3 p,float t){
  float glow=exp(-sq(seam*2.76));
  float streams=smoothstep(9.,21.,length(p.xz))*(1.-smoothstep(46.,68.,length(p.xz)))
     *(.015+.985*smoothstep(.315,.684,cloud(local*.83))) * (.17+.83*smoothstep(-31.,8.,p.x));
- float river=abs(q.y-31.-.348*q.x+2.83*sin(q.x*.185)+4.1*(block-.5));
+ float reach=length(p.xz);
+ float river=abs(reach-23.6-2.8*sin(p.x*.17+p.z*.086)-3.7*(block-.5));
+ float braid=abs(reach-30.1+4.7*sin(p.z*.14-p.x*.21)+4.8*(block-.5));
+ river=min(river,1.12*braid);
+ float backFlow=abs(p.z+27.-.24*p.x+1.7*sin(p.x*.22)+2.2*(block-.5));
+ river=min(river,backFlow*.84);
+ // Keep the basalt ledge in front of the flow and open a narrow gap behind it.
+ river+=smoothstep(1.3,4.1,p.y+8.)*3.8;
  streams*=.49+.62*smoothstep(1.,6.,p.y);
- float molten=(1.-smoothstep(.01,1.68,river+1.54*(chips-.51)))*smoothstep(-34.,-12.,p.x);
- float m=molten*(.12+2.02*smoothstep(.39,.68,crust))*energy+((pool*(.29+1.41*smoothstep(.27,.78,crust))+streak)*streams
+ float molten=(1.-smoothstep(.01,3.15,river+1.54*(chips-.51)))*smoothstep(-7.,8.,p.x-p.z);
+ float m=molten*(.21+1.61*smoothstep(.39,.68,crust))*energy+((pool*(.29+1.41*smoothstep(.27,.78,crust))+streak)*streams
     +exp(-r*.414)*3.4+exp(-length(p.xz-vent)*.38)*(1.+ignition()*3.))*(.17+1.32*energy);
  vec2 d=vec2(.125,0.);
  vec3 N=normalize(vec3(heightAt(p.xz-d)-heightAt(p.xz+d),.25,heightAt(p.xz-d.yx)-heightAt(p.xz+d.yx)));
@@ -118,16 +131,17 @@ vec3 terrain(vec3 p,float t){
  m+=(1.-smoothstep(.01,2.1,brook+.81*(chips-.51)))*crust*.78;
  vec3 rock=mix(vec3(.002,.0016,.003),vec3(.126,.081,.071),sq(block)*chips*1.78);
  rock*=(.13+key)*(.28+micro);
- vec3 c=rock+vec3( .245,.041,.005)*exp(-river*.62)*smoothstep(-35.,-18.,p.x)+fire(m*heat())+vec3(.31,.031,.002)*glow*chips*energy*streams;
+ vec3 c=rock+vec3(.14,.018,.002)*exp(-river*.8)*smoothstep(-7.,8.,p.x-p.z)+fire(m*heat())+vec3(.31,.031,.002)*glow*chips*energy*streams;
  c+=vec3(.61,.17,.049)*exp(-.078*r)*heat()*chips;
  // The rising vent grazes the broken faces of the near ridge and the
  // molten seams reflect in the same landscape traced from the visor.
  vec3 toVent=vec3(vent.x,-1.6,vent.y)-p;
  c+=fire((.26+ignition())*exp(-.15*length(toVent)))*sat(dot(N,normalize(toVent)))*(.33+chips);
  float steam=cloud(vec3(p.xz*.077+time*.019,p.y*.113));
- float fog=smoothstep(21.,84.,t);
+ float fog=smoothstep(27.,85.,t);
+ c*=mix(.29,.71,smoothstep(.09,.75,m))*mix(.68,1.13,micro);
  c*=.48+.52*smoothstep(-3.,4.,p.y);
- return mix(c,vec3(.029,.016,.014)*(.6+steam),fog*.68)+vec3(.062,.033,.026)*smoothstep(.54,.83,steam)*fog;
+ return mix(c,vec3(.022,.014,.013)*(.6+steam),fog*.68)+vec3(.028,.013,.009)*smoothstep(.54,.83,steam)*fog;
 }
 // Integrate wind-blown layers in world space, bounded by the first
 // surface. The visor uses this same density field from the glass.
@@ -151,14 +165,14 @@ vec3 drift(vec3 ro,vec3 rd,float limit,vec3 behind){
    float vapor=.62*n(f)+.27*n(f*2.13)+.11*n(f*4.71);
    float bed=q.y+5.65+2.73*(curl-.5);
    float low=exp(-.26*bed*bed);
-   float density=(.003+.051*low)*smoothstep(.401,.762,vapor)*smoothstep(1.,10.,t);
+   float density=(.0016+.027*low)*smoothstep(.401,.762,vapor)*smoothstep(1.,10.,t);
    float a=1.-exp(-density*stepT);
    float lit=sat(.42+1.77*(vapor-n(f+vec3(.29,.48,.28))));
    float crater=exp(-.057*length(q-vec3(peak.x,7.,peak.y)));
    float lava=exp(-.144*abs(q.z+23.-.348*(q.x-12.)))*low;
    float flash=exp(-.104*length(q-vec3(-10.,-6.,-23.)))*exp(-sq((time-9.83)*4.1));
    vec3 radiance=mix(vec3(.012,.009,.012),vec3(.119,.089,.082),lit)
-      +vec3(.94,.363,.132)*(forward*lit+.46*pulse*crater+.29*lava*energy+.88*flash);
+      +vec3(.94,.363,.132)*(forward*lit*.28+.16*pulse*crater+.12*lava*energy+.065*flash);
    scatter+=through*a*radiance;
    through*=1.-a;
  }
@@ -186,11 +200,11 @@ vec3 landscape(vec3 ro,vec3 rd){
  vec3 p=ro+rd*d;
  vec3 c;
  float mountains=cloud(vec3(rd.xz*9.,17.))+.27*cloud(vec3(rd.xz*53.,7.));
- if(!hit&&rd.y<.201*mountains-.108){d=108.;hit=true;}
- if(hit)c=d>97.?vec3(.076,.037,.026)*(.23+.68*mountains):terrain(p,d);
+ if(!hit&&rd.y<.13*mountains-.050){d=108.;hit=true;}
+ if(hit)c=d>97.?vec3(.034,.017,.014)*(.23+.68*mountains):terrain(p,d);
  else{
    vec3 v=rd*4.8-vec3(.059*shift()*time,.039*time,0.);
-   float sky=cloud(v*1.47+cloud(v*3.1));
+   float sky=cloud(v*.91+cloud(v*2.1));
    float detail=cloud(v*6.21+sky*2.4);
    float horizon=exp(-sq((rd.y-.044)*4.7));
    float sun=pow(sat(dot(rd,normalize(vec3(.58,.105,.85)))),4.);
@@ -202,22 +216,43 @@ vec3 landscape(vec3 ro,vec3 rd){
    float opening=exp(-sq((rd.y-.137)*6.))*smoothstep(.238,.81,detail+.17*sky);
    c+=vec3(.48,.151,.03)*opening*(.22+.57*sun+.45*eruption());
    c+=vec3(3.,1.3,.36)*pow(sat(dot(rd,normalize(vec3(.58,.105,.85)))),1200.);
+   // A heavy ceiling breaks above the eastern horizon, away from the vents.
+   float aperture=exp(-sq((rd.y-.08)*4.5));
+   float gap=smoothstep(.24,.87,detail+.27*sky);
+   float east=smoothstep(-.29,.60,rd.x);
+   float canopy=smoothstep(.29,.69,sky+.2*(detail-.5));
+   float openingLight=aperture*(.14+.86*gap)*(.12+.88*east);
+   c*=.05+.31*canopy;
+   c+=vec3(.67,.157,.031)*openingLight;
+   c=mix(vec3(.004,.003,.004),c,.27+.73*smoothstep(-.49,.08,rd.x));
+   float column=smoothstep(.31,.70,sky-.12*detail);
+   float gapWidth=exp(-sq((rd.x-.61)*2.94));
+   c*=.11+.89*mix(column,gapWidth,.46);
+   c+=vec3(.018,.015,.015)*sky;
+   // Broken horizon and directional smoke leave the ridges in silhouette.
+   float keyGap=exp(-sq((rd.y-.115)*5.))*(.17+.83*gap);
+   float clearEast=smoothstep(-.2,.73,rd.x);
+   float sunset=smoothstep(.51,.97,-rd.z);
+   c+=vec3(.46,.12,.025)*keyGap*(.09+clearEast*.59+sunset*.47);
    d=120.;
  }
  hitDistance=d;
  c*=mix(.58,1.,smoothstep(-.88,.18,rd.x));
- c=plume(ro,rd,d,c,vec3(vent.x,-5.51,vent.y),ignition());
- c=plume(ro,rd,d,c,vec3(peak.x,12.1,peak.y),eruption());
- c=plume(ro,rd,d,c,vec3(22.,-6.,-29.),-.045);
+ c=plume(ro,rd,d,c,vec3(vent.x,-3.4,vent.y),ignition());
+ c=plume(ro,rd,d,c,vec3(peak.x,9.2,peak.y),eruption());
+ c=plume(ro,rd,d,c,vec3(7.,-5.,-39.),-.045);
  // A second pulse follows the first projectiles into the gully.
  vec3 impact=vec3(-10.,-8.64,-23.);
  float dt=time-9.57;
  if(dt>0.&&dt<1.6){
-   vec3 cloudFront=plume(ro,rd,d,c,impact,1.24*exp(-sq((dt-.19)*4.8)));
-   c=mix(c,cloudFront,smoothstep(0.,.11,dt)*(1.-smoothstep(.83,1.6,dt)));
+   vec3 cloudFront=plume(ro,rd,d,c,impact,.20*exp(-sq((dt-.19)*4.8)));
+   c=mix(c,cloudFront,smoothstep(0.,.32,dt)*.32*(1.-smoothstep(.83,1.6,dt)));
  }
  c+=vec3(.026,.008,.001)*exp(-.38*length(cross(rd,vec3(-36.,-6.,-8.)-ro)))*sat(-rd.x);
- return drift(ro,rd,d,c);
+ vec3 air=drift(ro,rd,d,c);
+ float dust=cloud(rd*5.3+vec3(time*.033,0.,0.));
+ float haze=smoothstep(22.,67.,d)*exp(-sq((rd.y+.01)*6.))*smoothstep(.21,.83,dust);
+ return air+vec3(.071,.021,.011)*haze;
 }`
 const sky=land+`
 out vec4 pixel;
@@ -349,6 +384,9 @@ void main(){
    float skyArc=pow(sat(dot(R,skyKey)),13.);
    c+=vec3(.255,.443,.648)*skyArc*(.073+f*1.82+wear);
    c*=.32+.68*ao;
+   c*=mix(vec3(.96,.75,.55),vec3(.59,.39,.27),smoothstep(.04,.62,R.y));
+   c+=vec3(.24,.069,.006)*exp(-sq((R.y-.23+R.x*.14)*4.8))*(.32+.77*grit)*(.27+1.2*cloud(R*4.7));
+   c+=vec3(.19,.062,.012)*pow(1.-nv,4.);
  }else{
    bool enamel=part==0||part==4||part==15;
    bool cloth=part==5||part==9||part==13;
@@ -358,7 +396,7 @@ void main(){
    vec3 base=vec3(.041,.043,.048);
    float rough=.51;
    if(enamel){
-     base=part==4?vec3(.396,.047,.011):vec3(.418,.372,.316);
+     base=part==4?vec3(.238,.039,.013):vec3(.442,.423,.387);
      if(part==4&&raw.z>.28&&abs(raw.x)<1.45&&raw.y< -1.8)
        base=vec3(.206,.062,.027);
      rough=.365;
@@ -391,6 +429,10 @@ void main(){
    float scuff=enamel?abrasion:0.;
    float exposed=smoothstep(.21,.94,wearMask);
    float soil=sat(.163+.616*(1.-ao)+.89*(dirt-.5)+.27*(grit-.5));
+   // Dry ash deposits across panel seams; filter fine grit in motion.
+   float patina=cloud(raw*6.4+grit*.53);
+   float stripe=n(raw*vec3(37.,8.,37.)+2.7*patina);
+   soil=sat(soil+.36*(patina-.41)+.29*(stripe-.52)+.14*(1.-nv));
    base*=mix(vec3(1.07,1.05,1.01),vec3(.223,.168,.116),soil);
    // Dark primer breaks through first, then silver substrate along rims.
    base=mix(base,vec3(.056,.04,.029),smoothstep(.04,.56,scuff));
@@ -422,14 +464,14 @@ void main(){
    vec3 bounce=normalize(vec3(-.38,-.618,.497));
    vec3 rimDir=normalize(vec3(.471,.29,-.859));
    vec3 lava=normalize(vec3(-.92,-.17,-.46));
-   float blast=ignition()+1.23*exp(-sq((time-9.778)*6.9));
+   float blast=ignition()+.24*exp(-sq((time-9.778)*6.9));
    float slope=sat(.5+.5*N.y);
    float hemi=sat(.5+.5*R.y);
-   vec3 keyLight=vec3(1.08,.895,.787)*(.124+.876*shade);
+   vec3 keyLight=vec3(.98,.93,.88)*(.124+.876*shade);
    vec3 sun=vec3(1.39,.493,.126)*heat();
    vec3 rim=vec3(1.734,.646,.196)*(.64+.97*eruption());
    vec3 embers=vec3(1.83,.487,.091)*blast;
-   vec3 env=mix(vec3(.051,.019,.012),vec3(.138,.206,.323),slope);
+   vec3 env=mix(vec3(.051,.019,.012),vec3(.182,.179,.185),slope);
    env+=vec3(.288,.057,.011)*sat(dot(N,bounce))*energy;
    vec3 irradiance=env+keyLight*sat(dot(N,keyDir))+.47*sun*sat(dot(N,L))
       +rim*sat(dot(N,rimDir))*.53+embers*sat(dot(N,lava));
@@ -441,17 +483,31 @@ void main(){
    spec+=highlight(N,V,lava,F0,a+.117)*embers;
    // Broad reflected sky, dark horizon and hot fissures in the lower half.
    float skyMask=smoothstep(.492-.27*rough,.548+.23*rough,hemi);
-   vec3 reflection=mix(vec3(.047,.022,.013),vec3(.254,.351,.524),skyMask);
+   vec3 reflection=mix(vec3(.047,.022,.013),vec3(.092,.088,.086),skyMask);
    reflection+=vec3(.522,.132,.024)*exp(-sq((R.y+.19)*5.))*heat();
    vec3 fresnel=mix(F0,max(vec3(1.-rough),F0),pow(1.-nv,5.));
    c=diffuse*aoTerm*.56+(spec*.591+reflection*fresnel*(1.-.46*rough))*pow(ao,1.14);
    vec3 skyKey=normalize(vec3(.64,.74,-.31));
-   c+=vec3(.221,.314,.494)*pow(sat(dot(R,skyKey)),mix(43.,6.,rough))*fresnel*aoTerm;
-   c+=vec3(.163,.277,.44)*sq(1.-nv)*sat(dot(N,skyKey))*ao;
+   c+=vec3(.103,.081,.063)*pow(sat(dot(R,skyKey)),mix(43.,6.,rough))*fresnel*aoTerm;
+   c+=vec3(.053,.039,.028)*sq(1.-nv)*sat(dot(N,skyKey))*ao;
    if(hose)c+=vec3(.069,.058,.041)*sq(1.-nv)*ao*(.45+sat(N.y));
    if(cloth)c+=mix(vec3(.15,.107,.067),base,.43)*pow(1.-nv,2.7)*irradiance*ao;
    if(part==12)c=vec3(.045,.673,.811)*(.973+.09*sin(3.2*time));
    if(pass==2)c=base*ao*(sun*key+.65*embers*sat(dot(N,lava))+.46*rim*sat(dot(N,rimDir)));
+ }
+ // Block most of the sky fill on the inward face of the suit.
+ if(pass!=2&&part!=1){
+   float facing=smoothstep(.10,.93,dot(N,normalize(vec3(.37,.27,.83))));
+   float occluded=smoothstep(-.5,.8,N.z);
+   // Cool diffuse fill from the upper hemisphere reveals shadowed fabric.
+   float fill=(.012+.061*sat(N.y+.55)+.029*sat(-N.z))*(.24+.76*sat(c.r*22.));
+   c+=vec3(.92,.96,1.)*fill*aoTerm*vec3(.21,.19,.169);
+   float daylight=smoothstep(-.41,.22,camera().z/framing.y);
+   c*=mix(vec3(.89,.91,.95),vec3(.99,.78,.59),daylight);
+   float graze=pow(1.-nv,2.6)*sat(dot(N,normalize(vec3(-.73,.23,-.47))));
+   c+=vec3(.54,.21,.052)*graze*aoTerm;
+   c*=mix(vec3(.76,.88,1.04),vec3(1.01,.97,.94),occluded);
+   c+=vec3(.069,.015,.001)*facing*aoTerm*smoothstep(-.4,.55,-camera().x/framing.y)*sat(.5+N.z);
  }
  if(before())c=vec3(.61,.59,.53)*(.21+.68*key+.23*clayEdge)*occlusion;
  pixel=vec4(film(c),1.);
@@ -469,7 +525,7 @@ void main(){
  float id=float(i/segments);
  seed=hash(id+110.);
  float t0=7.04+1.04*hash(id+19.);
- vec3 origin=vec3(peak.x,12.2,peak.y);
+ vec3 origin=vec3(peak.x,9.3,peak.y);
  vec2 target=vec2(-28.+63.*seed,-37.+27.*hash(id+5.));
  float flight=2.23+.86*hash(id+23.);
  if(id<1.){target=vec2(-10.,-23.);flight=2.53;t0=7.04;}
@@ -505,7 +561,7 @@ void main(){
  float stone=exp(-sq((u-.023)*34.)-sq(w*1.53))*tip;
  float trail=exp(-u*5.-w*w*4.)*dust*tip;
  float alpha=sat((edge*dust*.99+stone+trail)*heatScale);
- pixel=vec4(vec3(.061,.023,.012)*alpha+vec3(1.,.46,.063)*(stone*1.68+trail*.74)*heatScale,alpha);
+ pixel=vec4(vec3(.057,.024,.013)*alpha+vec3(1.,.46,.063)*(stone*2.58+trail*.65)*heatScale,alpha);
 }`
 
 // Batched, time-addressable filaments. The launch, incandescent head,
@@ -525,7 +581,7 @@ void main(){
  float spread=hash(id+811.);
  bool sideVent=mod(id,2.)<1.;
  vec2 source=sideVent?vent:peak;
- vec3 start=vec3(source.x,sideVent?-5.61:12.2,source.y);
+ vec3 start=vec3(source.x,sideVent?-3.6:12.2,source.y);
  float clock=sideVent?mod(time,13.)-.73:time-6.93;
  bool triggered=mod(id,4.)>=2.;
  if(triggered)clock=strike.z;
@@ -584,11 +640,11 @@ void main(){
    age=.47+.53*sat(t/1.37);
  }else if(id<820.){
    float event=eruption();
-   vec3 src=vec3(peak.x,12.4,peak.y);
-   if(id<514.){src=vec3(vent.x,-6.31,vent.y);event=ignition();}
+   vec3 src=vec3(peak.x,9.5,peak.y);
+   if(id<514.){src=vec3(vent.x,-3.7,vent.y);event=ignition();}
    if(id<365.&&time>9.57){
      src=vec3(-10.,heightAt(vec2(-10.,-23.))+.23,-23.);
-     event=exp(-sq((time-9.86)*4.));
+     event=.3*exp(-sq((time-9.86)*4.));
      age=sat((time-9.57)*(.91+1.26*hash(id+77.)));
    }
    float r=age*(.326+4.17*b*b);
@@ -607,7 +663,7 @@ void main(){
      b*=.57;
    }
  }
- intensity=sin(age*3.14159)*(.29+energy)*(.39+1.31*b);
+ intensity=sin(age*3.14159)*(.29+energy)*.68*(.39+1.31*b);
  gl_Position=project(p);
  vec4 previous=project(p-velocity*.014);
  motion=(gl_Position.xy/gl_Position.w-previous.xy/previous.w)*resolution*vec2(.5,-.5);

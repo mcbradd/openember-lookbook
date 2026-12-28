@@ -84,6 +84,16 @@ void main(){
  int joint=int(finish)/16;
  float weight=joint==0?0.:joint==1?1.:smoothstep(-1.126,-.235,raw.y);
  #ifdef PRESSURE
+ // Round the rear crown and pad the lower sleeves in object space.
+ if(joint==1){
+   float dome=smoothstep(.18,.76,raw.y)*(1.-smoothstep(-.61,.31,raw.z));
+   raw.x*=1.+.006*dome;
+   raw.z-=.006*dome;
+ }
+ if(joint==5||joint==8){
+   float pad=smoothstep(-5.4,-4.38,raw.y)*(1.-smoothstep(-4.3,-3.6,raw.y));
+   raw.x+=sign(raw.x)*.014*pad;
+ }
  if(joint>=3){
    pose(raw,direction,joint,pos,norm);
  }else
