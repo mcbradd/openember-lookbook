@@ -1,6 +1,6 @@
 import {suitPasses,lightProjection,finishes} from './models/finishes.js?v=2'
-import {createSpace} from './space.js?v=9'
-import {hardware,metalInputs,loadMesh} from './models/loader.js?v=5'
+import {createSpace} from './space.js?v=10'
+import {hardware,metalInputs,loadMesh} from './models/loader.js?v=6'
 
 const scene=`
 uniform vec4 framing;
@@ -231,10 +231,11 @@ void main(){
 }`
 
 const suit=scene+lightProjection+`\n#define PRESSURE\n`+hardware+`
+uniform vec2 neck;
 vec3 orient(vec3 p,float weight){
 
- p.yz=turn((.111+.147*exp(-sq(time*.53))-.083*exp(-sq((time-4.71)*1.54))-.153*exp(-sq((time-2.24)*.92))-.088*pointer.y+.023*sin(1.65*time))*weight)*p.yz;
- p.xz=turn((.009+.118*pointer.x+.053*sin(.92*time)-.136*exp(-sq((time-6.79)*2.61))+.054*exp(-sq((time-7.91)*3.))+.08*exp(-sq((time-3.22)*1.86)))*weight)*p.xz;
+ p.yz=turn((neck.x+.111+.147*exp(-sq(time*.53))-.083*exp(-sq((time-4.71)*1.54))-.153*exp(-sq((time-2.24)*.92))-.088*pointer.y+.023*sin(1.65*time))*weight)*p.yz;
+ p.xz=turn((neck.y+.009+.118*pointer.x+.053*sin(.92*time)-.136*exp(-sq((time-6.79)*2.61))+.054*exp(-sq((time-7.91)*3.))+.08*exp(-sq((time-3.22)*1.86)))*weight)*p.xz;
  return p;
 }
 // Local rotations run from the extremities back to the parent. Flexible
@@ -602,45 +603,57 @@ export async function createAshfall(gl,field){
  ])
  return (time,x,y,pass,energy,controls)=>{
    const {shot=-1,pitch=0}=controls
-   const [a,d,u,v,b]=shot>=0?track(shot):[55,4.87,.712,.598,0]
-   render(time,x,y,pass,energy,{...controls,pitch:pitch+b,framing:[a*Math.PI/180,d,u,v]})
+   const [a,d,u,v,b,nx,ny]=shot>=0?track(shot):[55,4.87,.712,.598,0,0,0]
+   render(time,x,y,pass,energy,{...controls,pitch:pitch+b,neck:[nx,ny],framing:[a*Math.PI/180,d,u,v]})
  }
 }
 
-// Recorded composition at one-second intervals. Coordinates are the helmet
-// pivot on screen, measured from the lower left. Smooth velocities at cuts.
+// Reference frame at 24 fps, orbit degrees, distance, screen pivot (from
+// lower left), camera pitch and two neck offsets in radians.
 const marks=[
- [61,4.85,.729,.622,.011],
- [69,4.87,.728,.623,.017],
- [108,5.37,.636,.58,.053],
- [144.8,6.14,.562,.6,.076],
- [204,6.96,.468,.716,.052],
- [240,7.95,.506,.61,.04],
- [283,9.17,.496,.721,.03],
- [321,11.1,.488,.691,.037],
- [338,12.91,.487,.689,.014],
- [352,14.96,.502,.73,.007],
- [360,16.97,.51,.755,.007]
-
+ [0.0,61.7306861,5.0610624,0.7310035,0.6139165,-0.0544263,-0.0957274,0.0506652],
+ [12.0,64.039526,4.9328576,0.7396863,0.6188288,-0.0313181,-0.0727491,0.0582845],
+ [24.0,70.6032772,4.9419772,0.7315257,0.6136131,-0.0039637,-0.0200152,0.048721],
+ [30.0,77.9788228,4.934247,0.7164889,0.6034942,0.0141549,0.016818,0.0209636],
+ [36.0,87.9398422,4.9671142,0.6927782,0.5873981,0.0284224,0.0547737,-0.006941],
+ [48.0,111.5146893,5.2605373,0.6384575,0.5543793,0.056677,0.0627479,-0.0331871],
+ [60.0,131.6290315,5.7854999,0.6080476,0.5524055,0.1114776,0.0005521,-0.040096],
+ [72.0,150.6739454,6.1788115,0.5663333,0.5893358,0.1240268,-0.0616965,-0.0251845],
+ [80.0,166.4654577,6.2961786,0.5110701,0.6265584,0.1437776,-0.0380689,-0.0468682],
+ [87.0,181.8771366,6.7186996,0.4917622,0.6606259,0.1404707,-0.0119627,-0.0748534],
+ [93.0,195.1549558,7.1322362,0.4968039,0.6445387,0.1320603,-0.0149409,-0.0494265],
+ [99.0,208.5706815,7.4565567,0.5093875,0.6362628,0.0875624,-0.0245916,-0.0669271],
+ [112.0,229.8992221,7.8856228,0.4924983,0.6384667,-0.0043612,-0.0740479,-0.0570266],
+ [125.0,250.7408316,8.1129322,0.4921311,0.6655344,0.011444,-0.0085595,0.0149731],
+ [137.0,272.0124551,8.8470088,0.5032614,0.6851814,-0.0158567,0.017905,-0.0281287],
+ [143.0,281.9053045,9.1295653,0.4995065,0.6915206,-0.0152283,0.0138828,-0.0545445],
+ [151.0,294.1092217,9.5653026,0.4924203,0.6792155,0.0168103,-0.0241771,-0.0360838],
+ [163.0,312.7058884,10.7967104,0.4877202,0.6902686,0.0404567,-0.0788594,-0.0045549],
+ [174.0,320.4661041,11.5052505,0.4830465,0.6738688,0.0422989,-0.0623532,-0.1743517],
+ [184.0,328.8357296,12.5925491,0.4812336,0.6728841,-0.0036174,-0.0665973,-0.1476221],
+ [192.0,334.9688854,13.1468498,0.4893502,0.6792067,0.0032073,-0.0148592,-0.1284578],
+ [201.0,343.3397478,13.7784531,0.4890781,0.7090833,0.0020199,0.007004,-0.063339],
+ [211.0,350.3872859,14.3260693,0.4961922,0.7136659,0.0077876,0.0383119,-0.0242007],
+ [220.0,354.9711839,14.9896264,0.5025265,0.7401228,-3.87e-05,0.077406,-0.019365],
+ [226.0,356.8294264,15.4759538,0.5048543,0.7430328,0.010152,0.084071,-0.0296823],
+ [231.0,358.1788348,15.8948744,0.5069285,0.746059,0.0171433,0.0641884,-0.0310131],
+ [239.0,359.6823945,16.3922529,0.5096093,0.7508788,0.0375094,0.0178897,-0.0289764],
+ [240.0,359.9323945,16.4742529,0.5096093,0.7508788,0.0375094,0.0178897,-0.0289764]
 ]
+// Monotone cubic interpolation on the unevenly spaced camera marks.
+// Zero velocity at direction changes prevents a reversal between keys.
+const slopes=marks.map((p,i)=>p.slice(1).map((v,j)=>{
+ const rate=k=>(marks[k+1][j+1]-marks[k][j+1])/(marks[k+1][0]-marks[k][0])
+ if(!i)return rate(0)
+ if(i===marks.length-1)return rate(i-1)
+ const a=rate(i-1),b=rate(i)
+ return a*b<=0?0:2*a*b/(a+b)
+}))
 function track(t){
- t=Math.min(10,Math.max(0,t))
- const k=Math.min(9,Math.floor(t)), u=t-k
- const pose=marks[k].map((b,j)=>{
-   const a=marks[Math.max(0,k-1)][j],c=marks[k+1][j],d=marks[Math.min(10,k+2)][j]
-   return b+.5*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a)))
- })
- // Sub-second framing offsets at the rear follow the acceleration of
- // the pan. Hermite endpoints keep camera velocity continuous.
- const wave=(start,crest,end)=>{
-   const s=Math.max(0,Math.min(1,t<crest?(t-start)/(crest-start):(end-t)/(end-crest)))
-   return s*s*(3-2*s)
- }
- const rear=wave(3.56,4.13,4.74)
- const profile=wave(4.7,5.25,5.85)
- const returnToFront=wave(5.8,6.27,6.84)
- pose[2]+=.039*rear-.012*profile-.004*returnToFront-.011*wave(3.,3.32,3.61)-.001*wave(6.87,7.35,7.97)
- pose[3]+=-.057*rear+.061*profile-.036*returnToFront
- pose[1]+=.28*rear+.217*wave(7.,7.34,7.91)
- return pose
+ const f=Math.min(240,Math.max(0,t*24))
+ let i=0
+ while(marks[i+1][0]<f)i++
+ const a=marks[i],b=marks[i+1],span=b[0]-a[0],u=(f-a[0])/span
+ return a.slice(1).map((v,j)=>v+(b[j+1]-v)*u*u*(3-2*u)
+   +span*u*(1-u)*((1-u)*slopes[i][j]-u*slopes[i+1][j]))
 }

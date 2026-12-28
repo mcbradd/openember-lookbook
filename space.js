@@ -68,7 +68,7 @@ export function createSpace(gl,field,layers){
     }
     return {p,u,draw,reflect}
   })
-  return (time,x,y,pass,energy,{tap,amount=.65,steering=.5,yaw=0,pitch=0,split=.5,framing})=>{
+  return (time,x,y,pass,energy,{tap,amount=.65,steering=.5,yaw=0,pitch=0,split=.5,framing,neck})=>{
     const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight
     function render(mirrored){
       const w=mirrored?Math.ceil(width/2):width,h=mirrored?Math.ceil(height/2):height
@@ -113,6 +113,7 @@ export function createSpace(gl,field,layers){
         gl.uniform1i(u.field??null,1)
         if(u.resolution)gl.uniform2f(u.resolution,w,h)
         if(u.orbit)gl.uniform2f(u.orbit,yaw,pitch)
+        if(u.neck)gl.uniform2fv(u.neck,neck)
         if(u.framing)gl.uniform4fv(u.framing,framing)
         if(u.pointer)gl.uniform2f(u.pointer,x,y)
         if(u.strike)gl.uniform3f(u.strike,tap?.x??0,tap?.y??0,tap?time-tap.time:10)

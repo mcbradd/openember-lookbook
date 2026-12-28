@@ -1,7 +1,7 @@
 """Measure the projected clay against hand annotations at source resolution.
 Rows are [y, left, right]. None denotes an occluded boundary.
 Box entries are [left,top,right,bottom]. Points use image coordinates.
-Run tests/clay.cjs first, then python tests/fit.py PATH. Exit 1 on any miss.
+Run tests/clay.cjs first, then python tests/fit.py PATH. Use --strict-points to gate individual errors too.
 """
 import sys
 from pathlib import Path
@@ -60,6 +60,7 @@ def errors(mask,rows):
 
 def evaluate(root):
     worst=0.
+    samples=[]
     for i,(size,rows,glass,ear,width,body,features) in ref.items():
         b,g,r=cv2.split(cv2.imread(str(root/f'{i}-id.png')))
         assert r.shape==(704,1600) and (g==2).any()
@@ -80,11 +81,19 @@ def evaluate(root):
         for title,values,scale in [('head',h,size),('armor',a,width)]:
             if not values:continue
             score=100*np.sqrt(np.mean(np.square(values)))/scale
+            for j,value in enumerate(values):
+                samples.append((100*abs(value)/scale if np.isfinite(value) else float('inf'),i,title,j))
             print('%3d %5s %6.2f'%(i,title,score),np.round(values,1).tolist())
             worst=max(worst,score if np.isfinite(score) else float('inf'))
-    return worst
+    misses=[s for s in samples if s[0]>=5]
+    for error,frame,region,index in sorted(misses,reverse=True):
+        print('miss %3d %s[%d] %.3f%%'%(frame,region,index,error))
+    peak=max(samples)
+    print('%d/%d misses, p95 %.3f%%, maximum %.3f%% at %d %s[%d]'%(
+        len(misses),len(samples),np.percentile([s[0] for s in samples],95),*peak))
+    return worst,peak[0]
 
 if __name__=='__main__':
-    worst=evaluate(Path(sys.argv[1]))
+    worst,peak_error=evaluate(Path(sys.argv[1]))
     print('worst projected RMSE (%)',round(worst,3))
-    sys.exit(int(worst>=5))
+    sys.exit(int(worst>=5 or ('--strict-points' in sys.argv and peak_error>=5)))

@@ -10,6 +10,10 @@ def section(a):
     x=.874*cos(a)*(1.+.45*k**2)*(1.-.17*np.maximum(-k,0.)**2)
     y=.052+.705*k+.061*np.maximum(-k,0.)**3+.032*k**3
     z=.491+.256*k**2+.378*np.maximum(-k,0.)**3
+    # Deep brow ledge over a steeper visor. Flatten the span above eye
+    # level and continue the lip round to the two hinge blocks.
+    z+=.137*np.maximum(k,0.)**2
+    x*=1.+.089*np.maximum(k,0.)**2
     return np.stack([x,y,z],axis=-1)
 
 def crystal(a,u):
@@ -61,7 +65,7 @@ for i,(lo,hi,m) in enumerate([(-.42,.42,enamel),(.42,.812,enamel),(.812,1.077,ox
 for side in [-1,1]:
     attach(1)
     axis=vec([side,0,0])
-    ear=vec([0.,.015,-.147])
+    ear=vec([0.,-.041,-.147])
     ear_start=len(chunks)
     lathe(ear,axis,[(.709,.489),(.92,.489),(.95,.473),(.95,.438),(.97,.436),(.973,.474),
           (1.012,.472),(1.034,.451),(1.057,.415),(1.062,.389),(1.072,.381),(1.093,.378),
@@ -76,7 +80,7 @@ for side in [-1,1]:
     for a in lin(0,tau,6,endpoint=False):
         fastener(ear+axis*1.151+vec([0,.183*sin(a),.183*cos(a)]),axis,.011)
     for p,n,f,m in chunks[ear_start:]:
-        p[:,0]=side*(.937+(side*p[:,0]-.926)*.75)
+        p[:,0]=side*(.931+(side*p[:,0]-.926)*.701)
         p[:,1:]=ear[1:]+.921*(p[:,1:]-ear[1:])
     # Jaw plates wrap forward in a shallow arc. Model the raised lip, cut-in
     # grille frame and vent insert separately so they hold up at grazing angles.
@@ -106,6 +110,18 @@ for side in [-1,1]:
     box([side*.832,.004,-.753],[.32,.349,.081],.028,steel,axis)
     for i in range(5):
         box([side*.878,.099-i*.049,-.769],[.195,.022,.026],.008,rubber,axis)
+    # Return below the bearing. The two steps capture the lower end
+    # of the hard seal and run into the flexible collar.
+    def yoke(u,v,h):
+        x=.957-.21*(u-.02)**2-.33*(v+.35)**2
+        return np.stack([side*(x+h),v,u],axis=-1)
+    pressing([(-.437,-.315),(-.243,-.421),(.217,-.418),(.447,-.349),
+              (.436,-.545),(.207,-.623),(-.276,-.568)],yoke,.094,graphite,.017,.062,.075)
+    pressing([(-.366,-.369),(-.126,-.456),(.272,-.461),(.412,-.389),
+              (.403,-.529),(.193,-.607),(-.239,-.556)],
+             lambda u,v,h:yoke(u,v,h+.071),.049,enamel,.012,.041,.074)
+    for z in [-.21,.288]:
+        fastener(yoke(vec([z]),vec([-.509]),.121)[0],axis,.024)
     # Corrugated air supply. The corrugations follow the transported section
     # frame so the pipe stays round through both bends.
     attach(2)
@@ -128,6 +144,9 @@ a=lin(-1.583,1.583,89)
 def jaw(t,r):
     c=cos(a)
     y=-.544+.245*(1.-c)-t*(.215+.086*c)
+    # Raise the cheek guard beside the visor, then step down at the
+    # forward catch. Leave the bottom edge seated on the pressure seal.
+    y+=.137*np.clip((abs(a)-.588)*15.,0,1)*np.clip((1.51-abs(a))*3.1,0,1)*(1.-t)
     x=.926*sin(a)*(1.-.138*c**4)*r
     z=(1.212+.087*(1.-c))*c*r
     return np.stack([x,y,z],axis=1)
@@ -151,6 +170,20 @@ for j in range(4):
     box([0,y-.011,1.277],[.36-.049*j,.008,.014],.003,alloy)
 for s in [-1,1]:
     fastener([s*.247,-.662,1.251],[.24*s,0.,1.],.019)
+    # Form the inspection hatch on the same arc as the cheek. A recessed
+    # perforated insert sits between the top lip and the return flange.
+    def hatch(u,v,h):
+        c=cos(u)
+        return np.stack([s*.926*sin(u)*(1.-.138*c**4)*(1.029+h),v,
+                         (1.212+.087*(1.-c))*c*(1.029+h)],axis=-1)
+    pressing([(.654,-.455),(.699,-.381),(.94,-.308),(1.046,-.298),
+              (1.045,-.512),(.712,-.659),(.654,-.62)],
+             hatch,.032,enamel,.009,.025,.039)
+    pressing([(.721,-.478),(.752,-.439),(.957,-.376),(.982,-.394),
+              (.978,-.471),(.763,-.572),(.721,-.554)],
+             lambda u,v,h:hatch(u,v,h+.03),.018,steel,.004,.012,.022,.014,vents)
+    for u,v in [(.69,-.581),(.998,-.345)]:
+        fastener(hatch(vec([u]),vec([v]),.036)[0],[s*sin(u),0,cos(u)],.014)
     # Air intake hinge, safety catch and two locking tabs under cheek.
     for z in [.105,.268]:
         lathe([s*.904,-.411,z],[s,0,0],[(0.,.068),(.065,.07),(.078,.066),(.08,.052),(.073,.047),(.074,0.)],
@@ -190,7 +223,7 @@ def shell(sections,mat):
 def occiput(u,t,h):
     y,w,depth=CubicSpline([0.,.12,.26,.55,.78,1.],
         [[-.491,.699,.781],[-.266,.851,1.081],[.003,.904,1.184],
-         [.532,.812,1.155],[.827,.648,.962],[.987,.264,.391]])(t).T
+         [.532,.863,1.184],[.827,.682,1.034],[.987,.264,.391]])(t).T
     a=1.481*u
     x=(w+h)*sin(a)
     z=-.166-(depth-.166+h)*cos(a)**.72
@@ -407,7 +440,7 @@ for side in [-1,1]:
                   (.387,-3.341,.205),(.743,-2.895,.244),(1.265,-2.811,.246)]:
         fastener(chest(vec(x),vec(y),d),[s*.53*x,.1,1],.02)
     # Tensioned harness with a leather edge, keeper and raised cam buckle.
-    belt=spline([[s*.692,-1.717,1.236],[s*.797,-1.451,1.167],[s*.892,-1.08,.786],
+    belt=spline([[s*.663,-1.774,1.161],[s*.749,-1.486,1.041],[s*.871,-1.08,.739],
                  [s*.992,-.868,.09],[s*.969,-.936,-.663],[s*.815,-1.399,-1.286]],84)
     normal=unit(np.cross([1,0,0],np.gradient(belt,axis=0)))
     grid([belt+[q,0.,0.]+normal*.022*cos(q*10.) for q in lin(-.141,.141,13)],webbing)
@@ -511,9 +544,9 @@ for side in [-1,1]:
         b=v*1.304
         end=u**3
         notch=np.exp(-((v-.084)/.525)**6)
-        x=.946+1.234*sin(a)-(.113+.224*u)*(1.-cos(b))
-        y=-.91-(.72*(1.-cos(a))+.422*(1.-cos(b)))
-        y+=.124*notch*end-.093*v*end-.136*np.maximum(u-.48,0.)
+        x=.942+1.276*sin(a)-(.103+.248*u)*(1.-cos(b))
+        y=-.91-(.781*(1.-cos(a))+.422*(1.-cos(b)))
+        y+=.163*notch*end-.093*v*end-.136*np.maximum(u-.48,0.)
         z=(.548+.173*sin(a))*sin(b)-.012
         return np.stack(np.broadcast_arrays(s*(x+h*sin(a)*cos(b)),y+h*cos(a)*cos(b),z+h*sin(b)),axis=-1)
 
@@ -743,14 +776,24 @@ for p,n,f,m in chunks:
         p[:,1]-=.102*np.exp(-((p[:,1]+1.06)/.51)**2)*np.clip((p[:,2]+.49)*2,0,1)
         p[:,1]+=.132*np.exp(-((p[:,1]+1.9)/1.3)**2)*np.clip((-p[:,2]-.972)*3.,0,1)
     if m//16 in (3,4,5,8):
-        p[:,0]+=np.sign(p[:,0])*.344*np.clip((-p[:,1]-1.52)*.292,0,1)
+        # The load-bearing arm hangs closer to the ribs. Keep its cuff,
+        # pivot and sleeve on the same line of action.
+        spread=np.where(p[:,0]>0,.268,.359)
+        p[:,0]+=np.sign(p[:,0])*spread*np.clip((-p[:,1]-1.52)*.252,0,1)
     # Offset the high pack behind the ear line. The yoke and breathing
     # pipes follow the same displacement all the way to their sockets.
     if m//16 in (0,2,3,4,5,8):
         amount=np.clip((-p[:,1]-.5)*1.32,0.,1.)*np.clip((5.5+p[:,1])*.72,0.,1.)
         aft=np.clip((-.48-p[:,2])*1.5,0.,1.)
-        p[:,2]-=amount*(.139+.126*aft)
+        # Tuck the breastplate under the shoulder straps. The slope
+        # increases towards the clavicle but leaves the lower rail proud.
+        clavicle=np.clip((p[:,2]-.29)*1.31,0.,1.)*np.exp(-((p[:,1]+1.354)/.549)**2)
+        p[:,2]-=amount*(.139+.126*aft)+.098*clavicle
         p[:,1]+=aft*amount*.128
     if m//16==1 and m%16!=glass:
+        # Cant the lower jaw inboard from the temple at the gasket.
+        p[:,0]*=1.-.084*np.clip((-p[:,1]-.28)*3.7,0,1)*np.clip((abs(p[:,0])-.64)*3,0,1)
+        taper=np.clip((-p[:,1]-.22)*5,0,1)*np.clip((p[:,2]-.36)*3.1,0,1)
+        p[:,0]*=1.-.103*taper*np.clip((abs(p[:,0])-.3)*3,0,1)
         p[:,1]-=.026*np.clip((p[:,2]-.625)*2,0,1)*np.clip(-p[:,1]*2,0,1)
 export('pressure',scale=.25,bake_wear=True)

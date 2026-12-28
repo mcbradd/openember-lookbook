@@ -1,7 +1,7 @@
 // Quantized indexed surfaces for beauty. Expand the index stream only for
 // inspection, where each triangle needs distinct barycentric coordinates.
 export async function loadMesh(gl,name){
-  const response=await fetch(new URL(name+'.mesh?v='+(name==='pressure'?5:1),import.meta.url))
+  const response=await fetch(new URL(name+'.mesh?v='+(name==='pressure'?6:1),import.meta.url))
   if(!response.ok)throw Error(name+' mesh unavailable')
   const bytes=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
   const [header,triangles]=new Uint32Array(bytes,0,2)
