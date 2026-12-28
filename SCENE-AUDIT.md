@@ -55,12 +55,12 @@ The roofline defines a flat projection of the car. Contacts sample a 2D profile,
 
 **Current build** · [Play the directed shot](https://mcbradd.github.io/openember-lookbook/?shot=redline) or orbit the stationary prototype in Explore. The moving camera follows a fitted 15-second path. Inspect the canopy, wing, cooling vanes and four steering and rolling assemblies in Mesh. Pause on the turn to see the lamp trails bend and the smoke wrap around the rear tires. Sound starts on request.
 
-- The front wheels steer independently on a common rack. The rear wheels integrate drive torque, slip and load transfer. The body pitches and rolls around the axle height. Fixed time samples let a seek rebuild the same wake. The path is fitted to the film. The footage supplies no forces or tire telemetry.
+- Look for the tire shoulders beyond the nose at 5.5 and 13.5 seconds. The front wheels steer through different angles on a common rack. A swept-volume test checks the wheel housings through full rotation, steering lock and suspension travel. The rear wheels integrate drive torque, slip and load transfer. Fixed time samples let a seek rebuild the same wake.
 - Pause the opening, then drag upward to inspect the hood channels and fasteners. Look for a neutral reflection crossing the red flakes and beads as the eye moves. Exit the shot and open **Breakdown**. Compare **Clay**, **Mesh** and **Final** for panel gaps, rim cooling slots, louvers and the rear engine cover.
 - The car's triangles provide 512 potential rain contacts. A depth-only redraw of the vehicle clips the smoke against its body. Runoff remains a shader approximation. A half-resolution mirror and wet surface highlights carry the garage lighting onto the asphalt.
 - On supported hardware, two or four subpixel samples smooth fine edges in slow views. Fast turns use three to eleven samples through the shutter interval, depending on resolution and speed. Split resolves the same final image before adding clay on the left.
 
-**Open issues** · Watch for stepped wheel motion in the close pass, changes in plume density, and differences in the size and brightness of reflected pools. [Redline's review record](REDLINE-SPEC.md#adversarial-review-record) explains why the visual target remains open.
+**Open issues** · The chassis follows a fitted path. Peak acceleration exceeds the simple wet-grip estimate and the footage supplies no tire telemetry. Watch for stepped wheel motion in the close pass, changes in plume density, and differences in the size and brightness of reflected pools. [Redline's review record](REDLINE-SPEC.md#adversarial-review-record) explains why the visual target remains open.
 
 ### Monolith
 

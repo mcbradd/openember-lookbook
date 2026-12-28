@@ -69,6 +69,10 @@ const rearLED=t=>[mix(.303,1.019,t),mix(.773,.717,t)+.014*sin(PI*t)-.039*pow(t,2
 const width=z=>1.14-.193*fade(1.16,.62,abs(z))
 const frontFloor=x=>2.69-.185*pow(x/1.046,2.3)-.123*fade(1.028,1.136,x)
 const intake=x=>.255-.135*fade(.346,.734,x)
+// Rolled edge over the outer shoulder of the front tire.
+function rolloff(x,z){
+  return .004*fade(1.056,1.147,x)*fade(1.31,1.56,z)*fade(1.84,1.676,z)
+}
 function shell(u,v){
   const s=top(v),w=u*15
   const z=mix(s[0],sample(front,w),clamp(v*23-22))
@@ -80,10 +84,14 @@ function shell(u,v){
   const arch=(.03+.011*fade(1.11,.992,x)+.013*fade(.96,.782,x))*fade(.645,.783,x)*high
   const roll=.006*Math.exp(-pow((x-.99)/.112,2))*high
   const p=[x-(1.14-width(z))*fade(.48,1.14,x),sample(s.slice(1),w)-trough-arch+roll,z]
-  if(x>.792){
+  if(x>.669){
     const d=abs(z)-1.64
-    if(abs(d)<.404)p[1]=max(p[1],.38+.383*arc(d/.397)*fade(.757,.816,x))
+    if(abs(d)<.401){
+      const crown=.38+.39*arc(d/.401)
+      p[1]=max(p[1],crown-.249*pow(clamp((.882-x)/.202),2))
+    }
   }
+  p[1]-=rolloff(x,z)
   return p
 }
 
@@ -125,7 +133,7 @@ function shoulder(u,t){
   const [,,,edge,y]=hoodSection(t),x=mix(edge,1.14,u)
   const p=shell(u===1?1:across(x),station(t))
   const fair=fade(.822,.633,x)*fade(0,.11,t)
-  p[1]=mix(p[1],y+.032*fade(0,.085,x-edge),fair)
+  p[1]=mix(p[1],y+.032*fade(0,.085,x-edge),fair*fade(.785,.68,x))
   return p
 }
 
@@ -174,9 +182,14 @@ function assemble(){
     const base=data.length/stride,pts=[]
     for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
       const p=surface(i/nu,j/nv)
-      // Round the outer shoulders of the headlamp recess into the arch.
-      if((part===4||part===5)&&p[2]>2.09)
-        p[0]-=.074*fade(.94,1.14,p[0])*fade(2.09,2.28,p[2])*fade(.156,.39,p[1])
+      // Draw the leading shoulder inboard ahead of the wheel. The
+      // splitter stays full width and the tire remains exposed at lock.
+      if((part===4||part===5)&&p[2]>1.45){
+        const leading=fade(1.60,2.102,p[2])
+        const relief=.142+.032*fade(.437,.277,p[1])-.149*fade(.289,.131,p[1])
+        const radius=.036*fade(1.45,1.659,p[2])*fade(1.992,1.74,p[2])*fade(.617,.766,p[1])
+        p[0]-=(relief*leading+radius)*fade(.753,1.14,p[0])
+      }
       p[0]*=sign
       pts.push(p)
     }
@@ -390,18 +403,18 @@ function assemble(){
       const outer=u=>shell(1,(end>0?mix(13,23,u):mix(7,0,u))/23)
       const cut=z=>{
         const d=abs(z)-1.64
-        if(abs(d)<.391)return .38+.376*arc(d/.391)
-        return mix(.38,.103,fade(.391,.454,abs(d)))
+        if(abs(d)<.397)return .38+.384*arc(d/.397)
+        return mix(.38,.103,fade(.397,.454,abs(d)))
       }
       const arch=(u,v)=>{
         const [x,y,z]=outer(u),h=cut(z)
         const offset=.036*fade(.43,.102,h)*v
-        return [x-.008*v-offset+.014*sin(PI*v),mix(y,h,v),z,.98-.38*v]
+        return [x-.008*v-offset+.014*sin(PI*v),mix(y,h-rolloff(1.132,z),v),z,.98-.38*v]
       }
-      patch(1,id,end>0?120:84,5,arch)
+      patch(1,id,end>0?120:84,12,arch)
       const rim=u=>{
         const [x,y,z]=arch(u,1)
-        return [x-.001,y+.003,z]
+        return [x-.001,y+.0007,z]
       }
       rail(12,id,96,rim,.0057,[1,0,0],.59)
       const crease=end>0?.7065:.341
@@ -410,11 +423,22 @@ function assemble(){
         const [x,y,z]=arch(t,.62)
         lock(id,[x+.001,y,z],[1,0,0],.0094)
       }
-      patch(6,id,end>0?120:84,2,(u,v)=>{
-        const [x,y,z]=arch(u,1)
-        return [mix(x,.836,v),y+.001*sin(v*PI),z]
+      // The front wheel sweeps inboard at lock. Return the lip into
+      // a rolled tub behind the shoulder instead of a flat backing.
+      const inboard=end>0?.683:.778
+      const tub=(x,y,z)=>[x,y-rolloff(x,z)-(end>0?.013:0)*fade(.901,.802,x)*fade(.38,.659,y),z]
+      patch(6,id,end>0?120:84,8,(u,v)=>{
+        const [x,,z]=arch(u,1)
+        return tub(mix(x,.864,v),cut(z),z)
       },.17)
-      patch(6,id,8,1,(u,v)=>[.816,mix(.097,.511+.123*sin(PI*u),v),end*mix(1.14,2.13,u)],.14)
+      patch(6,id,end>0?120:84,8,(u,v)=>{
+        const z=outer(u)[2]
+        return tub(mix(.864,inboard,v),cut(z)-max(0,cut(z)-.462)*v*v,z)
+      },.14)
+      patch(6,id,end>0?120:84,1,(u,v)=>{
+        const [,y,z]=arch(u,1)
+        return [inboard,mix(.097,min(y,.462),v),z]
+      },.14)
       patch(1,id,1,2,(u,v)=>{
         const [x,y,z]=arch(0,v)
         return [mix(x,.773,u),y,z,1-.8*u]
@@ -435,19 +459,19 @@ function assemble(){
     })
     patch(1,5,60,6,(u,v)=>{
       const [x,y,z]=lower(u)
-      return [x,y+.016*v+.032*v*v,z+.003*sin(PI*v)-.223*pow(v,1.35),.91*(1-v)+.041]
+      return [x-.155*fade(.799,1.14,x)*v,y+.016*v+.032*v*v,z+.003*sin(PI*v)-.223*pow(v,1.35),.91*(1-v)+.041]
     })
     patch(6,5,60,5,(u,v)=>{
       const [x,y,z]=lower(u),[,h,w]=edge(u)
-      return [x,mix(y+.045,h-.014,v),mix(z-.221,w-.003,v)-.177*sin(v*PI),.11+.76*v]
+      return [x-.155*fade(.799,1.14,x)*(1-v*v*v),mix(y+.045,h-.014,v),mix(z-.221,w-.003,v)-.177*sin(v*PI),.11+.76*v]
     })
     patch(6,5,40,2,(u,v)=>{
       const [x,y,z]=lower(u)
-      return [x,mix(.094,y,v),z-.045-.126*(1-v),.16+.08*v]
+      return [x-.155*fade(.799,1.14,x),mix(.094,y,v),z-.045-.126*(1-v),.16+.08*v]
     })
     patch(5,5,28,3,(u,v)=>{
       const [x,y,z]=lower(u)
-      return [x,y-.004*v,z-.264*v,.68-.49*v]
+      return [x-.155*fade(.799,1.14,x)*v,y-.004*v,z-.264*v,.68-.49*v]
     })
     patch(6,5,24,1,(u,v)=>{
       const [x,y,z]=lower(u)
@@ -476,9 +500,9 @@ function assemble(){
       const [x,y,z]=cheek(u,.58)
       lock(5,[x,y,z+.002],[.26,.11,1],.0081)
     }
-    patch(1,5,4,10,(u,v)=>{
+    patch(1,5,6,12,(u,v)=>{
       const p=cheek(v,1)
-      const q=vec(p,[1.094+.044*v,mix(.102,.391,v),2.282],u)
+      const q=vec(p,[1.096+.044*v+.014*sin(PI*v),mix(.103,.391,v),2.282],u)
       q[0]+=.014*sin(PI*u)*sin(PI*v)
       return q
     })
@@ -498,8 +522,8 @@ function assemble(){
     const wrap=u=>[1.015-.048*u,.385+.015*u,2.327-.09*u]
     rail(7,12,12,wrap,.0089,[0,1,0])
     patch(6,12,6,1,(u,v)=>[.901,.368+.042*v,2.23+.128*u],.31)
-    patch(1,12,6,1,(u,v)=>[.912+.149*u,.367+.045*v,2.230+.006*sin(v*PI)],.83)
-    for(const y of [.373,.406])patch(1,12,7,1,(u,v)=>[.913+(.143-.041*u)*v,y+.006*(.5-u),2.230+.126*u],.59)
+    patch(1,12,6,1,(u,v)=>[.912+.091*u,.367+.045*v,2.230+.006*sin(v*PI)],.83)
+    for(const y of [.373,.406])patch(1,12,7,1,(u,v)=>[.913+(.091-.004*u)*v,y+.006*(.5-u),2.230+.126*u],.59)
     rail(1,5,45,u=>{
       const p=lower(.911*u)
       return [p[0],p[1]+.002,p[2]+.001]
@@ -1174,18 +1198,26 @@ vec3 automotive(vec3 p,vec3 N,vec3 V,float ao,float water){
  float spine=flag(p.z,-.849,.45,.45)*flag(x,.531,.12,.27);
  color+=vec3(.95,.49,.48)*spine*(lightRibbon(returnArc,.009,.003)+.18*lightRibbon(returnArc,.071,.025));
  float fill=flag(q.x,-.29,.131,.1)*flag(q.y,.57,.036,.067)*flag(q.z,-.697,.081,.192);
- color+=vec3(.083,.042,.042)*fill*bonnet*raised;
+ color+=vec3(.039,.029,.035)*fill*bonnet*raised;
+ // A second white strip crosses the lower shoulder of the clamshell.
+ // The panel narrows into the nose. Its rolled edge faces outward and
+ // catches the light only between the duct and the lamp recess.
+ float channel=flag(x,.488,.094,.062)*flag(p.z,2.166,.104,.094)*raised;
+ float arc=p.y-.328*x-.295+.018*(q.y-.58)-.038*(q.x*sign(p.x)+.49);
+ color.r*=1.-.196*bonnet*raised*flag(x,0.,.48,.16);
+ float returnLine=1.39*lightRibbon(arc,.0054,.0015)+.071*lightRibbon(arc,.022,.003);
+ color+=vec3(.98,1.,1.)*returnLine*channel*smoothstep(.03,.71,-q.z)*(.42+grain);
  float lampLip=smoothstep(.049,.243,x)*flag(p.z,2.412,.129,.178);
  float intake=lightRibbon(p.y-.281+.033*q.y-.053*sq(x),.008,.003);
  float cheek=flag(p.y,.153,.065,.093)*smoothstep(.702,.913,x);
  color+=vec3(.19,.006,.008)*lampLip*(2.1*intake+cheek*(.58+.43*grain));
  float nose=smoothstep(2.12,2.51,p.z)*smoothstep(.15,.44,p.y);
- color+=vec3(.052,.0045,.0045)*nose*(.57+.52*grain);
+ color+=vec3(.215,.002,.003)*nose*(.57+.52*grain);
  float crease=p.z-2.671+.412*x+.059*q.x;
  color+=vec3(.47,.21,.19)*lightRibbon(crease,.008,.002)*nose*raised;
  // Shade the lower face of the sill against the carbon undertray.
  color*=.36+.64*smoothstep(.083,.339,p.y);
- color.gb*=.67+.33*smoothstep(.019,.169,color.g);
+ color.gb*=mix(.66,.245,fender)+mix(.34,.755,fender)*smoothstep(.006,.153,color.g);
  color.r*=1.+.28*smoothstep(.66,.86,x)*smoothstep(.36,.69,p.y);
  return color*ao;
 }

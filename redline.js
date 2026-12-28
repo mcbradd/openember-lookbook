@@ -1,7 +1,7 @@
 import {createSpace} from './space.js?v=8'
 import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=3'
-import {carLayer, roofContacts} from './redline-car.js?v=3'
-import {fxLayers} from './redline-fx.js?v=3'
+import {carLayer, roofContacts} from './redline-car.js?v=4'
+import {fxLayers} from './redline-fx.js?v=4'
 import {createExposure} from './redline-post.js?v=2'
 
 // World coordinates are metres. The garage and the motorway are deliberately
@@ -216,23 +216,25 @@ vec3 traffic(vec3 eye,vec3 dir,bool wet,float ripple){
  vec3 c=vec3(0.);
  for(int i=0;i<3;i++){
    float f=float(i);
-   float z=i==0?-101.+shotTime*4.8:-72.-79.*f+shotTime*2.86;
+   // A nearer car draws level with the end of the central barrier.
+   float z=i==0?-104.+shotTime*6.2:-72.-79.*f+shotTime*2.86;
    float t=(z-o.y)/r.y;
-   vec2 q=vec2(o.x+t*r.x+(i==0?8.62:i==1?3.06:.18),eye.y+t*dir.y);
+   float laneOffset=i==0?mix(7.13,9.13,smoothstep(7.92,9.56,shotTime)):i==1?3.06:.18;
+   vec2 q=vec2(o.x+t*r.x+laneOffset,eye.y+t*dir.y);
    if(!wet&&abs(q.x)<1.14&&q.y<1.49-.31*smoothstep(.45,1.1,abs(q.x))&&q.y>0.){
       c+=vec3(.0045)+vec3(.018)*slit(q.y-1.25,.031,.064);
    }
    float above=q.y;
    q.x=abs(q.x)-.896;
-   q.y+=wet?.81:-.618;
+   q.y+=wet?.81:(i==0?-.398:-.618);
    if(wet){
      q.y*=.093;
-     q.x+=.174*ripple;
+     q.x+=.253*ripple;
    }
    float horizon=wet?smoothstep(.69,1.21,-above):1.;
    float halo=exp(-dot(q,q)*3.85)+.154*exp(-dot(q,q)*.417);
    float hi=exp(-dot(q,q)*21.);
-   c+=vec3(.98,.97,1.)*(4.42*hi+(wet?.14:.57)*halo)*horizon;
+   c+=vec3(.98,.97,1.)*(4.42*hi+(wet?.37:.57)*halo)*horizon;
  }
  return c;
 }
@@ -335,16 +337,20 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain){
    if(front)blur+=.002*pool*nearSide;
    float spot=exp(-sq(sideError*358.)-sq(dy/blur));
    spot+=.021*exp(-sq(sideError*61.)-sq(dy*.39/blur));
-   float power=front?.76+.18*lamp:.65+.71*brake;
+   float power=front?.76+.18*lamp:1.42+1.34*brake;
    if(front){
      power*=mix(1.,.346+.53*lamp,low);
      power*=1.-.17*sideView*nearSide*pool;
      power*=1.-.32*smoothstep(1.,1.35,eyePos.y);
-     power*=1.+.41*exp(-sq((eyePos.y-.81)*6.9));
+     power*=1.+.37*exp(-sq((eyePos.y-.81)*6.9));
+     float scatter=low*sideView*smoothstep(6.56,6.97,carRange);
+     power*=1.+mix(1.21,1.81,nearSide)*scatter*(1.-smoothstep(.58,.72,eyePos.y));
+     power*=1.-.62*distant*(1.-smoothstep(.84,1.2,eyePos.y));
+     power*=1.-.24*distant*sideView*smoothstep(1.14,1.53,eyePos.y);
      power*=1.+1.87*pool*(1.-smoothstep(-.72,-.11,lateralRatio))+.58*(1.-sideView);
      power*=1.+.22*sideView*distant;
      power*=1.-.60*smoothstep(.53,.64,lateralRatio)*(1.-pool);
-     power*=1.+.75*sideView*smoothstep(1.17,1.46,eyePos.y);
+     power*=1.+.22*sideView*smoothstep(1.17,1.46,eyePos.y);
    }
    r+=facing*spot*power*grain*(front?vec3(.78,.84,1.):vec3(1.,.001,.017));
  }
@@ -434,6 +440,9 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  float roughness=(.4*grit+.37*grain+.32*ripple+.87*spreadBand);
  float rough=smoothstep(.53,1.15,eyePos.y);
  float micro=clamp(.74+(2.78-rough*1.49)*roughness+(2.34-rough*1.11)*wetSpot,.003,2.6);
+ float gritLight=clamp(1.+1.72*grain+1.44*grit+.47*ripple,.029,2.45);
+ gritLight=mix(1.08,gritLight,.26+.67*rough);
+ micro*=gritLight;
  vec2 bump=vec2(.0045*(grit+ripple*.43),.0186*roughness+.024*(damp-.5));
  float a=max(.01,-dir.y);
  float gloss=smoothstep(0.,.6,rim);
@@ -484,19 +493,23 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  float bodyLight=smoothstep(-.096,.824,tray);
  float wheelLight=smoothstep(.122,.518,tire);
  float ambient=mix(.004,1.,bodyLight*wheelLight);
- c+=vec3(.042,.031,.035)*air*(.78+.41*damp)*ambient;
+ c+=vec3(.028,.019,.021)*air*(.78+.41*damp)*ambient;
  // Older, water-filled circular ruts in the drift apron. These are a
  // permanent road detail beneath the fresh four moving contact ribbons.
- vec2 rut=p.xz-vec2(-3.69,-1.54);
+ vec2 rut=p.xz-vec2(-2.36,2.95);
  float ring=length(vec2(dot(rut,vec2(.736,-.736)),dot(rut,vec2(.674,.674))));
- float grooves=slit(band(ring-3.35,.47),.052,.059)*smoothstep(3.03,3.21,ring)*(1.-smoothstep(4.85,5.,ring));
+ ring+=.013*grit+.026*wetSpot;
+ float grooves=slit(band(ring-3.35,.47),.061,.063)*smoothstep(2.92,3.36,ring)*(1.-smoothstep(4.85,5.,ring));
  float wheelPath=slit(band(ring-4.72,.47),.087,.083)*smoothstep(4.84,5.06,ring)*(1.-smoothstep(5.69,5.99,ring));
- grooves=max(grooves,wheelPath*.78);
+ grooves=max(grooves,wheelPath*.51);
+ // Grazing reflections straddle the shallow grooves. Higher viewing
+ // angles resolve the gaps in the water along the old tire paths.
+ grooves*=.018+.94*smoothstep(.78,1.26,eyePos.y)*smoothstep(.061,.168,-dir.y);
  float shadowCut=smoothstep(.068,.32,c.r);
- c*=1.-grooves*clamp((.24+.19*ripple+.71*shadowCut)*(.67+.63*damp),.085,.94);
+ c*=1.-grooves*clamp((.32+.21*ripple+.87*shadowCut)*(.67+.63*damp),.085,.89);
  // Scattered light in the low layer is in front of both the older ruts
  // and the contact shadows. Only the road receives the reflected lobe.
- c+=vec3(.007,.0056,.0073)*air*(.079+.921*sqrt(ambient));
+ c+=vec3(.010,.0064,.0078)*air*(.079+.921*sqrt(ambient));
  return c;
 }
 `

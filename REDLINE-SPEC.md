@@ -5,7 +5,7 @@
 ## Inspect the construction
 
 1. Open [Play shot](https://mcbradd.github.io/openember-lookbook/?shot=redline). Pause near the beginning, then drag up a little to see over the nose. Orbit sideways. The narrow white reflections should move along the curved fenders, break at the service cover and pick up the rolled edges. Fasteners, pigment, flakes and beads should stay attached to their panels.
-2. Scrub to 5.5–6 seconds. Advance with the arrow keys. Compare the two front wheels with the direction of travel, then watch the rear pass across the screen. At 7 seconds orbit above the tail to inspect the vented engine cover, wing supports and exhaust area through the plume. Check the contact shadow below the tires as the camera rises.
+2. Scrub to 5.5–6 seconds. Advance with the arrow keys. Watch the rubber outside each front corner as the inside and outside wheels turn through different angles. Orbit upward to see the front wheels countersteer as the tail swings out. At 7 seconds look down on the vented engine cover and wing supports through the plume. Check the contact shadow below the tires as the camera rises. Return to the frontal approach at 13.5 seconds to see the opposite catch.
 3. Press **Escape** to leave the shot. In [Redline](https://mcbradd.github.io/openember-lookbook/#redline) choose **Breakdown** on the parked car. Drag to an elevated angle. **Clay** exposes the height of the hood, the sides of each duct and the depth of the louvers. **Mesh** reveals the panel returns, fasteners and moving wheel assemblies. **Final** restores paint and wetness. **Split** compares the shaded and clay passes from the selected angle. **Explore scene** gives access to runoff and a headlight flash on tap.
 
 ## What must change
@@ -92,13 +92,14 @@ The table records the implementation and review assignments for the first candid
 | Evaluation | `gpt-6.3-astra` | High | `tests/redline.cjs`, `tests/redline.py`, `tests/redline_marks.py` and independent reference annotations. Capture and score geometry, camera, physics, lighting, effects and audio. Keep raw media private. | Immutable metric definitions, visible-sample counts, worst failures and paired local evidence |
 | Release engineering | `gpt-6.3-astra` | Max | Integrate reviewed changes, verify digest coverage in both browser tests, verify `tests/scenes.cjs` and `tests/clay.cjs` load the current stage, ignore `tests/__pycache__`, regenerate just Redline's previews, update README and scene audit, run checks, publish through main and verify Pages. | Candidate revision, deployed asset comparison, live test logs and reproducible report |
 
-The third round divided work inside the car module to resolve the construction, steering and paint review. The existing coordinator and independent auditor retained the Ultra role.
+Rounds three and four divided work inside the car module to resolve the construction, steering and paint review. The existing coordinator and independent auditor retained the Ultra role.
 
 | Owner | Model | Effort | Additional assignment |
 | --- | --- | --- | --- |
-| Coachwork | `gpt-6.3-astra` | Max | Rebuild the clamshell, open channels, engine cover, gaps, fasteners, side seals and wheel hardware. Supply the new finish IDs and hardware shader. Verify triangle area, bounds and rain contacts. |
+| Coachwork | `gpt-6.3-astra` | Max | Rebuild the clamshell, open channels, engine cover, gaps, fasteners, side seals and wheel hardware. Supply the new finish IDs and hardware shader. Verify triangle area, bounds and rain contacts. In round four reshape the wheel housings, add `tests/redline-clearance.mjs` and extend the construction test to both visible front tires. |
 | Matchmove | `gpt-6.3-astra` | Max | Fit the new drift path and camera. Integrate wheel spin and load response, independent steering, suspension, the vertex transforms and front spray directions. Add `tests/redline-motion.mjs` and the uniform cubic history reconstruction to the evaluator. |
-| Scene integration and lighting | `gpt-6.3-astra` | Max | Develop the fragment shader for lacquer and brushed rims, refine shadows, reflections and sampling. Test the construction with `tests/redline-construction.cjs`. Extend the diagnostic range to the four real new materials, strengthen signed review and preserve all numerical tolerances. |
+| Scene integration and lighting | `gpt-6.3-astra` | Max | Develop the fragment shader for lacquer and brushed rims, refine shadows, reflections and sampling. Test the construction with `tests/redline-construction.cjs`. Extend the diagnostic range to the four real new materials, strengthen signed review and preserve all numerical tolerances. In round four refit the older tire grooves, approaching traffic, wet-road lighting and neutral hood highlight. |
+| Effects | `gpt-6.3-astra` | Max | In round four recheck plume births against the changed drift path, rebalance lit vapor across the rear and side views, and check the older wake in the wide turn. |
 | Release engineering | `gpt-6.3-astra` | Max | Refresh previews and cache versions, rerun the local and live regressions and verify each published module. |
 
 1. Freeze the source split, shot clock, units, landmarks, component IDs and pass numbers. Capture the previous release. Write reference observations independently of the renderer.
@@ -146,6 +147,8 @@ Estimate the velocity of each contact from adjacent world poses, including the a
 The handling review follows [Stanford’s drifting dynamics study](https://ddl.stanford.edu/publications/thesis/dynamics-and-control-drifting-automobiles) in considering steering, drive and lateral force together. The fitted chassis path is a uniform cubic spline. Sample contact velocity from both translation and yaw. Feed the front axle’s cross velocity to a rate-limited steering rack. Compute separate inside and outside angles from Ackermann geometry. At 240 Hz, integrate front roll from each wheel’s longitudinal velocity. Integrate rear spin from drive torque, braking, differential coupling and combined slip with load transfer. Use filtered tire dissipation for the smoke source. The damped shell moves relative to the planted wheels.
 
 Check both directions of countersteer, stationary fronts at launch, rear wheel overspeed, front scrub, rates, contact height, splitter clearance, settling and suspension travel at 120 Hz. These tests bound the fitted stunt’s behavior. The assumed 1,120 kg mass, 0.40 m center-of-gravity height and 0.84 friction coefficient have no independent telemetry. The path and heading are constrained by the shot. This is not a predictive vehicle simulator.
+
+The fitted chassis reaches about 9.03 m/s² near frame 312. An elementary wet-grip estimate with the chosen coefficient gives only 0.84 × 9.81 ≈ 8.24 m/s². The prescribed path exceeds that estimate by about 0.79 m/s². Torque and tire forces inform wheel motion and spray, while the fitted path determines chassis motion. Inferring unmeasured downforce to close that gap would give a false impression of certainty.
 
 ### Vehicle
 
@@ -239,6 +242,7 @@ python tests/fit.py $env:EVIDENCE --strict-points
 node tests/viewports.cjs
 node tests/compat.cjs
 node tests/redline-motion.mjs
+node tests/redline-clearance.mjs
 node tests/redline-construction.cjs
 python tests/redline.py --self-test
 $env:EVIDENCE = Join-Path (Resolve-Path .git/qa) ('redline-' + [guid]::NewGuid())
@@ -331,4 +335,25 @@ The local automated calibration covered 331 frames with no missing samples. A lo
 | Camera control | 0 of 207 | 0.23% | 4.73% vehicle width error at frame 228 |
 | Lighting | 500 of 651 | 9.40% | 35.02% smoke red-channel error in frame 240 |
 
-The implementation contracts are executable and the live candidate demonstrates the full shot. Multiple checks share the same pixels, view or physical cause. Their counts cannot establish a probability of success. Visible disagreement in the body, smoke, reflections and other lighting prevents a credible claim of 95% confidence in meeting every tolerance in one pass. The release remains a work in progress until the independently verified live result clears every category.
+#### Wheel clearance and wet-road review
+
+The [third release](https://github.com/mcbradd/openember-lookbook/commit/f107ea7) reproduced the calibration counts above on the live site. A new clearance check then found the front wheel’s swept volume intersecting a painted arch triangle. This explains how a turning wheel could pass the kinematic checks while appearing hidden in a head-on view. The fourth model uses deeper tubs and rolls the leading shoulders inward. It has 127,432 vertices and 203,198 triangles. Its overall dimensions are 5.173 × 2.306 × 1.157 m.
+
+Test each wheel against all 161,678 chassis triangles. The clearance envelope covers full wheel rotation, ±0.45 radian front steering, 18.5 mm vertical movement at the hub, 11.5 mrad of pitch and 19 mrad of roll. Include a known intersecting wall as a positive control. The previous geometry fails the test at wheel 14, front fender triangle 10,380. All four wheel sweeps clear the rebuilt body. The 1600 × 704 material pass shows 3,205 and 2,373 front rubber pixels at frame 132 and 6,506 and 1,005 at frame 324. The visibility floor of 400 pixels per tire only guards against hidden steering. Review the motion itself from above and at ground level.
+
+Scene integration retained the fitted camera and vehicle path. The fourth pass refits the older tire rings to the apron, adjusts the approaching traffic and its reflection, and changes the breakup of both lamp colors on wet asphalt. A narrow neutral strip now follows the rolled shoulder beside the central hood. Inspect the reflection as it crosses the panel break. The mean of a hood patch can match while the highlight sits on the wrong edge.
+
+#### Fourth candidate
+
+The local automated calibration covered all 331 designated frames with no missing samples. At frame 0 the hood region averaged RGB (167, 81, 85) against (170, 81, 85). Of the 518 pixels, 70 exceeded 140 in the green channel against 91 in the reference. At frame 228 the outer tire groove reached its minimum near row 337 across columns 350–393, close to the target near row 339. The revised plume and light response reduced the count of effect failures from 55 to 24. One more model observation missed the limit.
+
+| Category | Failed checks | Median error | Worst observation |
+| --- | ---: | ---: | --- |
+| Models | 28 of 153 | 2.59% | 35.15% lamp endpoint error in frame 144 |
+| Effects | 24 of 345 | 0.00% | 12.20% smoke top error in frame 24 |
+| Sound | 0 of 926 | 0.00% | 1.14% estimated timing error at frame 315 |
+| Physics | 0 of 62 | 1.72% | 4.51% wheel travel error at frame 192 |
+| Camera control | 0 of 207 | 0.21% | 4.73% vehicle width error at frame 228 |
+| Lighting | 491 of 651 | 8.70% | 33.41% tail reflection red-channel error in frame 204 |
+
+The implementation contracts are executable and the live candidate demonstrates the full shot. Multiple checks share the same pixels, view or physical cause. Their counts cannot establish a probability of success. Visible disagreement in the body, smoke, reflections and other lighting prevents a credible claim of 95% confidence in meeting every tolerance in one pass. The release remains a work in progress until the independently verified live result clears every category. The blind set remains sealed.

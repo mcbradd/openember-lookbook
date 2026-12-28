@@ -19,8 +19,8 @@ async function run(){
       const stage=createStage(canvas)
       if(!await stage.select(3))throw Error('Redline unavailable')
       const gl=canvas.getContext('webgl2')
-      function read(pass,yaw=0,pitch=0,amount=.65){
-        stage.draw(0,0,0,pass,.65,{shot:0,yaw,pitch,amount})
+      function read(pass,yaw=0,pitch=0,amount=.65,shot=0){
+        stage.draw(shot,0,0,pass,.65,{shot,yaw,pitch,amount})
         const rgba=new Uint8Array(canvas.width*canvas.height*4)
         gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
         if(gl.isContextLost()||gl.getError())throw Error('WebGL readback failed')
@@ -42,15 +42,29 @@ async function run(){
           if(Math.abs(lit[i+1]-dry[i+1])>=8)wetChange++
         }
       }
+      // These two head-on shots show both front tires outside the nose.
+      // Count rubber alone to exclude the rim, hub and rotating details.
+      const sidewalls={}
+      for(const frame of [132,324]){
+        const ids=read(5,0,0,.65,frame/24)
+        const counts=[0,0]
+        for(let i=0;i<ids.length;i+=4){
+          const wheel=ids[i+2]-14
+          if(ids[i]===1&&ids[i+1]===3&&(wheel===0||wheel===1))counts[wheel]++
+        }
+        sidewalls[frame]=counts
+      }
       const reset=read(5)
       if(!reset.every((v,i)=>v===parked[i]))throw Error('Projection leaked into diagnostic view')
-      return {body,wheels,scarlet,glints,wetChange}
+      return {body,wheels,scarlet,glints,wetChange,sidewalls}
     })
     console.log(report)
     for(const id of [1,2,7,8,10,11,12,13])assert(report.body[id]>0,'Missing body finish '+id)
     for(const id of [3,4,9,10,11,12])assert(report.wheels[id]>0,'Missing wheel finish '+id)
     assert(report.scarlet>1000&&report.glints>50,'Paint lost its pigment or neutral highlights')
     assert(report.wetChange>100,'Dry and wet paint appear identical')
+    for(const [frame,counts] of Object.entries(report.sidewalls))
+      assert(counts.every(n=>n>400),'Nose hides a front tire at frame '+frame)
   }finally{await browser.close()}
 }
 run().catch(error=>{console.error(error);process.exitCode=1})

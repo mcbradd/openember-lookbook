@@ -22,7 +22,21 @@ const vaporVertex=`
 flat out vec3 origin,radii,dye;
 flat out float absorb;
 out vec3 ray;
-void main(){
+void lingeringMist(){
+ // Lingering mist behind the car before ignition and as the shot settles.
+ // Tie it to the pavement. The tire-density pass isolates new emissions.
+ if(pass==6)return;
+ float residual=1.-smoothstep(1.37,3.3,shotTime)+smoothstep(13.4,14.6,shotTime);
+ if(residual<.01)return;
+ float key=float(gl_InstanceID);
+ float a=hash(key),b=hash(key+33.),c=hash(key+13.);
+ float phase=6.283185*shotTime/15.+key;
+ origin=vec3(-3.89+1.57*a+.15*sin(phase),.38+.33*c+.11*cos(phase),-1.84+.61*b);
+ radii=vec3(.38+.22*b,.29+.19*c,.45+.14*b);
+ absorb=.185*residual;
+ dye=vec3(.58,.31,.344);
+}
+void tireVapor(){
  int lane=gl_InstanceID%12;
  bool low=lane==2||lane==3;
  bool bank=lane==4||lane==5;
@@ -35,7 +49,6 @@ void main(){
  float birth=tick/hz;
  float age=shotTime-birth;
  float seed=1287.+tick*37.+float(lane)*19.;
- gl_Position=vec4(2.,2.,2.,1.);
  if(birth<.55||age>(tread?.46:fan?.45:low?1.4:bank?4.7:curl?1.44:3.9))return;
  vec4 pose=history(age);
  float start=birth*24.;
@@ -61,7 +74,7 @@ void main(){
  origin=base;
  origin.xz+=drag*(exhaust+.39*velocity.xz)+wind*age*(low?.41:1.);
  if(curl){
-   float turnIn=smoothstep(132.,149.,start)*(1.-smoothstep(185.,203.,start));
+   float turnIn=smoothstep(132.,149.,start)*(1.-smoothstep(196.,207.,start));
    float turnOut=smoothstep(211.,224.,start)*(1.-smoothstep(238.,251.,start));
    float fresh=1.-smoothstep(22.,39.,start);
    float arc=1.-exp(-age*15.);
@@ -71,24 +84,34 @@ void main(){
    origin=base;
    vec2 outflow=turn(-pose.z)*vec2(-.21*side,-1.12-.27*s);
    origin.xz+=arc*outflow+drag*(velocity.xz*.41+outflow*.76);
-   origin.xz+=arc*turnOut*vec2(-.98,.63);
+   origin.xz+=arc*turnOut*mix(vec2(.53,-.49),vec2(-.67,.45),smoothstep(227.,239.,start));
    origin.y+=arc*(.442+.24*r+.185*fresh-.245*turnOut+.253*turnIn*smoothstep(.13,.47,age));
    origin.x+=.019*fresh*arc;
+   float sweepOut=smoothstep(161.,177.,start)*(1.-smoothstep(198.,205.,start));
+   // The back of the wheel cuts into the wake as the steering unwinds.
+   // The youngest mist rides with the diffuser lip. Drag quickly removes
+   // that momentum and leaves a low, hot pocket behind the axle.
+   vec2 jet=turn(-pose.z)*vec2(-.37*side,-1.06-.27*s);
+   float roll=smoothstep(166.,176.,start);
+   vec2 brakeWash=origin.xz+arc*sweepOut*vec2(1.02,.65);
+   origin.xz=mix(brakeWash,base.xz+arc*(jet+vec2(.579,.463))+drag*velocity.xz*.24,sweepOut*roll);
    float span=.105+arc*(.39+.12*s)+age*.24;
-   radii=vec3(span,span*(.64+.24*turnIn+.44*turnOut),span);
-   absorb=strength*(.323*turnIn+.55*fresh+.46*turnOut)*(1.-smoothstep(.46,1.33,age));
+   origin.y=mix(origin.y-.232*sweepOut*arc,arc*(.376+.16*t)+age*.018,sweepOut*roll);
+   span+=(.369+.024*roll)*sweepOut*arc;
+   radii=vec3(span,span*(.64+.24*turnIn+.44*turnOut-.095*sweepOut*roll),span);
+   absorb=strength*((.329+.19*sweepOut*roll)*turnIn+.55*fresh+.46*turnOut)*(1.-smoothstep(.46,1.33,age));
  }else if(fan){
    // Fine suspended droplets remain visible between individual ballistic
    // drops. The front jet narrows as the steering straightens on approach.
    float stream=smoothstep(15.,22.,start)*(1.-smoothstep(73.,124.,start));
-   float burst=1.-smoothstep(18.,26.,start);
+   float burst=1.-smoothstep(20.,26.,start);
    float jet=age/(1.+1.53*age)*(1.+.13*burst);
    origin=base;
    origin.xz+=jet*(turn(-pose.z-frontSteer(age)[side>0.?0:1])*vec2(1.84*side,-3.8)+.37*velocity.xz);
-   origin.y+=jet*(.31+.37*stream+.22*burst);
+   origin.y+=jet*(.31+.37*stream+.43*burst);
    float diameter=.068+jet*1.14;
    radii=vec3(diameter,.036+jet*(.36+.7*stream),diameter);
-   absorb=pose.w*(.056+.156*stream+.043*exp(-sq((start-57.)*.09)))*smoothstep(.0,.032,age)*(1.-smoothstep(.0,.42,age));
+   absorb=pose.w*(.056+.156*stream-.028*exp(-sq((start-57.)*.09)))*smoothstep(.0,.032,age)*(1.-smoothstep(.0,.42,age));
    absorb*=.56+.44*smoothstep(18.,28.,start);
    absorb*=.87+.13*smoothstep(.0,1.,length(velocity.xz));
  }else if(tread){
@@ -107,26 +130,26 @@ void main(){
    // The first peels off toward the camera, the second is carried down
    // the apron. The final sweep entrains a much thinner layer of water.
    float peel=smoothstep(129.,141.,start)*(1.-smoothstep(150.,162.,start));
-   float wall=smoothstep(160.,178.,start)*(1.-smoothstep(196.,207.,start));
+   float wall=smoothstep(160.,178.,start)*(1.-smoothstep(196.,205.,start));
    float sweep=smoothstep(249.,269.,start)*(1.-smoothstep(283.,296.,start));
    if(peel+wall+sweep<.003)return;
    float move=1.-exp(-1.88*age);
    origin=base;
    origin.xz+=drag*(velocity.xz*.24+turn(-pose.z)*vec2(side*.51,-3.2));
-   origin.xz+=age*(peel*vec2(.81,.48)+wall*vec2(.36,-.58)+sweep*vec2(.88,-2.16));
-   origin.y+=move*(.52+.59*r+.02*peel);
-   float span=(.13+(.92+.04*peel)*move+.151*age)*(.82+.34*t);
+   origin.xz+=age*(peel*vec2(.81,.48)+wall*vec2(-2.99+(t-.5)*1.42,-3.08+(r-.5)*.84)+sweep*vec2(.88,-2.16));
+   origin.y+=move*(.52+.59*r+.02*peel-.049*wall);
+   float span=(.13+(.92+.04*peel+.13*wall)*move+.151*age)*(.82+.34*t);
    radii=vec3(span,.83*span,span);
    float opacity=peel*.32*(1.-smoothstep(1.22,3.31,age));
-   opacity+=wall*.437*(1.-smoothstep(1.37,4.25,age));
+   opacity+=wall*.52*(1.-smoothstep(1.37,4.25,age));
    opacity+=sweep*.149*(1.-smoothstep(.84,2.09,age));
    absorb=opacity*smoothstep(.23,.68,age)*(.52+.47*s);
  }else if(low){
    origin.y+=(.112+.23*circle)*surge*(.42+.95*t);
-   origin.xz+=approach*surge*vec2(-1.09,.62);
+   origin.xz+=approach*surge*mix(vec2(.96,-1.51),vec2(-.73,.39),smoothstep(226.,237.,start));
    float span=.12+.38*surge+.24*age;
    radii=vec3(span,.063+(.17+.301*circle+.19*approach)*surge+.13*age,span)*(.97+.28*r);
-   absorb=strength*(.41+.21*t)*(1.-.388*circle+.59*approach);
+   absorb=strength*(.41+.21*t)*(1.-.35*circle+.63*approach-.37*drift);
    if(finale>0.){
      origin.xz+=drag*finale*turn(-pose.z)*vec2(.6*side,-4.41);
      radii+=vec3(.69,.32,.69)*surge*finale;
@@ -143,7 +166,7 @@ void main(){
    float span=.128+.434*surge+.21*min(age,2.8);
    radii=vec3(span,.81*span,span)*(.87+.32*r+.28*approach+.16*smoothstep(21.,35.,start)*burnout+.11*exp(-sq((start-105.)*.054)));
    absorb=strength*(.58+.24*t)*smoothstep(.025,.155,age);
-   absorb*=mix(1.,.38,burnout)*mix(1.,.6,circle)*(1.-.975*drift);
+   absorb*=mix(1.,.38,burnout)*mix(1.,.6,circle)*(1.-.82*drift);
    absorb*=1.-.98*approach*(1.-smoothstep(.63,1.29,age));
    absorb*=1.+.39*burnout+.52*approach+.5*exp(-sq((start-112.)*.041));
    absorb*=1.+1.06*(1.-smoothstep(23.,35.,start));
@@ -157,23 +180,39 @@ void main(){
  float overhang=abs(dot(origin,apronNormal)-apronOffset);
  float bay=bayLight(origin.x)*exp(-.011*sq(overhang-3.))*smoothstep(-9.,1.,origin.x);
  float red=bay*(.224+.243*burnout)*(low?.25:1.);
- if(bank)red*=1.98;
+ if(bank)red=red*1.887+.09*smoothstep(161.,177.,start)*(1.-smoothstep(209.,224.,start));
  if(tread||fan)red=0.;
  float tail=exp(-.58*sq(max(abs(body.x)-.89,0.))-.8*sq(body.z+2.63)-1.84*sq(body.y+chassisDrop-.61));
  float head=exp(-sq(abs(body.x)-.74)-sq((body.z-2.78)*.68));
  float level=(low||tread||fan?.61:.554)+.045*r+.092*min(origin.y,1.4)+.021*approach;
- dye=vec3(.964,.966,1.031)*level+vec3(.79+.49*smoothstep(21.,30.,start)*(1.-smoothstep(30.,40.,start)),-.146,-.017)*red+vec3(.32)*head*lamp;
+ dye=vec3(.964,.966,1.031)*level+vec3(.79+.73*smoothstep(19.,30.,start)*(1.-smoothstep(30.,40.,start)),-.146,-.017)*red+vec3(.32)*head*lamp;
  float spill=low?.25+.33*circle:tread?.05:curl?exp(-5.21*age):1.;
  dye+=vec3(.91,-.27,-.15)*tail*(1.-.62*circle*smoothstep(.18,.54,age))*(.041+.82*brake)*spill;
  if(low)dye+=vec3(.089,-.139,-.094)*finale;
  if(curl)dye+=vec3(.69,-.26,-.15)*circle*exp(-age*4.3);
- if(curl)dye=mix(dye,vec3(.594,.605,.642),circle*smoothstep(.16,.53,age));
- if(bank)dye+=vec3(-.071,-.063,-.071)*(1.-smoothstep(160.,180.,start));
- if(bank)dye+=mix(vec3(.046,.105,.087),vec3(0.,-.053,-.053),smoothstep(.45,1.46,age))*smoothstep(160.,180.,start);
- if(!low&&!bank&&!fan)dye-=vec3(.018,.031,.055)*burnout*smoothstep(21.,42.,start);
- if(fan)dye*=vec3(1.09,.971,.967);
- if(low)dye+=vec3(.159)*approach;
- if(low)dye+=vec3(.266,.019,.03)*circle*tail;
+ if(curl){
+   float settled=smoothstep(.16,.53,age);
+   float pocket=smoothstep(167.,177.,start)*(1.-smoothstep(198.,205.,start));
+   dye=mix(dye,vec3(.6,.613,.645)+vec3(.19,.106,.13)*smoothstep(160.,176.,start),circle*settled);
+   dye=mix(dye,mix(vec3(1.171,.415,.504),vec3(.91,.683,.724),smoothstep(.009,.237,age)),pocket);
+ }
+ if(bank)dye+=vec3(-.117,-.123,-.135)*(1.-smoothstep(160.,180.,start));
+ if(bank)dye+=mix(vec3(.106,.139,.112),vec3(.018,-.063,-.062),smoothstep(.47,1.33,age))*smoothstep(160.,180.,start);
+ if(!low&&!bank&&!fan)dye-=vec3(.011,.047,.074)*burnout*smoothstep(21.,42.,start);
+ if(fan)dye*=vec3(1.18,1.01,1.012);
+ if(tread||fan)dye+=vec3(.18,.03,.039)*exp(-sq((start-22.)*.25));
+ if(low)dye+=vec3(.087)*approach;
+ if(low)dye+=vec3(.081)*drift;
+ if(!low&&!fan&&!tread&&!curl&&!bank)dye-=vec3(.014,.061,.071)*smoothstep(93.,108.,start)*(1.-smoothstep(120.,138.,start))*smoothstep(.7,1.26,age);
+ if(curl)dye*=1.-.276*smoothstep(211.,229.,start)*(1.-smoothstep(237.,243.,start));
+ if(low)dye+=vec3(.289,.02,.033)*circle*tail;
+}
+void main(){
+ gl_Position=vec4(2.,2.,2.,1.);
+ absorb=0.;
+ if(gl_InstanceID>=12*48)lingeringMist();
+ else tireVapor();
+ if(absorb<.002)return;
  vec3 dist=origin-camera();
  if(mirrored!=0)dist.y=-dist.y;
  vec3 q=dist*basis();
@@ -229,11 +268,15 @@ void main(){
  float shade=.63+.21*billow+.18*wave+.19*mid.y;
  float turn=smoothstep(5.7,6.5,shotTime)*(1.-smoothstep(7.65,8.36,shotTime));
  float airborne=smoothstep(-.21,1.02,world.y);
- shade*=mix(1.,.517+.58*airborne+.129*(wave-.5),turn);
+ shade*=mix(1.,.493+.612*airborne+.129*(wave-.5),turn);
  float floc=smoothstep(6.96,7.47,shotTime)*(1.-smoothstep(7.8,8.44,shotTime));
  float rumple=n(world*.92+vec3(.65*wave,1.3*wave-shotTime*.8,.35*wave));
- shade*=1.+floc*(.088+.88*(rumple-.5)-.239*(1.-smoothstep(.04,.34,world.y)));
+ shade*=1.+floc*(.021+1.01*(rumple-.5)-.405*(1.-smoothstep(.04,.34,world.y)));
  alpha*=1.-floc*.85*(1.-smoothstep(.36,.68,rumple))*(1.-airborne);
+ // Multiple scattering inside the hot suspended mist softens local
+ // shadow variations, including near the bottom of each plume.
+ float hot=smoothstep(.089,.28,dye.r-dye.g)*smoothstep(6.91,7.45,shotTime)*(1.-smoothstep(8.57,8.98,shotTime));
+ shade=mix(shade,.842,hot*.74);
  pixel=vec4(pass==6?vec3(1.):dye*shade,alpha);
 }
 `
@@ -283,6 +326,7 @@ void main(){
  if(front==1){
    float beam=.805*lamp*(1.+.29*smoothstep(14.,14.26,shotTime)-.13*smoothstep(14.33,14.4,shotTime));
    beam+=.133*smoothstep(14.,14.245,shotTime)*(1.-smoothstep(14.27,14.41,shotTime));
+   beam*=1.-.38*smoothstep(1.3,3.84,shotTime)*(1.-smoothstep(4.89,6.25,shotTime));
    float wide=exp(-sq(uv.x*2.57)-sq(uv.y*5.6));
    float mist=exp(-sq(uv.x*1.68)-sq(uv.y*3.94));
    float core=exp(-r*53.);
@@ -322,14 +366,15 @@ void main(){
  float u=float(gl_VertexID/2)/64.;
  float signY=gl_VertexID%2==0?1.:-1.;
  float returning=smoothstep(308.,324.,f);
- float age=u*(.62+.12*first+.723*echo+.18*second+.265*returning+.079*second*exp(-sq((f-301.)*.17)));
+ float age=u*(.62+.12*first+.52*echo*smoothstep(229.,249.,f)+.18*second+.265*returning+.079*second*exp(-sq((f-301.)*.17)));
  vec4 pose=history(age);
  vec3 mount=tip==0?vec3(.293*side,.731,-2.458):tip==1?vec3(.99*side,.699,-2.353):vec3(1.12*side,1.189,-2.477);
  mount.y-=chassisDrop;
  vec3 velocity=speedAt(age,mount);
  float speed=length(velocity);
  vec3 p=place(pose,mount);
- float lift=(second*(tip==2?-.046:.144-.116*returning)-.019*echo+first*.029)*sin(u*3.14159);
+ float crossing=exp(-sq((f-300.)*.147));
+ float lift=(second*(tip==2?-.077:.144-.084*returning-.089*crossing)-.064*echo+first*.029)*sin(u*3.14159);
  // Rear light scatters through the first half metre of suspended water
  // outside the diffuser. This lobe sweeps with the historical lamp axis.
  float sweep=exp(-sq((f-288.)*.125));
@@ -339,19 +384,20 @@ void main(){
    lift+=.055;
  }
  p.y+=lift;
- float width=(tip==2?.09:.247+.044*second+.086*sweep+.027*echo-.001*returning-.041*first)*(.53+.47*(1.-u*u));
+ float width=(tip==2?.09:.247+.044*second+.025*sweep-.073*crossing+.014*echo+.006*returning-.041*first)*(.53+.47*(1.-u*u));
  p.y+=signY*width;
  ribbon=vec2(signY,u);
- float shutter=.41+.235*returning+.07*(1.-smoothstep(288.,296.,f));
- shutter*=1.-.527*exp(-sq((f-312.)*.17));
+ float shutter=.41+.232*returning+.07*(1.-smoothstep(288.,296.,f));
+ shutter*=1.-.39*sweep;
+ shutter*=1.-.394*exp(-sq((f-312.)*.17));
  float wide=smoothstep(222.,237.,f);
- intensity=(first*.039+shutter*second+(.042+.391*wide)*echo)*(.37+.69*brake)*smoothstep(.31,3.4,speed);
- if(fog)intensity*=.404*sweep;
+ intensity=(first*.034+shutter*second+(.042+.297*wide*smoothstep(234.,246.,f))*echo)*(.37+.69*brake)*smoothstep(.31,3.4,speed);
+ if(fog)intensity*=.149*sweep;
  vec3 view=(p-camera())*basis();
  vec3 drift=velocity*basis();
  float transverse=abs(drift.x-drift.z*view.x/min(-.01,view.z));
  intensity*=smoothstep(.03,1.07,transverse);
- intensity*=tip==2?.24+.39*returning:1.;
+ intensity*=tip==2?.23+.56*returning:1.;
  gl_Position=project(p);
 }
 `
@@ -366,7 +412,7 @@ void main(){
  float line=exp(-sq(y*11.))+.76*exp(-sq((abs(y)-.32)*17.));
  float broad=.54*exp(-sq(y*2.25))+.38*exp(-sq(y*1.57));
  float fade=smoothstep(.0,.087,u)*(1.-smoothstep(.37,1.,u));
- vec3 rgb=((vec3(.811,.019,.042)+vec3(-.23,.77,.783)*(1.-smoothstep(7.2,8.,shotTime)))*broad+vec3(.954,.16,.161)*line)*intensity*fade;
+ vec3 rgb=((vec3(.82,.01,.032)+vec3(-.586,1.01,1.026)*(1.-smoothstep(7.2,8.,shotTime)))*broad+vec3(.954,.16,.161)*line)*intensity*fade;
  pixel=vec4(rgb,1.);
 }
 `
@@ -518,7 +564,7 @@ export function fxLayers(gl,scene,lighting,contact,car){
  const occluder=car&&{
    vertex:car.vertex,fragment:'void main(){}',
    draw(gl,small,pass,u,m){
-     if(!m.directed||pass===1||pass===4||pass===5||m.shotTime<.55)return
+     if(!m.directed||pass===1||pass===4||pass===5)return
      if(width!==gl.drawingBufferWidth||height!==gl.drawingBufferHeight){
        width=gl.drawingBufferWidth
        height=gl.drawingBufferHeight
@@ -536,13 +582,13 @@ export function fxLayers(gl,scene,lighting,contact,car){
  const smoke={
    vertex:scene+lighting+emission+vaporVertex,fragment:scene+vaporFragment,reflect:true,
    draw(gl,small,pass,u,m){
-     if(!m.directed||pass===1||pass===4||pass===5||m.shotTime<.55)return
+     if(!m.directed||pass===1||pass===4||pass===5)return
      begin(gl,false)
      gl.activeTexture(gl.TEXTURE4)
      gl.bindTexture(gl.TEXTURE_2D,depth)
      gl.uniform1i(u.opaqueDepth,4)
      gl.uniform1i(u.clipBody,car?1:0)
-     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,12*48)
+     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,12*48+18)
      gl.bindTexture(gl.TEXTURE_2D,null)
      gl.activeTexture(gl.TEXTURE1)
      finish(gl)
