@@ -1,8 +1,8 @@
 import {rainSurface} from './redline-rain.js?v=1'
 import {createSpace} from './space.js?v=8'
-import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=5'
-import {carLayer, roofContacts} from './redline-car.js?v=7'
-import {fxLayers} from './redline-fx.js?v=6'
+import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=6'
+import {carLayer, roofContacts} from './redline-car.js?v=8'
+import {fxLayers} from './redline-fx.js?v=7'
 import {createExposure} from './redline-post.js?v=2'
 
 // World coordinates are metres. The garage and the motorway are deliberately
@@ -257,7 +257,7 @@ vec3 garageColor(vec3 p){
  vec2 rel=tube(p);
  float d=length(rel);
  float gain=bayLight(p.x)*(.35+energy);
- vec3 red=vec3(1.,.0018,.009);
+ vec3 red=vec3(1.,.00018,.00057);
  vec3 c=vec3(.0057,.0045,.0053)*(.6+grime);
  if(col<.536||p.x< -31.99){
    c+=vec3(.013,.011,.014)*sq(grime);
@@ -270,9 +270,15 @@ vec3 garageColor(vec3 p){
    vec2 tubePos=vec2(max(0.,band(p.x+3.68,7.2)-.10),p.y-2.89);
    c+=vec3(.51,.45,.43)*exp(-dot(tubePos,tubePos)*3400.);
  }
- float dirt=.66+.53*wear+.21*grime;
- c+=gain*red*dirt*(.03*exp(-d*.7)+.186*exp(-d*4.1)+.92*exp(-d*17.));
- c+=gain*vec3(1.,.26,.28)*1.52*(1.-smoothstep(.01,.049,d));
+ // The recessed channel stays dark under the lamp. Its lower lip
+ // exposes the white filament 8 mm below the axis of the diffuser.
+ float dirt=.71+.41*wear+.21*grime;
+ c*=smoothstep(.108,.38,d);
+ float radius=length(vec2(rel.x,p.y-railHeight+.00497*p.x+.0079));
+ float shoulder=exp(-sq(radius*3.07));
+ float centerGlow=exp(-sq(radius*8.52));
+ c+=gain*red*dirt*(.024*exp(-d*.7)+.165*shoulder+.988*centerGlow);
+ c+=gain*vec3(3.4,.76,.865)*(1.-smoothstep(.0098,.041,radius));
  c+=vec3(.025,.004,.006)*gain*exp(-sq((p.y-.77)*.79))*sq(grime);
  return c;
 }
@@ -288,7 +294,7 @@ vec3 unfilm(vec3 rgb){
 }
 // Broaden the thin reflected emitters along the grazing axis. This lobe
 // supplements a sub-pixel emitter even when a half-size mirror misses it.
-vec3 wetLamps(vec3 eyePos,vec3 dir,float grain){
+vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
  vec3 r=vec3(0.);
  vec3 inCar=worldToCar(eyePos);
  float carRange=max(length(inCar.xz),.001);
@@ -297,11 +303,16 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain){
  float low=1.-smoothstep(.41,.85,eyePos.y);
  float pool=smoothstep(.17,.31,eyePos.y)*(1.-smoothstep(.48,.61,eyePos.y));
  float distant=smoothstep(8.,11.,carRange);
- // Resolve the white running strip and the stronger, downward-aimed
- // dipped beam together. Fit their apparent slopes in the car frame.
- float approach=pool*(1.-smoothstep(6.5,7.15,carRange));
+ // The dipped beam and running strip share a housing. At a grazing
+ // view the lower louver clips the corner closest to the centerline.
+ float profile=smoothstep(.54,.8,abs(lateralRatio));
+ float approach=pool*(1.-profile)*(1.-smoothstep(6.5,7.15,carRange));
  float running=approach*(1.-sat(lamp));
  float headOn=1.-smoothstep(.09,.4,abs(lateralRatio));
+ float elevated=smoothstep(.76,.98,eyePos.y);
+ float high=elevated*(1.-distant);
+ float lowFar=distant*(1.-elevated);
+ float highFar=distant*elevated;
  vec2 along=normalize(dir.xz+vec2(1e-6)),crossDir=vec2(along.y,-along.x);
  float slope=dir.y/max(.001,length(dir.xz));
  for(int i=0;i<4;i++){
@@ -309,6 +320,8 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain){
    bool front=i<2;
    float nz=front?1.:-1.;
    float facing=smoothstep(1.66,3.25,nz*inCar.z);
+   float corner=smoothstep(.73,.93,side*lateralRatio)*(1.-smoothstep(.21,.52,nz*inCar.z/carRange));
+   if(front)facing=max(facing,corner*smoothstep(-.07,.18,inCar.z/carRange));
    if(facing<.01)continue;
    // The louver hides the return at each end from the road surface.
    float nearSide=smoothstep(-.7,1.4,side*inCar.x);
@@ -316,16 +329,32 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain){
    vec3 b=carToWorld(front?vec3((.988+.079*sideView*(1.-nearSide))*side,.365,2.305):vec3(.99*side,.667,-2.353));
    float rake=sideView*(1.-nearSide);
    float skim=pool*smoothstep(.44,.75,abs(lateralRatio))*nearSide;
+   float grazing=pool*nearSide*sideView*(1.-approach);
    if(front){
      // The black housing clips the luminous aperture differently at
      // the two ends. Offsets here are metres along the vehicle axle.
-     float inner=.039566-.04709*approach-.01014*running+.00754*headOn+.032408*skim+.007085*pool+.041*distant-.01468*rake;
-     float outer=-.048+.01128*running+.055982*pool-.037739*sideView+.00095*distant;
+     float inner=.04-.041*approach-.01*running+.008*headOn+.032*skim+.007*pool+.059*distant-.015*rake;
+     float outer=-.048+.011*running+.056*pool-.038*sideView+.006*distant-.012*approach;
+     inner+=grazing*mix(.103,.032,profile)-.034*high-.019*lowFar+(.032-.038*profile)*highFar;
+     outer+=grazing*mix(.077,.21,profile)+high*mix(-.04,.04,headOn)+highFar*mix(.045,-.109,profile);
      p.xz+=axleBasis()[0].xz*side*inner;
      b.xz+=axleBasis()[0].xz*side*outer;
    }
+   // Grazing light sees a short, glossy painted lip just outboard
+   // of the white guide. Its wider red return tracks the front corner.
+   if(front){
+     vec3 lip=carToWorld(vec3(1.076*side,.165,2.34))-eyePos;
+     vec3 edge=carToWorld(vec3(.397*side,.246,2.586))-eyePos;
+     vec2 angular=vec2(dot(crossDir,lip.xz),dot(lip.xz,along)*slope+eyePos.y+.165);
+     vec2 inner=vec2(dot(crossDir,edge.xz),dot(edge.xz,along)*slope+eyePos.y+.246);
+     float lobe=exp(-sq(angular.x/.122)-sq(angular.y/.149));
+     float bevel=exp(-sq(inner.x/.065)-sq(inner.y/.142));
+     float red=.077*nearSide*pool*lobe+.18*(1.-nearSide)*approach*bevel;
+     r+=vec3(1.,.015,.036)*grain*facing*red;
+   }
    float u=dot(crossDir,p.xz-eyePos.xz),v=dot(crossDir,b.xz-eyePos.xz);
    float h=sat(u/(u-v+.00001));
+   if(front)h=max(h,.65*corner);
    p=mix(p,b,h);
    float lengthToLight=dot(p.xz-eyePos.xz,along);
    if(lengthToLight<.15)continue;
@@ -336,51 +365,56 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain){
    float dy=slope+(eyePos.y+p.y)/lengthToLight;
    float blur=.0044+.0168/(.76+eyePos.y);
    if(front){
-     float bank=mix(.023,.004,nearSide);
-     float glancing=sideView*nearSide;
-     dy-=.005+pool*(bank-.005)+.003*sideView*(1.-pool);
-     dy-=.014*glancing*smoothstep(.45,.68,-lateralRatio);
-     blur+=pool*(.0077+.002*glancing);
-     blur+=.003*exp(-sq((eyePos.y-.75)*6.1));
-     blur+=.009*sideView*smoothstep(1.17,1.46,eyePos.y);
-     // The linear footprint grows with distance. A steep viewing ray
-     // sees the bottom of the louver reflected by a smaller wet patch.
-     blur*=1.-.31*smoothstep(.81,1.14,eyePos.y)*(1.-distant);
-     blur+=.004*distant;
-     // The effective vertical roughness is different along the rut
-     // and across it. Keep the lobe aligned with the sloped light guide.
-     blur+=.002*pool*nearSide;
-     blur*=exp(-.03+.1771*pool-.15804*running-.24555*skim);
-     dy-=.001285-.000219*pool-.00211*distant*sideView+.00044*headOn*pool;
-     dy+=.006944*running+.002025*skim+.016699*approach*sat(lamp);
-     dy-=(2.*h-1.)*(-.003+.006377*pool+.008246*rake);
-     sideError-=(.00045+.000651*approach)*side*clamp(dy/blur,-2.,2.);
+     // Beam tilt, shift and angular width in radians. Fit the response
+     // over camera elevation, range and angle to the car.
+     float tilt=-.003+.0064*pool+.0082*rake+.004*approach+.0082*grazing;
+     tilt+=.0064*lowFar+high*(.0006+.004*sideView);
+     float centerShift=-.00955+pool*(.0081*approach-.0155*rake-.0077*headOn);
+     centerShift+=nearSide*(.007*lateralRatio-.0033*profile-.0038*sideView);
+     dy+=centerShift-.0098*running+.0092*distant+.0053*high-.003*elevated;
+     blur=.01774+.01248*pool-.00485*running-.0023*headOn;
+     blur+=.00569*highFar*sideView+high*(.00367*sideView-.00843);
+     blur+=approach*(.00371*nearSide+.00417*lateralRatio)-.00507*distant*lateralRatio-.00084*lowFar;
+     dy-=(2.*h-1.)*tilt;
+     sideError-=(.00045+.00065*approach)*side*clamp(dy/blur,-2.,2.);
    }else{
      // The rear guide is wider and higher than the running lights.
      dy+=.001745+.005078*lateralRatio;
      sideError+=.00254+.003877*lateralRatio;
      blur*=1.102;
    }
-   float spot=exp(-sq(sideError*(front?407.7:358.))-sq(dy/blur));
+   // The beam sees slightly different normals across the shallow film.
+   // Roll off from the flat aperture to the rounded end of the guide.
+   float ends=smoothstep(0.,.16,min(h,1.-h));
+   if(front){
+     float scatter=.54+.22*pool+.48*approach;
+     dy+=blur*facets.x*.454*scatter;
+     sideError+=.0043*facets.y*scatter;
+     blur*=.76+.24*ends;
+   }
+   float spot=exp(-sq(sideError*(front?340.:358.))-sq(dy/blur));
    spot+=.021*exp(-sq(sideError*61.)-sq(dy*.39/blur));
    float relief=grain;
    float power=front?.76+.18*lamp:1.42+1.34*brake;
    if(front){
      power*=mix(1.,.346+.53*lamp,low);
-     power*=1.-.17*sideView*nearSide*pool;
-     power*=1.-.32*smoothstep(1.,1.35,eyePos.y);
-     power*=1.+.37*exp(-sq((eyePos.y-.81)*6.9));
-     float scatter=low*sideView*smoothstep(6.56,6.97,carRange);
-     power*=1.+mix(1.21,1.81,nearSide)*scatter*(1.-smoothstep(.58,.72,eyePos.y));
-     power*=1.-.62*distant*(1.-smoothstep(.84,1.2,eyePos.y));
-     power*=1.-.24*distant*sideView*smoothstep(1.14,1.53,eyePos.y);
-     power*=1.+1.87*pool*(1.-smoothstep(-.72,-.11,lateralRatio))+.58*(1.-sideView);
-     power*=1.+.22*sideView*distant;
-     power*=1.-.60*smoothstep(.53,.64,lateralRatio)*(1.-pool);
-     power*=1.+.22*sideView*smoothstep(1.17,1.46,eyePos.y);
-     power*=exp(-.073+.099*pool+.244*sideView-.079*distant+.17632*running-.8183*skim+.2738*headOn*distant);
-     relief=mix(grain,.76,.4661+.24124*pool-.42875*running);
-     spot*=mix(1.,smoothstep(.03,.5,spot),running);
+     // The light housing masks the opposite beam at oblique angles.
+     // The brushed wet lanes return the two directions differently.
+     float across=smoothstep(.53,.64,lateralRatio)*(1.-pool);
+     float downLane=1.-smoothstep(-.72,-.11,lateralRatio);
+     float gain=.97+.17*grazing*(1.-profile)+pool*(.456*rake+.976*downLane-.184)-.484*skim;
+     gain-=.736*high+1.009*distant+1.256*across+.264*smoothstep(.45,.68,-lateralRatio);
+     gain+=profile*(.613*distant-.811*highFar)-approach*(1.135*lateralRatio+.31*rake);
+     gain+=(2.*h-1.)*(.39*sideView+.38*approach+.185*lowFar+.42*high);
+     power*=exp(clamp(gain,-2.,1.97))*(1.+1.42*corner)*(1.-.96*rake*profile);
+     // Smooth water returns a broken image of the aperture. Between
+     // the specular grains the same footprint receives diffuse light.
+     float diffuse=.466+.241*pool-.429*running+.26*grazing*profile;
+     diffuse+=high*mix(-.43,-.10,headOn)+.38*lowFar+highFar*mix(.135,-.33,profile);
+     float glint=.023+2.51*smoothstep(-.27,.21,facets.y+.35*facets.x);
+     float spread=clamp(.59+.45*approach-.04*profile+.14*lowFar-.10*high+.11*pool*headOn,.28,1.);
+     relief=mix(grain,.76,sat(diffuse))*mix(1.,glint,spread)*(.68+.32*ends);
+     spot*=mix(1.,smoothstep(.03,.5,spot),running+.36*profile*highFar);
    }else{
      // The broad pink return on the pavement comes from light scattered
      // by the water mist. The narrower core stays coupled to the brake.
@@ -389,7 +423,7 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain){
      float spill=exp(-sq(sideError*18.)-sq(dy*16.)-.296+1.315*lateralRatio);
      r+=vec3(.086,.045,.059)*facing*spill;
    }
-   r+=facing*spot*power*relief*(front?vec3(.78,.84,1.):vec3(1.,.00365,.0163));
+   r+=facing*spot*power*relief*(front?vec3(.83,.84,.975):vec3(1.,.00365,.0163));
  }
  return r;
 }
@@ -407,15 +441,15 @@ vec3 wetNeon(vec3 pos,vec3 dir,float fleck,float variation){
  p.x+=.44*(1.-smoothstep(-6.76,-3.85,p.x));
  float floorLight=smoothstep(.72,1.84,pos.y);
  float narrow=1.-smoothstep(.46,.65,pos.y);
- p.x+=mix(.2273,-.061,narrow)-.946*floorLight;
+ p.x+=mix(-.347,-.044,narrow)-.616*floorLight;
  vec2 tubeDistance=tube(p);
  // The wet asphalt is brushed along the lane. A high eye sees the wider
  // longitudinal lobe, while a low eye catches the nearer narrow strips.
- float centerHeight=3.873+.4093*floorLight-.58*narrow;
- float width=(.86+.28*floorLight)*exp(.037+.26*narrow+.109*floorLight);
+ float centerHeight=3.56+.394*floorLight-.228*narrow;
+ float width=(.86+.28*floorLight)*exp(-.026+.323*narrow+.324*floorLight);
  float lum=exp(-sq((p.y-centerHeight)/width));
- float depth=1.-smoothstep(3.468,5.088,p.y+fleck*.51);
- float edge=exp(-sq(tubeDistance.x*9.1));
+ float depth=1.-smoothstep(3.468,5.088,p.y+fleck*.51-.24*floorLight);
+ float edge=exp(-sq((.047+tubeDistance.x)*9.1));
  // Two breaks in the lower housing become visible at shallow angles
  // when the water catches the light below the primary tube.
  float crack=slit(p.x+3.32,.36,.16)+slit(p.x+4.81,.23,.32);
@@ -425,11 +459,11 @@ vec3 wetNeon(vec3 pos,vec3 dir,float fleck,float variation){
  float front=smoothstep(-23.,-4.,p.x);
  float gain=bayLight(p.x)*(.35+energy);
  float near=.251+.039*front+.836*smoothstep(-7.8,-6.93,p.x);
- gain*=exp(.038-.34*narrow-.324*floorLight);
+ gain*=exp(.33-.384*narrow-.798*floorLight);
  near*=mix(1.,1.49,narrow);
  float far=1.17+.61*front;
- float spill=.1086*exp(-tubeDistance.y*.93);
- vec3 tint=mix(vec3(1.,.05,.0805),vec3(1.,.0119,.01867),narrow);
+ float spill=.114*exp(-tubeDistance.y*.93-.46*narrow);
+ vec3 tint=mix(vec3(1.,.05,.0805),vec3(1.,.021,.027),narrow);
  return tint*(edge*lum+spill)*gain*mix(near,far,floorLight)*depth;
 }
 vec3 wetBridge(vec3 pos,vec3 dir,float grain){
@@ -448,7 +482,7 @@ vec3 wetBridge(vec3 pos,vec3 dir,float grain){
  float high=smoothstep(.6,1.28,pos.y);
  vec3 c=vec3(.91,.922,1.)*streak*mix(.017*first,.19*(first+.37*second),high);
  c+=vec3(.22,.006,.019)*(signal*back+.33*marker*first);
- return c*grain;
+ return c*grain*(1.-.88*smoothstep(.82,1.21,pos.y));
 }
 float paintLines(vec2 local){
  float s=local.x,z=local.y;
@@ -498,9 +532,28 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  }
  vec2 ref=uv+bump*(.55+gloss*.61);
  vec2 delta=vec2(.00073,spread*(.71+.58*grit));
- vec3 reflected=unfilm(texture(wet,ref).rgb)*.46;
- reflected+=.27*unfilm(texture(wet,ref+delta).rgb);
- reflected+=.27*unfilm(texture(wet,ref-delta).rgb);
+ // The half-resolution planar pass carries opacity in alpha. Intersect
+ // each specular sample against the actual reflected car and its wake.
+ vec4 centerTap=texture(wet,ref);
+ vec4 positiveTap=texture(wet,ref+delta);
+ vec4 negativeTap=texture(wet,ref-delta);
+ vec3 reflected=unfilm(centerTap.rgb)*.46;
+ reflected+=.27*(unfilm(positiveTap.rgb)+unfilm(negativeTap.rgb));
+ float shadowRay=.46*centerTap.a+.27*(positiveTap.a+negativeTap.a);
+ // At grazing incidence the apron also sees the red strip light reflected
+ // by the curved flank, especially along the open leading face. Recede
+ // into the shadow of the sill as more of the length faces the viewer.
+ vec2 view=normalize(worldToAxle(eyePos).xz+vec2(1e-5));
+ float flank=smoothstep(.39,.54,abs(view.x));
+ float forward=smoothstep(.06,.82,view.y);
+ float broadside=smoothstep(.77,.96,abs(view.x));
+ float leading=forward*(1.-flank)*(1.-smoothstep(.48,.73,eyePos.y));
+ float extent=texture(wet,ref+vec2(0.,2.55*delta.y)).a;
+ float blocked=mix(shadowRay,max(shadowRay,extent),broadside);
+ float transmission=mix(1.-blocked,1.,leading);
+ float axial=1.-smoothstep(.18,.42,abs(view.x));
+ // The fine, wet film has a broad secondary bounce from the paint.
+ transmission+=blocked*(1.-leading)*(.013+.025*roughness);
  vec3 local=worldToAxle(p);
  // The long undertray blocks most of the sky. Soften its shadow around
  // the ends, then resolve the four narrower contact patches separately.
@@ -523,12 +576,43 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  c+=reflected*coat*micro*mix(.21,.72,pool);
  float fleck=clamp(micro+.59*grain-.018,0.,2.8);
  float raised=1.-smoothstep(.53,1.07,eyePos.y);
- c+=wetLamps(eyePos,dir,mix(micro,fleck,.68*raised))*(.37+.72*pool);
+ // Rainwater breaks up each lamp reflection into bright glints and
+ // darker patches of exposed aggregate. Sample both scales in metres.
+ float pebble=n(vec3(p.xz*vec2(59.,41.),28.))-.5;
+ float rivulet=n(vec3(roadUV*vec2(21.,33.),3.))-.5;
+ vec2 facets=vec2(1.16*pebble+.81*grit+.52*wetSpot,1.05*rivulet+.76*grain-.41*pebble);
+ c+=wetLamps(eyePos,dir,mix(micro,fleck,.68*raised),facets)*(.37+.72*pool);
  // A row of tubes illuminates many facets at once, so it has a
  // steadier return than a single vehicle lamp. Keep live rain breakup.
  float liquid=.64+.32*grain+.67*wetSpot;
+ // Water between aggregate grains forms distinct streaks along the
+ // direction of the lane. Keep the breakup fixed to the wet surface.
+ float bands=clamp(.82+2.49*spreadBand+1.82*grain+1.43*grit+.83*ripple,0.,2.16);
+ liquid*=mix(1.,bands,.36+.24*leading+.20*rough)*1.21;
+ // Grazing streaks split around individual drops and the shallow
+ // depressions between the worn tracks. A head-on view sees fewer
+ // outboard facets lit beyond the bumper.
+ float grains=clamp(1.13+1.46*facets.x+.92*facets.y,.02,2.3);
+ liquid*=mix(1.,grains,leading)*(1.-.69*axial*leading);
+ liquid*=1.-.60*flank*forward*(1.-smoothstep(.56,.71,eyePos.y));
  if(directed==0)liquid*=max(.14,1.+3.2*dot(wave.xy,dir.xz));
- c+=wetNeon(eyePos,dir,roughness,wetSpot)*liquid;
+ c+=wetNeon(eyePos,dir,roughness,wetSpot)*liquid*transmission;
+ // Rough facets collect the broad reflection of the painted sill.
+ // Intersect a ray with its plane, then fade at the wheel openings.
+ vec3 viewRay=transpose(axleBasis())*dir;
+ vec3 eye=worldToAxle(eyePos);
+ float sideHit=(abs(eye.x)-1.1)/max(.001,abs(viewRay.x));
+ float sillZ=eye.z+sideHit*viewRay.z;
+ float sillY=-eye.y-sideHit*dir.y;
+ float sill=exp(-sq(sillZ/1.22)-sq((sillY-.48)/.43));
+ c+=vec3(.024,.0012,.0018)*sill*blocked*broadside*mix(.72,1.11,sat(micro));
+ // The damp film below the low-lying wake scatters a softer return
+ // around the reflected tail streak. Mirror opacity excludes the body.
+ vec3 scatterRGB=centerTap.rgb*.46+.27*(positiveTap.rgb+negativeTap.rgb);
+ float red=max(0.,scatterRGB.r-max(scatterRGB.g,scatterRGB.b));
+ float wake=smoothstep(.016,.129,shadowRay)*(1.-smoothstep(.37,.87,shadowRay));
+ float lowLight=1.-smoothstep(.57,1.,eyePos.y);
+ c+=vec3(.43,.004,.009)*sq(red)*wake*lowLight*(.78+.33*pool+.3*rivulet);
  c+=wetBridge(eyePos,dir,micro);
  c+=traffic(eyePos,dir,true,roughness)*mix(.16,.67,micro);
  c+=vec3(.055,.053,.053)*paintLines(roadUV)*(.94+.72*grit)*smoothstep(.019,.042,-dir.y);
@@ -607,7 +691,7 @@ void main(){
  float falloff=exp(-sq((dir.y+.003)*16.))*(faced?.4:smoothstep(4.,28.,ground));
  color+=vec3(.057,.056,.061)*falloff*sq(mist);
  if(pass==2)color*=.106;
- pixel=vec4(film(color),1.);
+ pixel=vec4(film(color),mirrored==1?0.:1.);
 }
 `
 
