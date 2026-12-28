@@ -1,6 +1,6 @@
 // All studies share one context. Only compile a scene on its first visit.
 const scenes=[
-  async()=> (await import('./ashfall.js?v=8')).createAshfall,
+  async()=> (await import('./ashfall.js?v=10')).createAshfall,
   async()=> (await import('./undertow.js?v=8')).createUndertow,
   async()=> (await import('./flux.js?v=5')).createFlux,
   async()=> (await import('./redline.js?v=8')).createRedline,
@@ -29,7 +29,8 @@ export function createStage(canvas){
     if(!studies[index]){
       const create=await scenes[index]()
       if(ticket!==request)return false
-      studies[index]=create(gl,field)
+      studies[index]=await create(gl,field)
+      if(ticket!==request)return false
     }
     shot=index
     return true
