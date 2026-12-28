@@ -96,7 +96,7 @@ The table records the implementation and review assignments for the first candid
 `stage.select(3)` must still load lazily in the existing WebGL 2 context. Preserve `createRedline(gl, field)` returning `(time, x, y, pass, energy, controls)`. Use `controls.shot >= 0` for the directed shot in seconds, including zero. Absent or negative values select the freely orbitable exhibit. With no input, the directed camera must exactly reproduce the fitted projection at 800 × 352 and 1600 × 704. The exhibit starts from `redlineMotion(0)` with `motion.directed=false`, responsive framing, parked vehicle, live rain and a moving reflected key. Explore uses the same pose and running clock. User yaw and pitch offset the eye around the pivot. Prevent the eye passing through asphalt. Clamp only interactive offsets, never the calibrated frame.
 
 - Right-handed coordinates in meters. Asphalt is `y=0`. The car points along +Z, with +X nearest the opening camera. Positive yaw turns +Z toward +X. Use radians. A positive wheel spin rotates +Y toward +Z around X. Use one consistent local-to-world transform for meshes, emitters, tire paths, shadow and lamp endpoints.
-- `redlineMotion(t)` returns `{car, yaw, camera, target, lens, center, steer, spin, wheelSpin, slip, lamp, brake, pan, tilt, shotTime, directed, track}`. Camera, target and chassis positions are world triples. The normalized center has two entries and wheel spin has four. Lens is in frame heights. `project(motion, world)` returns top-left reference pixels. `carToWorld(motion, local)` returns a world position. Keep spin and yaw continuous across complete turns. `wheelSpin` follows IDs 14–17. `spin` is rear mean only. Keep front tires planted during the initial rear burnout. `slip`, `lamp` and `brake` run from zero to one. The base LED strips remain visible at zero.
+- `redlineMotion(t)` returns `{car, yaw, camera, target, lens, center, steer, spin, wheelSpin, slip, lamp, brake, pan, tilt, bank, shotTime, directed, track}`. Camera, target and chassis positions are world triples. The normalized center has two entries and wheel spin has four. Lens is in frame heights. `project(motion, world)` returns top-left reference pixels. `carToWorld(motion, local)` returns a world position. Keep spin and yaw continuous across complete turns. `wheelSpin` follows IDs 14–17. `spin` is rear mean only. Keep front tires planted during the initial rear burnout. `slip`, `lamp` and `brake` run from zero to one. The base LED strips remain visible at zero.
 - `installMotion(gl,u,motion)` binds `motionGLSL` for each draw, including reflected layers. Supply `camera()`, `basis()`, `center()`, `lens()`, `project(world)`, `carToWorld(local)`, `worldToCar(world)` and `carBasis()`. `track[96]` contains successive `vec4(car.xz,yaw,slip)` values at 0.1 s intervals. Use absolute birth times and cubic interpolation in `history(ageSeconds)`. Clamp poses at both endpoints and suppress emissions before their birth. Reconstruct the same rear-wheel contact at two later times to within 1 cm. Rebuild from absolute time so a direct seek, reverse scrub and sequential play reach the same state.
 - `carLayer(gl,scene,lighting)` returns one layer descriptor with `vertex`, `fragment`, `reflect:true` and `draw(gl,small,pass,u)`. The scene string includes motion GLSL. Lighting supplies `vec3 panels(vec3 worldPos,vec3 worldReflection)` in linear values. The integrator binds motion before invoking every draw, including fullscreen draws. Bind and release the car VAO. Explicitly set depth, blend and write state for transparent layers. Leave the shared context ready for the other six studies.
 - `track[2]` is the knot at `floor(10 × shotTime) / 10`. Indices 1 and 0 are the two newer knots. Higher indices move into the past. Clamp history ages to 0–9.1 s. Use the same cubic in JS and GLSL. The `directed` integer uniform and `shotTime` float identify the pose clock. The standard `time` uniform continues to run for rain and tap pulses on a parked car.
@@ -123,13 +123,13 @@ Material IDs 1–9 are paint, glass, rubber, rim, carbon, intake, front LED, rea
 
 Fit the horizon, converging neon, lane edges, bridge, beacon and columns independently of the moving body. Resolve the remaining scale ambiguity with wheelbase. Use a single rigid shell and a smooth camera curve. Check reprojection between keys and at heading reversals. Fit repeated viewpoints together. Do not move the entire city with the car. Preserve the natural perspective changes when the lens drops near the road.
 
-The fitted opening eye is `(2.5884, 0.41513, 6.004)` m. Pan is 0.561404 rad, downward pitch −0.017215 rad and focal length 976.4 source pixels. The plane of the garage strip is `z = 0.4834386 x − 14.56444` m, with height `3.911 − 0.00972 x` m. These values supersede the starting estimates above. Check the center of each lit segment independently of the vehicle at different ranges.
+The fitted opening eye is `(2.5884, 0.41513, 6.004)` m. Pan is 0.561404 rad, downward pitch −0.017215 rad and focal length 976.4 source pixels. The plane of the garage strip is `z = 0.4834386 x − 14.56444` m, with height `3.840 − 0.00497 x` m. A small bank angle around the optical axis corrects the relative tilt of the axles during the drift. These values supersede the starting estimates above. Check the center of each lit segment independently of the vehicle at different ranges.
 
 Estimate the velocity of each contact from adjacent world poses, including the angular contribution from yaw. Resolve into the rolling direction and its lateral normal. For rolling tires, angular speed follows forward speed divided by radius. During burnout, use excess tread speed and lateral velocity to drive slip. Countersteer the front axle. Use continuous spin, phase-stable spoke blur and anchored contact shadows. Compare wheel speed, slip angle, spray, smoke and changing marks together. This is a fitted kinematic reconstruction. Friction and engine torque cannot be recovered uniquely.
 
 ### Vehicle
 
-The first candidate has 93,782 indexed car triangles and 512 mesh-derived rain contacts. The revised design dimensions below include the 0.032 m ride-height reduction following the wheel review. The mesh is built from profiles on the original datum and then lowered. Apply the offset once to chassis points, light emitters and rain contacts. The garage stays fixed. If fitting requires changes, update every dependent anchor before comparing.
+The first candidate had 93,782 indexed car triangles. The revised mesh has 59,302 vertices and 99,388 triangles. Both use 512 mesh-derived rain contacts. The revised design dimensions below include the 0.032 m ride-height reduction following the wheel review. The mesh is built from profiles on the original datum and then lowered. Apply the offset once to chassis points, light emitters and rain contacts. The garage stays fixed. If fitting requires changes, update every dependent anchor before comparing.
 
 | Feature | Car-local position or extent |
 | --- | --- |
@@ -209,6 +209,9 @@ $env:SITE = 'http://127.0.0.1:8241/'
 $env:SHOT = 'redline'
 node tests/scenes.cjs --capture
 node tests/ashfall.cjs
+$env:EVIDENCE = Join-Path (Resolve-Path .git/qa) ('regression-' + [guid]::NewGuid())
+node tests/clay.cjs
+python tests/fit.py $env:EVIDENCE --strict-points
 node tests/viewports.cjs
 node tests/compat.cjs
 python tests/redline.py --self-test
@@ -244,7 +247,7 @@ The vehicle review identified a roughly 166-pixel predicted front wheel against 
 
 The integration review replayed the turns in Chrome, Firefox and WebKit. The right side of Split matched Final pixel for pixel and the diagnostic images remained stable after reverse seeks. In a local RTX 4090 probe with 16 warm synchronous draws per selected pose, the slowest sampled draw including readback took 1.9 ms at 800 × 352 and 7.4 ms at 1600 × 704. These figures exclude browser presentation and cannot establish delivered cadence. The close rear pass can still show discrete wheel positions.
 
-The first candidate’s **local calibration** returned the following automated counts. A zero in this table covers only the available checks. It leaves independent review, blind measurements and verification of the live build outstanding.
+The first candidate’s **live calibration** at [8ed0cdd](https://github.com/mcbradd/openember-lookbook/commit/8ed0cdd) reproduced the local automated counts below. The camera and sound results cover only the available observations. No blind-set success is implied.
 
 | Measurement | Failed observations | Observations |
 | --- | ---: | ---: |
@@ -255,4 +258,32 @@ The first candidate’s **local calibration** returned the following automated c
 | Camera control | 0 | 207 |
 | Lighting | 555 | 651 |
 
-The implementation contracts are executable and the local candidate demonstrates the full shot. Visible disagreement in the body, smoke, reflections and other lighting prevents a credible claim of 95% confidence in meeting every tolerance in one pass. The release remains a work in progress until the independently verified live result clears every category.
+At that release the independent playback test found a peak estimated audio offset of 14.22 ms. A Chrome replay at 1904 × 838 drawing-buffer pixels showed all 361 slider indices. Across 825 animation intervals, the median was 18.1 ms and p95 was 18.7 ms. None exceeded 1/24 s. The Ashfall regression retained all 429 measured points. These are workstation results.
+
+#### Second review and correction order
+
+The public calibration and signed visual review both rejected the first release for model, effect, physics and lighting errors. The following observations guided the next pass.
+
+1. Check the car’s unlit IDs against the shaded outlines. Twenty model failures involved LED endpoints and thirteen involved the glass contour. A point at the extreme column of a connected lamp mask can differ from a bright highlight corner or disappear behind a real housing. Inspect apertures, guide ends and normals from multiple directions. Preserve the distinction between a physical feature and its apparent edge.
+2. Check projected motion between marks. Both rear hub observations at 264 and 276 passed individually, yet their displacement was (46.38, 11.69) pixels against (45, 8). Keep the same limits when the uncertainty of a hand mark is close to the tolerance. Inspect wheel roll separately from the hub trajectory.
+3. Fit permanent grooves on the ground independently of fresh contact marks. The outer rut at frame 228 spanned 116 pixels below the wheel contact against a source span of 142. Intersect observations across the wide turn with the asphalt plane and fit the older tracks as concentric ellipses. Verify the central trough near row 339 in columns 350–393 and inspect both sides of the curve.
+4. Check wet luminaires and headlamps separately from the mirror. The white pool at frame 96 originally averaged RGB (142, 143, 152) against (90, 81, 87). Set position, width and spread before adjusting the wet aggregate and irregular falloff. A two-pixel displacement of the reference pool in frame 0 alone produces over 7% channel error in the overlapping area. Texture position matters even when contrast and mean brightness agree.
+5. Inspect unconstrained visual evidence alongside thresholded masks. A smoke plume or streak may fill a measurement rectangle and still extend too far beyond it. In frame 288, the first release covered 34.02% of the outboard streak region against 89.14%. Check its reach, color and falloff along with the center of the departing trace in frame 324.
+6. Track the fixed city independently. A fixture detected anywhere inside its search window may pass the camera check while failing the 1.55-pixel light-center tolerance. The beacon’s apparent travel between frames 0 and 252 also differed by 8.77% in the first candidate. Keep this as a diagnostic warning. Retain the frozen scoring rules.
+
+#### Second candidate
+
+The revised camera and chassis solve, additional body geometry, revised light guides, wet-road reflections, drift plume and streaks were checked on all 331 local calibration frames. The automated evaluation found no missing samples. These observations describe the frozen local candidate. Repeat the measurements on the published build and keep signed review and blind evidence separate.
+
+| Category | Failed checks | Median error | Worst observation |
+| --- | ---: | ---: | --- |
+| Models | 24 of 153 | 2.20% | 28.40% at the lamp end in frame 300 |
+| Effects | 34 of 345 | 0.00% | 19.39% streak coverage error in frame 168 |
+| Sound | 0 of 926 | 0.00% | 0.95% estimated timing error relative to the cue interval |
+| Physics | 0 of 62 | 1.44% | 4.44% wheel contact row error in frame 216 |
+| Camera control | 0 of 207 | 0.18% | 4.60% vehicle height error in frame 228 |
+| Lighting | 476 of 651 | 8.16% | 31.98% red-channel error in the reflection in frame 96 |
+
+The measured beacon travel error fell below 2.2% in the camera fit. The outer groove now falls near row 340 in the wide turn. The new red reflections break around the grooves, but their shape and intensity still differ in close views. The outgoing tail-light end and plume coverage need further correction.
+
+The implementation contracts are executable and the live candidate demonstrates the full shot. Multiple checks share the same pixels, view or physical cause. Their counts cannot establish a probability of success. Visible disagreement in the body, smoke, reflections and other lighting prevents a credible claim of 95% confidence in meeting every tolerance in one pass. The release remains a work in progress until the independently verified live result clears every category.
