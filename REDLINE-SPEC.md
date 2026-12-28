@@ -110,6 +110,21 @@ Round five retained the following assignments for the return at 13.5 seconds.
 | Coachwork | `gpt-6.3-astra` | Max | Reshape the lamp pockets, wrap the light guides into the nose, check the oblique views and repeat wheel clearance. |
 | Scene integration and release | `gpt-6.3-astra` | Max | Carry the white reflection over the glass seal onto the hood. Check the angled reflections and preserve parked rain. Include the rain module in both test manifests. Refresh the Redline previews and release through Pages. |
 
+Round six used the following assignments. Playback and the supplied audio conversion carried forward unchanged.
+
+| Owner | Model | Effort | Assignment |
+| --- | --- | --- | --- |
+| Coordinator and auditor | `gpt-6.3-astra` | Ultra | Coordinate owners, audit local and live evidence, challenge force balance and the closing pose, and decide publication. No implementation. |
+| Coachwork and finish | `gpt-6.3-astra` | Max | Refine the canopy, lamp housings and returns, rear body, intake vanes, lacquer and tire highlights. Check the new mesh, contact samples and wheel clearance. |
+| Matchmove | `gpt-6.3-astra` | Max | Refit camera position, bearing, lens and bank at the opening, intermediate turns and return. Retain the fifth chassis path and wheel model. Check the last frame explicitly. |
+| Effects | `gpt-6.3-astra` | Max | Rebalance the launch vapor, recirculating plume, lamp scatter, dipped modules and light trail against the new guides. Check five visible event frames. |
+| Integration, lighting and release | `gpt-6.3-astra` | Max | Fit the wet-road response in the production renderer, verify the integrated shot, update this specification and cache keys, regenerate four previews, run regressions, publish and verify delivered bytes. |
+| Evaluation | `gpt-6.3-astra` | High | Add the supplemental late-turn test in `tests/redline-catch.cjs`. Check the actual rendered wheel response, visibility crossover, motion continuity, width and rejection of deliberately broken cases. Preserve the original scorer. |
+| Independent review | `gpt-6.3-astra` | xhigh | Inspect the return without changing code. Challenge the relationship between steering and visible wheel area, test coverage after the close pass and the combined silhouette width. |
+| Vehicle dynamics study | `gpt-6.3-astra` | Max | Investigate force-constrained alternatives privately with CasADi and IPOPT. Keep experimental paths and solver dependencies out of the sixth release. |
+
+### Integration sequence
+
 1. Freeze the source split, shot clock, units, landmarks, component IDs and pass numbers. Capture the previous release. Write reference observations independently of the renderer.
 2. Matchmove and coachwork agree on anchors before fitting. Build the shell, environment, effects, playback and evaluator in parallel against the contracts below. Keep changes within assigned files.
 3. Lock projection with clay and the background grid first. Inspect the dark openings and contacts. Add direct and reflected light. Add wetness, secondary motion and atmosphere. Verify the mix and replay after the integrated frame cost is known.
@@ -148,7 +163,7 @@ Material IDs 1–9 are paint, glass, rubber, rim, carbon, intake, front LED, rea
 
 Fit the horizon, converging neon, lane edges, bridge, beacon and columns independently of the moving body. Resolve the remaining scale ambiguity with wheelbase. Use a single rigid shell and a smooth camera curve. Check reprojection between keys and at heading reversals. Fit repeated viewpoints together. Do not move the entire city with the car. Preserve the natural perspective changes when the lens drops near the road.
 
-The fitted opening eye is `(2.5884, 0.41513, 6.004)` m. Pan is 0.561404 rad, downward pitch −0.017215 rad and focal length 976.4 source pixels. The plane of the garage strip is `z = 0.4834386 x − 14.56444` m, with height `3.840 − 0.00497 x` m. A small bank angle around the optical axis corrects the relative tilt of the axles during the drift. These values supersede the starting estimates above. Check the center of each lit segment independently of the vehicle at different ranges.
+In the sixth fit the opening camera offset from the chassis is `(2.59654, 0.43115, 6.00470)` m. Pan is 0.561826 rad, downward pitch −0.017210 rad, optical roll −0.003132 rad and focal length 976.71 source pixels. The plane of the garage strip is `z = 0.4834386 x − 14.56444` m, with height `3.840 − 0.00497 x` m. A small bank angle around the optical axis corrects the relative tilt of the axles during the drift. These values supersede the starting estimates above. Check the center of each lit segment independently of the vehicle at different ranges.
 
 Estimate the velocity of each contact from adjacent world poses, including the angular contribution from yaw. Resolve into the rolling direction and its lateral normal. For rolling tires, angular speed follows forward speed divided by radius. During burnout, use excess tread speed and lateral velocity to drive slip. Countersteer the front axle. Use continuous spin, phase-stable spoke blur and anchored contact shadows. Compare wheel speed, slip angle, spray, smoke and changing marks together. This is a fitted kinematic reconstruction. Friction and engine torque cannot be recovered uniquely.
 
@@ -157,6 +172,14 @@ The handling review follows [Stanford’s drifting dynamics study](https://ddl.s
 Check both directions of countersteer, stationary fronts at launch, rear wheel overspeed, front scrub, rates, contact height, splitter clearance, settling and suspension travel at 120 Hz. These tests bound the fitted stunt’s behavior. The assumed 1,120 kg mass, 0.40 m center-of-gravity height and 0.84 friction coefficient have no independent telemetry. The path and heading are constrained by the shot. This is not a predictive vehicle simulator.
 
 The fourth fit reached about 9.03 m/s² near frame 312. The fifth reaches 8.73 m/s² near frame 322. An elementary wet-grip estimate with the chosen coefficient gives only 0.84 × 9.81 ≈ 8.24 m/s². The revised path still exceeds that estimate by about 0.49 m/s². Torque and tire forces inform wheel motion and spray, while the fitted path determines chassis motion. Inferring unmeasured downforce to close that gap would give a false impression of certainty.
+
+**Force balance remains unresolved.** The sixth candidate preserves the route in [0ead5c6](https://github.com/mcbradd/openember-lookbook/commit/0ead5c6). A separate 240 Hz audit differentiated its position, yaw and rear wheel angles, resolved velocity and acceleration into vehicle axes, and reconstructed rear tire forces using the same slip and load assumptions. With zero aerodynamic forces, the residual horizontal force required at the front axle is the vehicle mass times acceleration less the combined rear contribution. Compare its magnitude with the inferred front normal load multiplied by 0.84.
+
+- At this sampling rate peak planar acceleration is 8.75 m/s². It exceeds the simple 8.24 m/s² bound for 1.56 seconds in total. The ordinary 120 Hz regression samples the same path and measures 8.73 m/s².
+- The required front force divided by front normal load exceeds 0.84 for 4.15 seconds and reaches 1.52 at frame 192. Even a perfect projected path cannot establish force balance. These estimates describe the fitted model under the stated assumptions. The film supplies no measured tire loads.
+- The next dynamics fit must constrain the balance of horizontal forces and yaw moments, positive wheel loads, combined tire grip, torque, rolling speed, steering and suspension together. Replay the result on a finer time grid and rerun the original visual checks. Report the duration and peak of every force violation separately.
+
+The private study uses CasADi 3.8.2 with IPOPT. [CasADi's optimal control guide](https://web.casadi.org/docs/#optimal-control-with-casadi) describes how to impose continuity across time intervals and check integrated dynamics. [Porsche's description of the 919 Hybrid](https://newsroom.porsche.com/en/motorsports/porsche-motorsport-fiawec-919-hybrid-technology-lmp1-race-car-12724.html) illustrates a rear combustion drive with electrical assistance on the front axle. That architecture is one possible assumption to investigate. It cannot establish the reference car's drivetrain or increase available tire grip by itself. The live sixth candidate uses the prescribed trajectory and has no solver dependency.
 
 ### Vehicle
 
@@ -184,6 +207,8 @@ The [VRED metallic car paint reference](https://help.autodesk.com/view/VREDPRODU
 Build the concrete deck, stained fascia, inset openings, uprights and interrupted red luminaires in world coordinates. On the opposite side, stage a guardrail, elevated road, overhead signs, distant traffic, a red beacon tower and separately layered buildings softened by distance. Model the painted lane separators, hatched taper and continuous wet road beyond the turn. Source the paint reflections, road reflections and red smoke spill from the same lamp positions. Keep bright details sparse against the black skyline.
 
 The ground needs dark aggregate, fine directional ripples, wet patches, tire contact occlusion and curved rubber marks. Vary roughness and perturb reflected coordinates with the same world-fixed normal field. Break long vertical white and red reflections without detaching them from their sources. Preserve the broad black underside of the car and avoid a second bright upside-down body. Wheel marks remain in place when the car moves, dim reflections locally and fade with age.
+
+For the sixth fit, vary the apparent aperture of the running lights, beam slope, longitudinal and transverse spread, reflected energy and roughness in the actual WebGL renderer. Compare support, mean, contrast, boundaries and channel error across calibration views. Optimize one shared response using the physical lamp endpoints, lateral bearing, eye height, range and lamp state. Use a wider scattering term around the reflected brake lights and evaluate the garage strips where the reflected ray meets the facade. No per-frame correction table or source texture enters the renderer. Recheck from free orbit, with rain controls and flash, after each camera fit.
 
 Use four sparse ribbons on the plane, emitted on a fixed temporal grid. Each vertex reconstructs a past wheel path and projects it through today's eye. Offset the edges perpendicular to the path with fading and slip at each endpoint. Skip future and zero-length segments. This costs a small number of vertex samples per segment and avoids a 96-sample history loop for each road pixel. Test in a high fixed view while scrubbing forward and backward. Existing arcs must retain the same location at later times. Existing water rings are anchored in world space independently of the fresh tracks.
 
@@ -252,6 +277,7 @@ node tests/compat.cjs
 node tests/redline-motion.mjs
 node tests/redline-clearance.mjs
 node tests/redline-construction.cjs
+node tests/redline-catch.cjs
 python tests/redline.py --self-test
 $env:EVIDENCE = Join-Path (Resolve-Path .git/qa) ('redline-' + [guid]::NewGuid())
 node tests/redline-playback.cjs
@@ -382,5 +408,30 @@ The fifth local automated calibration covered the 331 designated frames with no 
 | Physics | 0 of 62 | 1.68% | 4.51% wheel travel error at frame 192 |
 | Camera control | 0 of 207 | 0.23% | 4.73% vehicle width error at frame 228 |
 | Lighting | 477 of 651 | 8.70% | 33.41% tail reflection red-channel error in frame 204 |
+
+#### Sixth candidate
+
+The [fifth release](https://github.com/mcbradd/openember-lookbook/commit/9012462) reproduced all 1,333 local capture hashes on Pages. Review of the return identified a gap in the visible-wheel tests. Which tire occupies more pixels can change as the body turns, even with both front wheels still steered in the same direction.
+
+The sixth car has 128,546 vertices, 204,750 triangles and 512 rain contacts. Its measured length, width and height are 5.208 × 2.306 × 1.157 m. Each wheel's steering, spin and suspension envelope clears all 163,230 chassis triangles. The lens and body changes affect how much tire is visible. The 1600 × 704 rubber-only test measures 2,340 left and 3,170 right pixels at frame 132, then 4,508 left and 2,122 right at frame 324.
+
+The supplemental `node tests/redline-catch.cjs` test samples 56 calibration frames from 276 through 336. It verifies the uploaded steering and unwrapped wheel phases, deliberately freezes each wheel in turn, and checks that individual uniform changes alter their own rendered assemblies. In the native 800 × 352 pass, left/right rubber counts are 1,126/516 at frame 324, 699/1,017 at 325 and 337/1,637 at 326. Both steering angles are still negative in frame 327 and positive in frame 328. Keep the visibility crossover and the steering reversal as distinct checks.
+
+**Two width measurements still fail.** At frame 324, the full body spans 397 of the reference 421 pixels on row 191 and 394 of 429 pixels on row 239. The errors are 5.70% and 8.16%. On row 239 the two edges individually pass at 3.96% and 4.20%, but both move inward. The supplemental widths expose the combined error without changing the original scoring table.
+
+**Closing motion remains uncertain.** A local Lucas–Kanade feature track relative to frame 360 held the tower within about 0.1 pixel. The fender was 4.7 pixels lower at frame 342, nearly level at 345, about 2 pixels higher at 348 and 0.5 pixel lower at 353. The lamp and hood also rose near 348. This suggests a damped rebound. Lighting and blur can shift feature tracks, so verify against several rigid landmarks before fitting suspension. Between frames 0 and 348 the largest mean absolute channel change in the source was 17.9% on the hood and 17.7% on the lamp, compared with about 2.4% and 3.6% in the local reconstruction.
+
+The frozen local calibration covered 331 frames, with no missing samples. All five visible event detections agreed at frames 10, 22, 24, 330 and 345. The wet-road response passed all 39 white-reflection coverage, brightness and contrast checks. White-reflection lighting still missed 74 of 117 checks, including every RGB and luma region comparison. Red reflections missed 15 of 28. Overall frame RGB error was 9.94% at the median, 11.64% at p95 and 12.95% at worst. These full-frame values are diagnostic only.
+
+| Category | Failed checks | Median | p95 | Worst observation |
+| --- | ---: | ---: | ---: | --- |
+| Models | 9 of 153 | 2.29% | 6.27% | 21.56% right endpoint of a front lamp at frame 276 |
+| Effects | 11 of 345 | 0.00% | 4.66% | 12.20% smoke top at frame 24 |
+| Sound | 0 of 926 | 0.00% | 0.00% | 0.88% estimated A/V offset at frame 282 |
+| Physics | 0 of 62 | 2.03% | 4.29% | 4.51% wheel travel at frame 192 |
+| Camera control | 0 of 207 | 0.23% | 3.36% | 4.82% visible height at frame 96 |
+| Lighting | 449 of 651 | 7.84% | 16.81% | 26.99% neon red channel at frame 336 |
+
+The 62 physics checks cover visible motion and contact. The separate force audit and width diagnostics remain open. Manual marks have roughly 1–4 pixels of uncertainty, blurred hubs up to 8 pixels, event times about one frame and reversals about two. No allowance is subtracted from any error. Recheck the published build and compare its evidence to the frozen local result before opening any blind frames.
 
 The implementation contracts are executable and the live candidate demonstrates the full shot. Multiple checks share the same pixels, view or physical cause. Their counts cannot establish a probability of success. Visible disagreement in the body, smoke, reflections and other lighting prevents a credible claim of 95% confidence in meeting every tolerance in one pass. The release remains a work in progress until the independently verified live result clears every category. The blind set remains sealed.
