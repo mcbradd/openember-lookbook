@@ -19,7 +19,7 @@ async function test(browser){
   await page.waitForSelector('#studio.ready')
   assert.equal(await page.locator('#toggle').getAttribute('aria-label'),'Resume motion')
   await page.evaluate(async()=>{
-    const {createStage} = await import('./stage.js?v=6')
+    const {createStage} = await import('./stage.js?v=7')
     window.target = document.createElement('canvas')
     window.stage = createStage(window.target)
   })
@@ -75,10 +75,10 @@ async function test(browser){
     assert(stats.motion>1000 && stats.control>100 && stats.left>500 && stats.right<10)
     if(index===0||index===2)assert(stats.pulse>500)
     assert(stats.mesh>1000)
-    if(index<=2||index>=5)assert(stats.orbit>10000)
+    if(index!==4)assert(stats.orbit>10000)
     if(capture && (!process.env.SHOT || process.env.SHOT.split(',').includes(name))){
       assert.equal(new URL(site).hostname,'127.0.0.1')
-      for(const suffix of index<=2||index>=5?['pass0','pass1','pass2','sm']:['pass0','pass2','sm']){
+      for(const suffix of index!==4?['pass0','pass1','pass2','sm']:['pass0','pass2','sm']){
         const data=await page.evaluate(({suffix,index})=>{
           const small=suffix==='sm'
           target.width=small?360:1800

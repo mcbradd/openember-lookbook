@@ -41,6 +41,8 @@ The roofline defines a flat projection of the car. Contacts sample a 2D profile,
 - Share body sections between the geometry and collision queries. Emit impact crowns along the contact normal. Continue the same water down the glass and release it at the gutter.
 - Let a neon power cut propagate to clear coat, wet road and drifting steam. Check side and front views at slow speed and verify drops never burst in empty air.
 
+**Current build** · Orbit the prototype and inspect the fenders, wing, dashboard canopy and rims. The body and drop contacts share the same longitudinal sections. Rain emits four ballistic children per impact. A half-resolution reflected camera supplies the road. Runoff uses a shader and does not track individual water volumes. The garage uses ray intersections, and the skyline uses three procedural distance bands.
+
 ### Monolith
 
 The aperture, shards and cloak use projected fragments. The paradise behind the ring is a still. Water reflects screen pixels, which cannot reveal objects outside the frame.

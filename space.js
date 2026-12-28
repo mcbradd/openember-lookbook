@@ -6,7 +6,7 @@ precision highp int;
 precision highp sampler3D;
 uniform sampler3D field;
 uniform float time,amount,energy,steering,split;
-uniform int pass;
+uniform int pass,mirrored;
 uniform vec2 resolution,pointer,orbit;
 uniform vec3 strike;
 const float TAU=6.28318530718;
@@ -43,7 +43,13 @@ const screen=`void main(){
 }`
 
 export function createSpace(gl,field,layers){
-  const programs=layers.map(({vertex=screen,fragment,draw})=>{
+  // An optional half-resolution reflected camera for horizontal surfaces.
+  const reflect=layers.some(layer=>layer.reflect)
+  const buffer=reflect?gl.createFramebuffer():null
+  const depth=reflect?gl.createRenderbuffer():null
+  const mirror=reflect?gl.createTexture():null
+  let mw=0,mh=0
+  const programs=layers.map(({vertex=screen,fragment,draw,reflect})=>{
     const p=gl.createProgram()
     for(const [kind,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
       const shader=gl.createShader(kind)
@@ -60,34 +66,63 @@ export function createSpace(gl,field,layers){
       const {name}=gl.getActiveUniform(p,i)
       u[name]=gl.getUniformLocation(p,name)
     }
-    return {p,u,draw}
+    return {p,u,draw,reflect}
   })
   return (time,x,y,pass,energy,{tap,amount=.65,steering=.5,yaw=0,pitch=0,split=.5})=>{
-    const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
-    gl.bindVertexArray(null)
-    gl.viewport(0,0,w,h)
-    gl.disable(gl.BLEND)
-    gl.disable(gl.CULL_FACE)
-    gl.disable(gl.DEPTH_TEST)
-    gl.depthMask(true)
-    gl.clearDepth(1)
-    gl.clear(gl.DEPTH_BUFFER_BIT)
-    gl.activeTexture(gl.TEXTURE1)
-    gl.bindTexture(gl.TEXTURE_3D,field)
-    for(const {p,u,draw} of programs){
-      gl.useProgram(p)
-      gl.uniform1i(u.pass??null,pass)
-      gl.uniform1i(u.field??null,1)
-      if(u.resolution)gl.uniform2f(u.resolution,w,h)
-      if(u.orbit)gl.uniform2f(u.orbit,yaw,pitch)
-      if(u.pointer)gl.uniform2f(u.pointer,x,y)
-      if(u.strike)gl.uniform3f(u.strike,tap?.x??0,tap?.y??0,tap?time-tap.time:10)
-      for(const [k,v] of Object.entries({time,amount,steering,energy,split}))
-        if(u[k])gl.uniform1f(u[k],v)
-      if(draw)draw(gl,Math.min(w,h)<650,pass,u)
-      else gl.drawArrays(gl.TRIANGLES,0,3)
+    const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight
+    function render(mirrored){
+      const w=mirrored?Math.ceil(width/2):width,h=mirrored?Math.ceil(height/2):height
+      gl.activeTexture(gl.TEXTURE3)
+      if(mirrored){
+        gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
+        if(mw!==w||mh!==h){
+          mw=w
+          mh=h
+          gl.bindTexture(gl.TEXTURE_2D,mirror)
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+          for(const dir of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])
+            gl.texParameteri(gl.TEXTURE_2D,dir,gl.CLAMP_TO_EDGE)
+          gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,mirror,0)
+          gl.bindRenderbuffer(gl.RENDERBUFFER,depth)
+          gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h)
+          gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth)
+          gl.bindRenderbuffer(gl.RENDERBUFFER,null)
+        }
+        gl.bindTexture(gl.TEXTURE_2D,null)
+      }else{
+        gl.bindTexture(gl.TEXTURE_2D,mirror)
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+      }
+      gl.bindVertexArray(null)
+      gl.viewport(0,0,w,h)
+      gl.disable(gl.BLEND)
+      gl.disable(gl.CULL_FACE)
+      gl.disable(gl.DEPTH_TEST)
+      gl.depthMask(true)
+      gl.clearDepth(1)
+      gl.clear(gl.DEPTH_BUFFER_BIT)
+      gl.activeTexture(gl.TEXTURE1)
+      gl.bindTexture(gl.TEXTURE_3D,field)
+      for(const {p,u,draw,reflect} of programs){
+        if(mirrored&&!reflect)continue
+        gl.useProgram(p)
+        gl.uniform1i(u.pass??null,mirrored&&pass===3?0:pass)
+        gl.uniform1i(u.mirrored??null,Number(mirrored))
+        if(u.reflection)gl.uniform1i(u.reflection,3)
+        gl.uniform1i(u.field??null,1)
+        if(u.resolution)gl.uniform2f(u.resolution,w,h)
+        if(u.orbit)gl.uniform2f(u.orbit,yaw,pitch)
+        if(u.pointer)gl.uniform2f(u.pointer,x,y)
+        if(u.strike)gl.uniform3f(u.strike,tap?.x??0,tap?.y??0,tap?time-tap.time:10)
+        for(const [k,v] of Object.entries({time,amount,steering,energy,split}))
+          if(u[k])gl.uniform1f(u[k],v)
+        if(draw)draw(gl,Math.min(w,h)<650,pass,u)
+        else gl.drawArrays(gl.TRIANGLES,0,3)
+      }
     }
+    if(reflect&&pass!==1&&pass!==4)render(true)
+    render(false)
     gl.depthMask(true)
     gl.disable(gl.DEPTH_TEST)
     gl.disable(gl.BLEND)

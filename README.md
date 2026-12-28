@@ -4,7 +4,7 @@
 
 **Explore scene** opens four live controls. Drag across the image to orbit the 3D studies or move light through the rain. Reset clears the interaction and returns to the first frame.
 
-**Breakdown** opens the render passes. On the two camera-based shots, compare the original **Plate** with **Final**, inspect the projected triangles in **Mesh**, or isolate the light and particle overlay in **Effects**. **Split** keeps both sides at the same time. In Flux, split compares the unbloomed render and the finished knot. Devices without WebGL 2 get three saved frames per scene.
+**Breakdown** opens the render passes. On the remaining camera-based shot, compare the original **Plate** with **Final**, inspect the projected triangles in **Mesh**, or isolate the light and particle overlay in **Effects**. **Split** keeps both sides at the same time. In Flux, split compares the unbloomed render and the finished knot. Devices without WebGL 2 get three saved frames per scene.
 
 ## New procedural studies
 
@@ -27,7 +27,7 @@ The first release at [65cd37a](https://github.com/mcbradd/openember-lookbook/com
 
 ### How the renderer works
 
-The two camera-based scenes use shallow textured meshes built for the shot. They support motion within the original framing. They have no back faces for free-camera inspection. The other five studies can be orbited. In `ashfall.js`, the pressure shell, visor, seals, hoses and life support pack are separate surfaces. View and reflection rays trace the same volcanic height field and plume. In `undertow.js`, a single deformation field moves the body, fins and eyes. The lamp and caustics sample positions in the same space. `geometry.js` shares the visible triangles between shaded and mesh views.
+Monolith still uses shallow textured meshes. The other six studies can be orbited. Redline renders its mirrored camera at half resolution. The road shader perturbs that view with noise and impact ripples. In `ashfall.js`, the pressure shell, visor, seals, hoses and life support pack are separate surfaces. View and reflection rays trace the same volcanic height field and plume. In `undertow.js`, a single deformation field moves the body, fins and eyes. The lamp and caustics sample positions in the same space. `geometry.js` shares the visible triangles between shaded and mesh views.
 
 - `worlds.js` renders the environment. The clouds integrate density and light along a short ray through 3D noise. The lava crossfades two offset samples along an authored downhill path. Technique references include [Guerrilla’s volumetric cloud presentation](https://www.guerrilla-games.com/read/the-real-time-volumetric-cloudscapes-of-horizon-zero-dawn) and [Valve’s flow animation slides](https://www.gamedevs.org/uploads/water-flow-in-portal2.pdf#page=24).
 - `surfaces.js` and `actors.js` build and animate the meshes. The visor and eye sample a rendered environment texture. The visor falls back to the wider landscape beyond the visible frame. The robe uses a traveling wave with a fixed shoulder.
@@ -48,6 +48,6 @@ For the fixed edit, open **About → Watch original reel**. The MP4 preserves th
 
 Bradd's headshot and three production images come from his [public creative leadership portfolio](https://github.com/mcbradd/creative-leadership/tree/eb1b1a399314770cc1ce10cd9f4716acb66231c8/public/media). The production links credit his individual contributions to team projects. Rights in each game and its images remain with their respective holders.
 
-These seven studies were created with AI assistance for this portfolio. OpenAI image generation produced the original plates and four additional environment textures. Codex assisted with design, implementation and editing. Ashfall, Undertow, Flux, Eclipse and Bloom are entirely procedural. Sound generated the instrumental score. The reel captures the browser renderer with a scripted performance and adds typeset titles. The interactive trails and orbit are available in Explore. The shipped gameplay credits are separate from these studies.
+These seven studies were created with AI assistance for this portfolio. OpenAI image generation produced the original plates and four additional environment textures. Codex assisted with design, implementation and editing. Ashfall, Undertow, Flux, Redline, Eclipse and Bloom are entirely procedural. Sound generated the instrumental score. The reel captures the browser renderer with a scripted performance and adds typeset titles. The interactive trails and orbit are available in Explore. The shipped gameplay credits are separate from these studies.
 
 Manrope and Barlow Condensed use the SIL Open Font License. License files are included alongside the fonts.

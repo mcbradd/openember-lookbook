@@ -43,7 +43,7 @@ const directions=[
   ['Ignite the crater','Tap to release hot embers. Drag to orbit the helmet.','Wind'],
   ['Follow the dive','Drag to orbit the creature. Raise Approach to bring the eye closer.','Sun angle'],
   ['Orbit the knot','Tap a strand to fire two pulses. Drag to turn the sculpture.','Shape'],
-  ['Light the rain','Drag a light over the car. Adjust Runoff to bring out the rivulets.','Rain angle'],
+  ['Light the rain','Drag to orbit. Flash the headlights with a tap.','Rain angle'],
   ['Steer the wind','Drag to stir the debris. Increase Pull to draw it into the ring.','Wind'],
   ['Bend the light','Drag around the disc. Change Gravity to bend the light paths.','Inclination'],
   ['Open the petals','Drag to rotate the flower. Move the light across its veins.','Sun angle']
@@ -61,10 +61,10 @@ const passButtons=$$('.passes button')
 const names=shots.map(shot=>shot.name.toLowerCase())
 const shotFromHash=()=>Math.max(0,names.indexOf(location.hash.slice(1).toLowerCase()))
 const thumbs=$$('#strip button')
-const procedural=()=>index<=2||index>=5
+const procedural=()=>index!==4
 const imagePath=()=>{
   const saved=pass===1&&!procedural()?'':'-pass'+pass
-  return names[index]+saved+'.webp?v=6'
+  return names[index]+saved+'.webp?v=7'
 }
 const inspecting=()=>!lab.hidden
 
@@ -123,7 +123,7 @@ function syncPlay(){
     :playing?shots[index].action:'Motion paused. Compare the passes or open Explore scene to edit this frame.'
   if(directing())$('#prompt').textContent=directions[index][1]
   if(pass===4)$('#prompt').textContent=index===5?'Blue contours show each ray’s nearest approach. Gold marks crossings of the gas disc.':'The lines trace the triangles used to draw the moving surfaces.'
-  if(pass===3)$('#prompt').textContent=index===5?'Drag to compare straight rays on the left with curved rays on the right.':index<=1?'Drag to compare the clay model with the final lighting.':index===6?'Drag to compare the clay surface with the shaded flower.':index===2?'Drag the divider. Left shows the raw render, right adds bloom.':'Drag the divider. Left shows the source plate, right adds the live effects.'
+  if(pass===3)$('#prompt').textContent=index===5?'Drag to compare straight rays on the left with curved rays on the right.':index<=1||index===3?'Drag to compare the clay model with the final lighting.':index===6?'Drag to compare the clay surface with the shaded flower.':index===2?'Drag the divider. Left shows the raw render, right adds bloom.':'Drag the divider. Left shows the source plate, right adds the live effects.'
   const label=playing?'Pause motion':'Resume motion'
   $('#toggle use').setAttribute('href',playing?'#pause':'#start')
   $('#toggle').setAttribute('aria-label',label)
@@ -171,7 +171,7 @@ async function show(i,update=true){
   $('#current').textContent=String(index+1).padStart(2,'0')
   updateNotes()
   $('#description').textContent=shot.detail
-  passButtons[0].textContent=index===5?'Straight':index<=1||index===6?'Clay':index===2?'Strands':'Plate'
+  passButtons[0].textContent=index===5?'Straight':index<=1||index===3||index===6?'Clay':index===2?'Strands':'Plate'
   passButtons[1].textContent=index===5?'Gas':index===6?'Light':index===2?'Trails':'Effects'
   passButtons[2].textContent=index===5?'Rays':'Mesh'
   thumbs.forEach((button,j)=>j===index?button.setAttribute('aria-current','true'):button.removeAttribute('aria-current'))
@@ -185,7 +185,7 @@ async function show(i,update=true){
   sizeStage()
   if(fallback)return
   try{
-    const {createStage}=await import('./stage.js?v=6')
+    const {createStage}=await import('./stage.js?v=7')
     if(ticket!==token)return
     if(!stage)stage=createStage(canvas)
     if(!await stage.select(index)||ticket!==token)return
@@ -348,7 +348,7 @@ function endStroke(e){
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
   const swipe=e.type==='pointerup'&&e.pointerType==='touch'&&!inspecting()&&$('#exit').hidden&&e.timeStamp-drag.t<610&&
     Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.65
-  if((index===2||index===0)&&e.type==='pointerup'&&Math.hypot(dx,dy)<7){
+  if((index===2||index===0||index===3)&&e.type==='pointerup'&&Math.hypot(dx,dy)<7){
     const r=studio.getBoundingClientRect()
     tap={time,x:(e.clientX-r.left)/r.width,y:1-(e.clientY-r.top)/r.height}
   }
