@@ -135,6 +135,18 @@ Round seven separates construction from finish and tests force balance alongside
 | Scene integration, lighting and release | `gpt-6.3-astra` | Max | Resolve reflected-light occlusion and the angular spread of wet pavement. Verify the four display passes, shot controls and ordinary regressions. Update the specification, previews and cache keys, publish the approved build and check public bytes and behavior. |
 | Independent evaluation | `gpt-6.3-astra` | High | Review the revised motion and this specification. Challenge the force assumptions, width and wheel-visibility checks, and the interpretation of the charts. Preserve the original scoring definitions. |
 
+Round eight targets the differences found in the signed review of the seventh release. Optics and environment are new assignments. No running worker changed model or effort. Vehicle dynamics, camera, playback and the supplied audio carry forward. New cache keys must leave the calibrated trajectory and projection intact.
+
+| Owner | Model | Effort | Assignment |
+| --- | --- | --- | --- |
+| Coordinator and auditor | `gpt-6.3-astra` | Ultra | Coordinate handoffs and audit the candidate. Compare independent live captures, performance and signed review, keep the blind set sealed and decide whether the build can be published. No implementation. |
+| Optics | `gpt-6.3-astra` | High | In `redline-car.js`, revise the lamp guides, projector faces, sockets and emitting surfaces. Compare both the visible illuminated tips and geometric endpoints. Preserve the component and material IDs, tire clearance and other construction details. |
+| Environment | `gpt-6.2-sol` | Medium | In `redline.js`, refine the skyline, tower, bridge, signs, distant traffic, their light sources and wet reflections. Check line of sight, parallax and exposure in the high turn, low return and parked orbit. |
+| Layered finish | `gpt-6.3-astra` | xhigh | In the car shader, fit the overhead and side reflections across the hood, canopy and fenders. Preserve fasteners, dark edges, lacquer and grain. Recheck highlights with the new emitters and surrounding light. |
+| Effects | `gpt-6.3-astra` | Max | In `redline-fx.js`, adjust the light streak, glare and attenuation through the wake. Preserve depth at the wing and wheels and the five measured cue frames. Recheck the rear light cores and smoke in motion. |
+| Integration and release | `gpt-6.3-astra` | Max | Refit the projected aperture of the wet-road lights to the new optics. Maintain this specification, verify the combined modules and their imports, refresh only the four Redline previews, run regressions, audit staged files, publish after approval and verify Pages bytes and behavior. |
+| Independent evaluation | `gpt-6.3-astra` | High | Challenge the combined result and the interpretation of the evidence. Keep the original labels, scales and threshold fixed. Check what the unlit material IDs, sparse projected marks and isolated effects may conceal in the shaded player. |
+
 ### Integration sequence
 
 1. Freeze the source split, shot clock, units, landmarks, component IDs and pass numbers. Capture the previous release. Write reference observations independently of the renderer.
@@ -506,5 +518,67 @@ For a supplemental check, inspect columns 400–799 and rows 283–351 of the na
 **Where the image still differs.** At frame 252 the streak ends two pixels short on a twenty-pixel scale. Its coverage at frame 312 is 91.68% against 98.02%, a 6.35 percentage point gap. At frame 0, locate each lamp's visible start in the largest connected patch with green above 158. The far start at (182, 209) differs from the source at (181, 212) by 5.36% of 59 pixels. The near start at (396, 211) differs from (402, 206) by 5.28% of 148 pixels. Both shaded measurements miss despite all geometric endpoints passing. The optical shape of the emitter, its housing and the glare still need work.
 
 **Wet-road check.** At frame 276 the new red-minus-green mean and bright fraction are 32.76 and 6.43%. The excessive red spill has receded, but too much of the pavement remains bright red. At frame 72 the same measures are 37.60 and 18.82% against 42.62 and 13.51%. At frame 324 they are 32.28 and 15.13% against 32.52 and 12.52%. All 39 light-pool effects measurements pass. In the same pools, 62 of 104 lighting observations still fail. Review the direction and breakup of the reflections, light transport through the wake, and the exposure of the far traffic before a new fit.
+
+#### Seventh release on Pages
+
+At [938ebd8](https://github.com/mcbradd/openember-lookbook/commit/938ebd85453e45ddbce84d11ac49b32a710e65b8), all 21 checked URLs matched the committed bytes. All 1,333 capture files from the public site matched the local calibration hashes. The player reproduced 31 of 31 selected frames and passed the replay and orbit checks. All 12 regression jobs passed both locally and in the live verification run, including all 429 Ashfall landmarks.
+
+Chrome 159 on the RTX 4090 presented all 361 distinct source indices at 1,904 × 838 pixels with sound enabled. The median presentation interval was 17.6 ms, the 95th percentile 18.1 ms and the longest 18.9 ms. This run measures one desktop configuration. Browser timing excludes the physical speaker path.
+
+**Signed live calibration.** The signed review adds measured samples and a separate pass or fail verdict to each category. The table includes those verdicts in the failure counts. A failed verdict is a Boolean result, so the final column lists the largest numerical deviation separately. Errors are relative to the scales defined above.
+
+| Category | Failed observations including review | Median | 95th percentile | Largest numerical error |
+| --- | --- | --- | --- | --- |
+| Models | 3 of 157 | 2.40% | 4.73% | 5.36% far illuminated tip at frame 0 |
+| Effects | 3 of 348 | 0.00% | 4.26% | 10.00% streak bottom at frame 252 |
+| Sound | 0 of 927 | 0.00% | 0.00% | 1.90% estimated A/V offset at frame 1 |
+| Physics | 1 of 68 | 2.03% | 4.19% | 4.44% wheel 15 contact row at frame 216 |
+| Camera control | 0 of 227 | 0.27% | 3.44% | 4.965% visible height at frame 276 |
+| Lighting | 442 of 652 | 7.13% | 16.86% | 29.27% traffic green channel at frame 228 |
+
+The two illuminated tips and the failed model review account for all three model failures. The two streak errors and visible glow through the close mist account for the effects result. The physical review remains open because front rim exposure differs at frame 288 and the front tire model can produce very little lateral force during a slide. The small force residual certifies consistency with the selected assumptions. The film supplies no force telemetry to validate those assumptions. The lighting verdict adds to 441 numerical failures. The independent review found differences in fender and canopy highlights, distant headlights, the regularity of red road reflections and separation of the two rear light cores in the mist.
+
+#### Eighth review plan
+
+1. Compare the same frame at the mouth of each front guide in the shaded pass and the material-ID pass. At frame 0 retain the green threshold of 158 and the source tip spans of 59 and 148 pixels. Check the far lamp again at 132, when the car is nearly head-on. An apparent improvement from dimming or changing the outline must also preserve the lamp endpoints, neighboring housing and glare.
+2. Combine optics with finish before approving either one. In a paused orbit, follow the reflected strip from glass to the hood lip and over the fenders. Check that it moves with the eye, keeps the seals and fasteners legible and breaks at physical panel cuts. Test movements on either side of the directed camera and at double resolution.
+3. At frame 228 check the traffic through the wake as well as its reflected light on the road. Compare each channel against the fixed traffic region. Check the tower and rail against the existing chart. At 252 inspect the bottom of the streak. At 288 check both the rear lamp cores and the exposed rim. At 312 check where the wing actually obscures the streak. Preserve the outboard extent at 288, the trailing centroid at 324 and cue times at 10, 22, 24, 330 and 345.
+4. Measure the combined renderer at every calibration frame before assessing gains. Lighting, reflections, glare and opacity can compensate for one another at one angle. An isolated shader test or a single improved crop cannot certify the assembled shot. Keep the remaining tire-response uncertainty visible when the motion module carries over.
+
+#### Eighth candidate
+
+The revised guides widen from the inner tip, thin toward the outer return and sit above four inset projector faces per side. The shader keeps the bright reflection inside the actual lens section as the view approaches grazing incidence. The dark carrier and molded seal retain separate material IDs. Tracing the overhead and side lights over the hood hem and canopy helps expose the panel boundaries. The final mesh has 132,526 vertices and 210,908 triangles. All four wheel sweeps clear the 169,388 chassis triangles. The roof sampler still returns 512 contacts.
+
+The road shader now lets the curved inner lip expose more of the aperture under the projector bank. Apparent width, beam slope and returned energy vary with eye height and angle to the car. Three distant vehicles, their headlamps and the overhead sign structure share the road perspective. In the wake, projected lamp light and attenuation vary with the age and orientation of the spray. The volume still uses the car depth test. No change was made to the trajectory, steering, suspension or the mixed audio.
+
+**Local automated calibration.** The frozen modules supplied all 331 calibration frames with no missing observations. Compare this table to the seventh candidate’s automated table. The signed review adds observations and its denominators differ.
+
+| Category | Failed observations | Median | 95th percentile | Largest numerical error |
+| --- | --- | --- | --- | --- |
+| Models | 0 of 153 | 2.38% | 4.60% | 4.826% left endpoint of the second lamp at frame 288 |
+| Effects | 0 of 345 | 0.00% | 3.85% | 4.703% smoke coverage at frame 228 |
+| Sound | 0 of 926 | 0.00% | 0.00% | 0.71% estimated A/V offset at frame 129 |
+| Physics | 0 of 62 | 2.04% | 4.17% | 4.44% wheel 15 contact row at frame 216 |
+| Camera control | 0 of 207 | 0.25% | 3.33% | 4.965% visible height at frame 276 |
+| Lighting | 388 of 651 | 6.22% | 15.42% | 22.93% tail red channel at frame 288 |
+
+**Changes from the seventh release.** At frame 252 the streak ends on the measured row. At frame 312 the coverage error falls from 6.35 to 3.95 percentage points. The table compares selected lighting errors using the same regions, channel ranges and length scales in both versions. Lower is closer.
+
+| Frame and measurement | Seventh | Eighth |
+| --- | --- | --- |
+| 0, front lamp green channel | 15.51% | 4.80% |
+| 120, left edge of the reflected pool | 11.96% | 2.17% |
+| 216, tail blue channel | 12.99% | 15.42% |
+| 228, distant traffic green channel | 29.27% | 8.43% |
+| 252, reflection length | 6.38% | 2.13% |
+| 264, light pool luminance | 13.12% | 14.90% |
+| 324, duct green channel | 3.56% | 5.23% |
+| 324, right edge of the reflected pool | 5.77% | 1.92% |
+
+**Optical cross-checks.** At frame 0 the far and near illuminated starts now lie at (182, 211) and (402, 206), errors of 2.40% and 0% using the previously specified spans. Test length separately. With green above 158 the connected far blade is 56 pixels wide against 59 at frame 0, a 5.08% difference. At frame 132 it spans 85 against 95, a 10.53% difference. These bright regions can narrow even when the geometric endpoints agree.
+
+An earlier optics trial nearly lost the light at grazing angles. For a separate check count pixels with green above 180 in 200 × 88 windows centered at (575, 260), (604, 258) and (629, 255) on frames 144, 145 and 146. The early trial gave 135, 26 and 19. Limiting the highlight to the lens section gives 315, 271 and 212 against 318, 278 and 206 in the source. At frame 150 the window centered at (697, 239) still contains only 37 bright pixels against 73. These counts measure visible light in a local area and depend on glare and exposure. Keep them separate from the fixed geometry tests.
+
+All 39 effects measurements in the pools pass, while 57 of 104 pool lighting measurements fail. All 20 tail lighting checks remain outside tolerance. Inspect the near wing, rear lights, spray and reflected brightness together before changing exposure. The force and steering caveats from the seventh review remain applicable.
 
 The implementation contracts are executable and the live candidate demonstrates the full shot. Multiple checks share the same pixels, view or physical cause. Their counts cannot establish a probability of success. Visible disagreement in the body, smoke, reflections and other lighting prevents a credible claim of 95% confidence in meeting every tolerance in one pass. The release remains a work in progress until the independently verified live result clears every category. The blind set remains sealed.

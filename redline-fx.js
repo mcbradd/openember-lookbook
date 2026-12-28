@@ -20,7 +20,7 @@ vec2 corner(){
 // The hot fraction rolls up, slowing down in the surrounding air. Each
 // instance bounds an ellipsoid in metres. Its surface is never rendered.
 const vaporVertex=`
-flat out vec3 origin,radii,dye;
+flat out vec3 origin,radii,dye,transport;
 flat out float absorb;
 out vec3 ray;
 void lampMist(){
@@ -34,6 +34,29 @@ void lampMist(){
    radii=vec3(spread,.087+.09*d,.45);
    dye=vec3(.68,.81,1.);
    absorb=(.025+.168*lamp)*amount*exp(-.68*d);
+}
+void tailMist(){
+ // Direct backlighting through the shallow wake below the wing. The
+ // casing shades the sides, with maximum transmission down the lamp axis.
+ if(pass==6)return;
+ float side=gl_InstanceID%2==0?1.:-1.;
+ origin=carToWorld(vec3(.706*side,.549-chassisDrop,-2.70));
+ vec3 v=normalize(worldToCar(camera())-vec3(.706*side,.549-chassisDrop,-2.70));
+ float along=smoothstep(.80,.966,-v.z);
+ radii=vec3(.48,.188,.48);
+ absorb=.55*history(.106).w*brake*along;
+ dye=vec3(1.84,.175,.232);
+}
+// Wind strips a film off the lamp return and into the lip of the wet
+// endplate. The opaque depth clips this lamp mist just like tire spray.
+void returnMist(){
+ float work=history(.024).w;
+ if(work<.04||pass==6)return;
+ float side=gl_InstanceID%2==0?1.:-1.;
+ origin=carToWorld(vec3(1.095*side,.863-chassisDrop,-2.41));
+ radii=vec3(.157,.118,.157);
+ absorb=.398*work*brake;
+ dye=vec3(1.68,.122,.189);
 }
 void lingeringMist(){
  // Lingering mist behind the car before ignition and as the shot settles.
@@ -211,6 +234,19 @@ void tireVapor(){
    origin.xz+=approach*vec2(-.5,.32)*surge;
    origin.x-=.29*burnout*surge*smoothstep(27.,52.,start);
  }
+ // Backtrace the visible billows into the same chassis history as the
+ // volume. The surface swirls follow the tread jet, then coast in air.
+ if(!fan&&!tread&&!curl){
+   vec2 along=turn(pose.z)*velocity.xz;
+   float rolling=smoothstep(.27,1.83,abs(along.y));
+   float draft=1.-smoothstep(.25,2.7,abs(along.x));
+   vec2 flow=mix(vec2(.81,-1.28),vec2(-.55,.17),burnout);
+   flow=mix(flow,vec2(-.59,.58),approach)+draft*rolling*vec2(1.91,-.87);
+   flow=turn(-pose.z)*flow+velocity.xz*(.91*wash-.18*approach);
+   if(bank)flow=vec2(0.);
+   if(low)flow=turn(-pose.z)*(vec2(1.5,.13)*wash+vec2(2.29,.48)*approach)+velocity.xz*.40*approach;
+   transport.xz=flow*age*(1.-wet);
+ }
  if(!fan)absorb*=mix(1.,pow(max(.001,pose.w),.081),wet);
  if(absorb<.002)return;
  // Tie backlighting to the same rail and actual illuminated tail apertures
@@ -250,11 +286,30 @@ void tireVapor(){
  if(curl)dye*=1.-.276*smoothstep(211.,229.,start)*(1.-smoothstep(237.,243.,start));
  if(low)dye+=vec3(.268,.031,.041)*circle*tail;
  if(curl)dye+=vec3(.267,.095,.095)*circle*tail;
+ // Extinction and the source spectrum change together. Early spray
+ // carries the neon colour. The older fog returns to street lighting.
+ if(bank){
+   float chilled=smoothstep(.45,1.5,age);
+   float peeled=1.-smoothstep(160.,180.,start);
+   dye+=mix(mix(vec3(.001,.003,-.033),vec3(-.039,-.027,-.054),chilled),
+            vec3(.049,.015,.024),peeled)+vec3(.08,.016,.015)*finale;
+   absorb*=mix(.94+.23*chilled,1.217,peeled);
+ }else if(low){
+   dye+=vec3(.046,-.006,-.019)*wash+vec3(-.041,.006,-.047)*approach;
+   absorb*=1.+.215*wash+.02*approach;
+ }else if(!fan&&!tread&&!curl){
+   float hot=burnout*(1.-wet);
+   dye+=vec3(-.061,-.029,-.047)*hot+vec3(.014,-.008,-.026)*(wash-.5*circle);
+   absorb*=1.+.217*hot;
+ }
 }
 void main(){
  gl_Position=vec4(2.,2.,2.,1.);
  absorb=0.;
+ transport=vec3(0.);
  if(directed==0)lampMist();
+ else if(gl_InstanceID>=12*48+20)tailMist();
+ else if(gl_InstanceID>=12*48+18)returnMist();
  else if(gl_InstanceID>=12*48)lingeringMist();
  else tireVapor();
  if(absorb<.002)return;
@@ -277,7 +332,7 @@ void main(){
 const vaporFragment=`
 uniform highp sampler2D opaqueDepth;
 uniform bool clipBody;
-flat in vec3 origin,radii,dye;
+flat in vec3 origin,radii,dye,transport;
 flat in float absorb;
 in vec3 ray;
 out vec4 pixel;
@@ -300,7 +355,7 @@ void main(){
  }
  if(entry>=exitDepth)discard;
  vec3 world=ro+ray*mix(entry,exitDepth,.44);
- vec3 w=world*4.2-vec3(.61,1.6,-.93)*shotTime;
+ vec3 w=(world-transport)*4.2-vec3(.61,1.6,-.93)*shotTime;
  if(directed==0)w-=vec3(1.5*steering-.36,-.6,.5)*time;
  float wave=n(w*.61);
  float billow=cloud(w+2.*wave);
@@ -321,7 +376,7 @@ void main(){
  shade*=1.+floc*(.017+1.13*(rumple-.5)-.55*(1.-smoothstep(.04,.54,world.y)));
  // The cooling bank opens into eddies as denser pockets sink.
  float grey=1.-smoothstep(.045,.16,abs(dye.r-dye.g));
- shade*=1.+grey*floc*(.043+.516*(2.*wave-1.));
+ shade*=1.+grey*floc*(.05+.602*(2.*wave-1.));
  alpha*=1.-floc*.915*(1.-smoothstep(.33,.73,rumple))*(1.-airborne);
  alpha*=1.-floc*grey*.506*(1.-smoothstep(.24,.998,world.y));
  // Multiple scattering inside the hot suspended mist softens local
@@ -339,21 +394,33 @@ out vec2 uv;
 flat out vec2 span;
 flat out float gain;
 flat out int front;
+flat out vec2 facingView;
 flat out vec2 aperture[4];
 // Project the four dipped-beam lenses from their recesses, retaining
 // parallax where the lamp foreshortens at the far side of the nose.
 vec3 projector(float side,float i){
- float t=.4625+.124*i;
- float bend=smoothstep(.03,.65,t)*(1.-smoothstep(.78,1.,t));
- float h=sin(3.14159265*t);
- return vec3(side*(.445+.57*t),.2975+.056*t+.007*(bend+h)+.001*i-chassisDrop,
-             2.534-.218*t-.001*h+.004*pow(1.-t,4.)+.018*bend);
+ // Mounting centers of the curved faces on the carrier, in metres.
+ const vec3 centers[4]=vec3[4](
+   vec3(.72988,.32615,2.55059),vec3(.79459,.33187,2.49593),
+   vec3(.87174,.33760,2.43665),vec3(.93836,.34332,2.38564));
+ vec3 p=centers[int(i)];
+ return vec3(side*p.x,p.y-chassisDrop,p.z);
 }
 void main(){
  front=gl_InstanceID<2?1:0;
  float side=gl_InstanceID%2==0?1.:-1.;
- vec3 a=front==1?vec3(.445*side,.327,2.549):vec3(.316*side,.757,-2.481);
- vec3 b=front==1?vec3(1.015*side,.383,2.327):vec3(.983*side,.709,-2.357);
+ vec3 a=front==1?vec3(.456*side,.327,2.549):vec3(.316*side,.757,-2.481);
+ vec3 b=front==1?vec3(1.015*side,.377,2.327):vec3(.983*side,.709,-2.357);
+ vec3 sight=normalize(worldToCar(camera())-vec3(.75*side,.328,2.48));
+ float incidence=sight.x*side;
+ facingView=vec2(incidence,sight.y);
+ float slant=smoothstep(.04,.61,incidence)*(1.-smoothstep(.796,.956,incidence));
+ float lift=.024*slant+.023*smoothstep(.046,.195,sight.y);
+ float farSide=1.-smoothstep(-.64,-.25,incidence);
+ if(front==1){
+   a.y+=lift+.008*farSide;
+   b.y+=lift-.019*farSide;
+ }
  a.y-=chassisDrop;
  b.y-=chassisDrop;
  vec3 eyeLocal=worldToCar(camera());
@@ -381,6 +448,7 @@ in vec2 uv;
 flat in vec2 span;
 flat in float gain;
 flat in int front;
+flat in vec2 facingView;
 flat in vec2 aperture[4];
 out vec4 pixel;
 void main(){
@@ -393,12 +461,17 @@ void main(){
    float beam=.805*lamp*smoothstep(.0,.053,lamp)*(1.+.29*smoothstep(14.,14.26,shotTime)-.13*smoothstep(14.33,14.4,shotTime));
    beam+=.108*smoothstep(14.,14.245,shotTime)*(1.-smoothstep(14.28,14.37,shotTime));
    beam*=1.-.38*smoothstep(1.3,3.84,shotTime)*(1.-smoothstep(4.89,6.25,shotTime));
-   float sideScatter=1.-smoothstep(.135,.285,length(span));
-   float wide=exp(-sq(uv.x*2.69)-sq((uv.y+.023-.012*sideScatter)*6.12));
-   float mist=exp(-sq(uv.x*1.7)-sq(uv.y*3.94));
-   float core=exp(-r*32.);
+   float sideScatter=1.-smoothstep(-.64,-.33,facingView.x);
+   float forward=1.-smoothstep(.19,.51,abs(facingView.x));
+   float low=1.-smoothstep(.035,.108,facingView.y);
+   float slant=smoothstep(-.06,.45,facingView.x);
+   beam*=1.+.76*forward*low+.175*smoothstep(.53,.68,facingView.x);
+   beam+=2.47*lamp*(1.-smoothstep(.04,.105,lamp));
+   float wide=exp(-sq(uv.x*2.69)-sq((uv.y+.042-.014*sideScatter)*6.12));
+   float mist=exp(-sq(uv.x*1.7)-sq(uv.y*4.45));
+   float core=exp(-r*58.);
    float flare=exp(-sq(v.y*31.)-sq(v.x*5.8));
-   float bright=(.479*(1.-.039*sideScatter)*wide+.075*(1.-.426*sideScatter)*mist+.084*flare)*beam+(.272+.082*beam)*core;
+   float bright=(.576*(1.-.272*sideScatter)*wide+.075*(1.-.426*sideScatter)*mist+.084*flare)*beam+(.353-.134*beam+.118*forward+.086*slant)*core;
    // Dipped lenses sit just under the continuous running light. Integrate
    // a soft falloff around the four recessed modules, with the outer
    // elements carrying more of the beam at oblique angles.
@@ -407,24 +480,34 @@ void main(){
      vec2 module=aperture[i];
      group+=(.124+.023*float(i))*exp(-sq(length((uv-module)*vec2(11.5,17.4))));
    }
-   float dipped=group*smoothstep(.08,.35,lamp);
-   bright+=.421*pow(beam,.23)*exp(-sq((uv.x+.239)*4.)-sq(uv.y*20.32))*(1.-smoothstep(.13,.26,length(span)));
-   bright+=(.062-.028*sideScatter)*exp(-r*12.);
-   light=vec3(.941,1.,1.037)*bright+vec3(.92,1.,1.03)*dipped;
+   float dipped=group*.49*smoothstep(.08,.35,lamp);
+   // At the far corner the dipped units overlap. Their shared
+   // forward lobe scatters through a longer column of mist.
+   float scatter=.471*exp(-sq((uv.x+.265)*4.9)-sq((uv.y+.017)*7.88));
+   scatter+=.4*exp(-sq((uv.x+.034)*5.1)-sq((uv.y-.022)*12.7));
+   bright=mix(bright,(scatter+.026*mist)*smoothstep(.05,.878,beam)+.29*core,sideScatter);
+   dipped*=1.-.72*sideScatter;
+   // A little residual scatter from the warmed glass remains as
+   // the dipped bank powers down on the return.
+   float residual=smoothstep(14.,14.26,shotTime)*(1.-smoothstep(.0,.035,lamp));
+   bright+=.071*residual*exp(-r*9.);
+   bright+=(.024-.012*sideScatter)*exp(-r*17.)+.052*slant*smoothstep(.42,.91,k)*exp(-r*18.);
+   light=vec3(.962,1.,1.074)*bright+vec3(.92,1.,1.03)*dipped;
    // Extinction in the water column attenuates the underlying scarlet
    // paint. Otherwise additive white scattered light remains pink.
-   pixel=vec4(light*gain,min(.96,(1.14*bright+.855*dipped)*gain));
+   pixel=vec4(light*gain,min(.96,((.963+.202*sideScatter-.37*sideScatter*core)*bright+.924*dipped)*gain));
    return;
  }else{
    float broad=exp(-sq(uv.x*2.33)-sq(uv.y*3.88));
    float shoulder=exp(-r*9.9);
    float fine=exp(-r*18.65);
    light=(.36+.49*brake)*vec3(1.163,.043,.057)*(.182*broad+.502*shoulder);
-   light+=vec3(.75,.256,.269)*fine;
+   light+=vec3(.64,.061,.071)*fine;
+   light.r*=.907+.233*smoothstep(.845,.967,brake);
    // Keep the twin light guides visible inside the scattering lobe.
    // The outer falloff restores transmittance in clear air.
-   float innerHalo=smoothstep(.006,.036,r)*(1.-smoothstep(.11,.31,r));
-   float opacity=(.448*broad+.368*shoulder+.229*fine)*(.458+.637*innerHalo)*(1.-smoothstep(.084,.315,r));
+   float innerHalo=smoothstep(.02,.061,r)*(1.-smoothstep(.11,.31,r));
+   float opacity=(.448*broad+.368*shoulder+.229*fine)*(.067+.99*innerHalo)*(1.-smoothstep(.084,.315,r));
    pixel=vec4(light*gain,min(.96,opacity*gain));
  }
 }
@@ -448,7 +531,7 @@ void main(){
  float u=float(gl_VertexID/2)/64.;
  float signY=gl_VertexID%2==0?1.:-1.;
  float returning=smoothstep(308.,324.,f);
- float age=u*(.62+.302*first+.52*echo*smoothstep(229.,249.,f)+.18*second+.312*returning+.136*second*exp(-sq((f-301.)*.17)));
+ float age=u*(.62+0.2186*first+.547*echo*smoothstep(229.,249.,f)+.18*second+.312*returning+.136*second*exp(-sq((f-301.)*.17)));
  vec4 pose=history(age);
  vec3 mount=tip==0?vec3(.293*side,.731,-2.458):tip==1?vec3(.99*side,.699,-2.353):vec3(1.12*side,1.189,-2.477);
  mount.y-=chassisDrop;
@@ -456,7 +539,7 @@ void main(){
  float speed=length(velocity);
  vec3 p=place(pose,mount);
  float crossing=exp(-sq((f-300.)*.147));
- float lift=(second*(tip==2?-.077:.144-.076*returning-.066*crossing)+.054*echo-.096*first)*sin(u*3.14159);
+ float lift=(second*(tip==2?-.077:.144-.076*returning-.066*crossing)+.054*echo+0.0130*first)*sin(u*3.14159);
  // Rear light scatters through the first half metre of suspended water
  // outside the diffuser. This lobe sweeps with the historical lamp axis.
  float sweep=exp(-sq((f-288.)*.125));
@@ -465,16 +548,17 @@ void main(){
    p.xz+=turn(-pose.z)*vec2(.047*side,-reach);
    lift+=.055;
  }
- p.y+=lift;
- float width=(tip==2?.09:.247+.044*second+.038*sweep-.031*crossing+.037*echo+.014*returning-.05*first)*(.53+.47*(1.-u*u));
+ // The older, suspended lobe settles faster in the inside wake.
+ float wide=smoothstep(222.,237.,f);
+ moisture=echo*wide;
+ p.y+=lift-.148*moisture*smoothstep(.23,.81,u)*sin(u*3.14159);
+ float width=(tip==2?.09:.247+.044*second+.038*sweep-.031*crossing+.046*echo+.014*returning-0.0488*first)*(.53+.47*(1.-u*u));
  p.y+=signY*width;
  ribbon=vec2(signY,u);
  float shutter=.41+.336*returning+.07*(1.-smoothstep(288.,296.,f));
  shutter*=1.-.275*sweep+.282*crossing;
  shutter*=1.+.49*exp(-sq((f-312.)*.17));
- float wide=smoothstep(222.,237.,f);
- moisture=echo*wide;
- intensity=(first*.051+shutter*second+(.042+.259*wide*smoothstep(234.,246.,f))*echo)*(.37+.69*brake)*smoothstep(.31,3.4,speed);
+ intensity=(first*0.0840+shutter*second+(.042+.264*wide*smoothstep(234.,246.,f))*echo)*(.37+.69*brake)*smoothstep(.31,3.4,speed);
  if(fog)intensity*=.126*sweep;
  vec3 view=(p-camera())*basis();
  vec3 drift=velocity*basis();
@@ -499,16 +583,20 @@ void main(){
  // The early sweep accumulates more white scatter in the mist.
  float veil=exp(-sq((shotTime-12.)*3.));
  vec3 tint=vec3(.82,.01,.032)+vec3(.0,.078,.079)*veil;
- tint+=vec3(-.60,1.247,1.256)*(1.-smoothstep(7.2,8.,shotTime));
+ float mist=1.-smoothstep(7.2,8.,shotTime);
+ tint=mix(tint,vec3(1.6731,1.6516,1.6826),mist);
  tint.gb+=vec2(.063)*veil+vec2(.135,.152)*moisture;
  float scatter=smoothstep(12.59,12.95,shotTime);
- vec3 core=vec3(.967,.128,.136)+vec3(0.,.123,.123)*scatter;
+ vec3 core=vec3(.967,.128,.136)+vec3(0.,.136,.136)*scatter;
+ core+=vec3(0.3799,0.0346,0.0346)*mist;
  vec3 rgb=(tint*broad+core*line)*intensity*fade;
  // The slow sweep has more blue scatter because the traversed bank
  // is denser. The delivery from each guide remains depth-tested.
  scatter*=1.-.35*smoothstep(13.,13.54,shotTime);
  float absorption=.346*rgb.r*scatter;
- pixel=vec4(rgb+vec3(.49,.0,.0)*absorption,absorption);
+ // The near bank attenuates the lamp reflection while scattering neutral light.
+ float haze=2.4483*mist*intensity*broad*fade;
+ pixel=vec4(rgb+vec3(.49,.0,.0)*absorption,absorption+haze);
 }
 `
 
@@ -705,7 +793,7 @@ export function fxLayers(gl,scene,lighting,contact,car){
      gl.bindTexture(gl.TEXTURE_2D,depth)
      gl.uniform1i(u.opaqueDepth,4)
      gl.uniform1i(u.clipBody,car?1:0)
-     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.directed?12*48+18:16)
+     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.directed?12*48+22:16)
      gl.bindTexture(gl.TEXTURE_2D,null)
      gl.activeTexture(gl.TEXTURE1)
      finish(gl)
