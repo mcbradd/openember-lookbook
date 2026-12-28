@@ -14,11 +14,13 @@ The helmet has a strong silhouette. At the baseline, its entire visible side com
 
 ### Undertow
 
-Eight thin strips move independently, but the far fin and mouth inherit the original perspective. The diver is part of a texture. Caustic lines follow screen coordinates. The eye can blink, yet there is no eyeball behind the lids.
+At the baseline, eight thin strips move independently, but the far fin and mouth inherit the original perspective. The diver is part of a texture. Caustic lines follow screen coordinates. The eye can blink, yet there is no eyeball behind the lids.
 
 - Give the creature a continuous body, ribbed throat, flexible wings and tapered tentacles with a traveling phase lag. Use a light-emitting lateral line to make the animation legible in silhouette.
 - Couple a spherical cornea to an actual underwater environment. Test the near and far eyes from opposite sides. Cast a diver's lamp across the belly as the animal passes.
 - Animate jellyfish bell volume, recovery and wake in world space. Shift the sun and watch the caustics slide across the animal, swimmer and seabed at different depths.
+
+**Current build** · The creature, two animated eyelids, swimmer and jellyfish now use geometry. Turn the camera behind the animal to inspect the thirteen independent tails, then watch the lids close about 3.6 seconds after reset. The lamp is a depth-tested stack of light samples. The caustics use a procedural light pattern and the cornea reflects the procedural water surface. Neither traces multiple light bounces.
 
 ### Flux
 

@@ -107,11 +107,11 @@ export function createStage(canvas){
   const meshes=[],rain=contacts(gl)
   async function select(index){
     const ticket=++request
-    if(index>=5){
+    if(index===1||index>=5){
       if(!studies[index]){
-        const module=index===5?await import("./eclipse.js"):await import("./bloom.js")
+        const module=index===1?await import("./undertow.js"):index===5?await import("./eclipse.js"):await import("./bloom.js")
         if(ticket!==request)return false
-        studies[index]=(index===5?module.createEclipse:module.createBloom)(gl,field)
+        studies[index]=(index===1?module.createUndertow:index===5?module.createEclipse:module.createBloom)(gl,field)
       }
     }else if(index===2){
       if(!flux)flux=createFlux(gl)
@@ -141,7 +141,7 @@ export function createStage(canvas){
   function draw(t,x,y,pass=0,energy=.65,controls={}){
     const {yaw=0,pitch=0,steering=.5,split=.5,down=false,flowTime=t,amount=.65}=controls
     if(shot<0)return
-    if(shot>=5)return studies[shot](t,x,y,pass,energy,controls)
+    if(studies[shot])return studies[shot](t,x,y,pass,energy,controls)
     if(shot===2)return flux(t,x,y,pass,energy,yaw,pitch,steering,split,amount)
     if(!flow)flow=createFlow(gl)
     flow.update(flowTime,x,y,down,canvas.width/canvas.height,shot)
