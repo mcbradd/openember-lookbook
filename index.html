@@ -16,11 +16,12 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="barlow.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site.css?v=9">
+  <link rel="modulepreload" href="stage.js?v=34">
+  <link rel="stylesheet" href="site.css?v=10">
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"ProfilePage","mainEntity":{"@type":"Person","name":"Bradd McBrearty","jobTitle":"Technical Art Director","url":"https://mcbradd.github.io/openember-lookbook/","sameAs":["https://bradd.artstation.com/resume","https://www.linkedin.com/in/braddmcbrearty/"]}}
   </script>
-  <script type="module" src="site.js?v=37"></script>
+  <script type="module" src="site.js?v=38"></script>
 </head>
 <body>
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -40,10 +41,20 @@
 
   <main id="studio" aria-label="Interactive VFX portfolio">
     <div id="stage">
-      <img id="poster" fetchpriority="high" src="ashfall-pass0.webp?v=21" alt="A volcanic eruption reflected in an astronaut's visor.">
+      <img id="poster" fetchpriority="high" src="redline-pass0.webp?v=32" alt="A scarlet prototype car sits under red neon in the rain.">
       <canvas id="film" aria-hidden="true"></canvas>
     </div>
     <div id="shade"></div>
+    <div id="gesture" aria-hidden="true" hidden>
+      <svg viewBox="0 0 96 52">
+        <path d="M22 21H5l6-6M5 21l6 6m63-6h17l-6-6m6 6-6 6"/>
+        <g>
+          <circle cx="42" cy="9" r="7"/>
+          <path d="M40 46c-3-6-9-12-12-17-2-4 2-7 6-4l5 4V9a3 3 0 0 1 6 0v12-5a3 3 0 0 1 6 0v6-4a3 3 0 0 1 6 0v6-3a3 3 0 0 1 6 0v9c0 7-4 11-5 16Z"/>
+        </g>
+      </svg>
+      Drag to orbit
+    </div>
 
     <header class="bar">
       <a class="identity" href="./" aria-label="Bradd McBrearty home">
@@ -63,9 +74,9 @@
 
     <section id="hero" aria-labelledby="title">
       <div id="intro" aria-live="polite" aria-atomic="true">
-        <p class="tag">Real-time VFX <button id="sequence" hidden><svg><use href="#start"/></svg>Play 10s shot</button></p>
-        <h1 id="title">Ashfall</h1>
-        <p id="technique">Volumetric smoke &amp; molten rock</p>
+        <p class="tag">Real-time VFX <button id="sequence" hidden><svg><use href="#start"/></svg>Play shot</button></p>
+        <h1 id="title">Redline</h1>
+        <p id="technique">Drift smoke &amp; wet reflections</p>
       </div>
       <div class="actions">
         <button id="explore"><svg><use href="#adjust"/></svg>Explore scene</button>
@@ -80,10 +91,10 @@
         <span class="count"><b id="current">01</b><i>/</i>08</span>
       </div>
       <nav id="strip" aria-label="Select a shot">
-        <button aria-label="01 Ashfall" aria-current="true"><img alt="" src="ashfall-sm.webp?v=21"></button>
-        <button aria-label="02 Undertow"><img alt="" src="undertow-sm.webp?v=21"></button>
-        <button aria-label="03 Flux"><img alt="" src="flux-sm.webp?v=21"></button>
-        <button aria-label="04 Redline"><img alt="" src="redline-sm.webp?v=32"></button>
+        <button aria-label="01 Redline" aria-current="true"><img alt="" src="redline-sm.webp?v=32"></button>
+        <button aria-label="02 Ashfall"><img alt="" src="ashfall-sm.webp?v=21"></button>
+        <button aria-label="03 Undertow"><img alt="" src="undertow-sm.webp?v=21"></button>
+        <button aria-label="04 Flux"><img alt="" src="flux-sm.webp?v=21"></button>
         <button aria-label="05 Monolith"><img alt="" src="monolith-sm.webp?v=21"></button>
         <button aria-label="06 Eclipse"><img alt="" src="eclipse-sm.webp?v=21"></button>
         <button aria-label="07 Bloom"><img alt="" src="bloom-sm.webp?v=21"></button>
@@ -98,7 +109,7 @@
     <section hidden id="lab" aria-labelledby="breakTitle">
       <div class="labHead">
         <div class="labTitle">
-          <h2 id="breakTitle" aria-live="polite">Ashfall</h2>
+          <h2 id="breakTitle" aria-live="polite">Redline</h2>
           <button id="stepBack" class="icon" aria-label="Previous scene"><svg><use href="#arrow"/></svg></button>
           <button id="stepForward" class="icon" aria-label="Next scene"><svg><use href="#arrow"/></svg></button>
         </div>
@@ -112,8 +123,8 @@
         <div class="processing">
           <div class="passes" role="group" aria-label="Render pass">
             <button data-pass="1">Clay</button>
-            <button data-pass="2">Effects</button>
             <button data-pass="4">Mesh</button>
+            <button data-pass="2">Effects</button>
             <button data-pass="3">Split</button>
             <button data-pass="0" aria-pressed="true">Final</button>
           </div>
@@ -153,12 +164,14 @@
         </div>
       </div>
     </section>
-    <div id="transport" hidden role="group" aria-label="Ashfall camera playback">
-      <button id="roll" aria-label="Pause shot"><svg><use href="#pause"/></svg></button>
-      <input type="range" id="seek" min="0" max="240" step="1" value="0" aria-label="Shot frame">
-      <output id="counter" for="seek">0.00 s</output>
-      <button id="sound" aria-pressed="true" hidden>Sound on</button>
-      <button id="again">Replay</button>
+    <div id="player" hidden>
+      <div id="transport" role="group" aria-label="Camera playback">
+        <button id="roll" aria-label="Pause shot"><svg><use href="#pause"/></svg></button>
+        <input type="range" id="seek" min="0" max="240" step="1" value="0" aria-label="Shot frame">
+        <output id="counter" for="seek">0.00 s</output>
+        <button id="sound" aria-pressed="true" hidden>Sound on</button>
+        <button id="again">Replay</button>
+      </div>
     </div>
     <button hidden id="exit" class="circle" aria-label="Leave immersive view"><svg><use href="#close"/></svg></button>
 

@@ -38,7 +38,7 @@ const shots=[
     detail:'Turn the light to move the shadows between petals and catch dew on their veins. A tap shakes pollen from the tips of the stamens.',
     action:'Drag to turn the flower and see how the petals overlap.'
   },{
-    name:'Orrery', frames:360, loop:true, focus:64, technique:'Mechanical motion & solar flares',
+    name:'Orrery', frames:360, focus:64, technique:'Mechanical motion & solar flares',
     alt:'A mechanical orrery surrounds a glowing sun with nested brass rings.',
     detail:'Tilt the gimbals to change how the rings cross the sun. Turn the window light to trace the edges of the metal.',
     action:'Drag to orbit the rings and tap for a solar burst.'
@@ -73,8 +73,26 @@ let tap,yaw=0,pitch=0,drag,previousFocus
 const directing=()=>lab.classList.contains('live')
 const passButtons=$$('.passes button')
 const names=shots.map(shot=>shot.name.toLowerCase())
-const shotFromHash=()=>Math.max(0,names.indexOf(location.hash.slice(1).toLowerCase()))
+// Stage indices are stable renderer IDs, independent of gallery order.
 const thumbs=$$('#strip button')
+const order=[3,0,1,2,4,5,6,7]
+const adjacent=step=>order[(order.indexOf(index)+step+order.length)%order.length]
+const shotFromHash=()=>{
+  const id=names.indexOf(location.hash.slice(1).toLowerCase())
+  return id<0?order[0]:id
+}
+const gesture=$('#gesture')
+let hintTimer
+function hideGesture(){
+  clearTimeout(hintTimer)
+  gesture.hidden=true
+}
+function hintOrbit(){
+  hideGesture()
+  if(!ready||inspecting())return
+  gesture.hidden=false
+  hintTimer=setTimeout(hideGesture,4200)
+}
 const imagePath=()=>{
   const saved='-pass'+pass
   return names[index]+saved+'.webp?v='+(index===7?1:index===3?32:21)
@@ -156,6 +174,7 @@ function selectPass(n){
   render()
 }
 function handleFallback(){
+  hideGesture()
   ready=false
   if(cinema)endShot()
   $('#sequence').hidden=true
@@ -170,6 +189,7 @@ function handleFallback(){
   syncPlay()
 }
 async function show(i,update=true,launch=false){
+  hideGesture()
   const ticket=++token
   if(cinema)endShot()
   index=(i+shots.length)%shots.length
@@ -180,7 +200,7 @@ async function show(i,update=true,launch=false){
   $('#explore').title=index===7?'WASD to orbit, F for a solar burst':''
   $('#sequence').title=index===7?'WASD to orbit during playback':''
   $('#roll').title=$('#sequence').title
-  $('#sequence').lastChild.textContent=index===3?'Play shot':index===7?'Play 15s shot':'Play 10s shot'
+  $('#sequence').lastChild.textContent=index===3||!shot.frames?'Play shot':'Play '+shot.frames/fps+'s shot'
   ready=false
   resetControls()
   quality=1
@@ -193,13 +213,13 @@ async function show(i,update=true,launch=false){
   studio.style.setProperty('--focus',shot.focus+'%')
   $('#title').textContent=$('#breakTitle').textContent=shot.name
   $('#technique').textContent=shot.technique
-  $('#current').textContent=String(index+1).padStart(2,'0')
+  $('#current').textContent=String(order.indexOf(index)+1).padStart(2,'0')
   updateNotes()
   $('#description').textContent=shot.detail
-  passButtons[0].textContent=index===5?'Straight':index===2?'Strands':'Clay'
-  passButtons[1].textContent=index===5?'Gas':index===6?'Light':index===2?'Trails':'Effects'
-  passButtons[2].textContent=index===5?'Rays':'Mesh'
-  thumbs.forEach((button,j)=>j===index?button.setAttribute('aria-current','true'):button.removeAttribute('aria-current'))
+  $('[data-pass="1"]').textContent=index===5?'Straight':index===2?'Strands':'Clay'
+  $('[data-pass="2"]').textContent=index===5?'Gas':index===6?'Light':index===2?'Trails':'Effects'
+  $('[data-pass="4"]').textContent=index===5?'Rays':'Mesh'
+  thumbs.forEach((button,j)=>order[j]===index?button.setAttribute('aria-current','true'):button.removeAttribute('aria-current'))
   selectPass(0)
   if(update&&location.hash!=='#'+name){
     try{history.replaceState(null,'','#'+name)}catch{} // Some embedded viewers restrict history changes.
@@ -217,6 +237,7 @@ async function show(i,update=true,launch=false){
     ready=true
     $('#sequence').hidden=!shot.frames
     if(launch&&shot.frames)startShot(!motion.matches,true)
+    else hintOrbit()
     render()
     wake()
   }catch(e){
@@ -257,6 +278,7 @@ function setLabMode(live){
   selectPass(0)
 }
 function inspect(open,live=false){
+  hideGesture()
   if(open)previousFocus=live?$('#explore'):$('#inspect')
   lab.hidden=!open
   studio.classList.toggle('inspecting',open)
@@ -311,18 +333,13 @@ function advanceShot(){
     return
   }
   const duration=shotDuration()
-  elapsed=Math.max(elapsed,clock()-origin)
-  if(shots[index].loop&&elapsed>=duration){
+  // Native media wraps its own clock. Web Audio and silent playback use an advancing clock.
+  elapsed=source&&source===media?clock():Math.max(elapsed,clock()-origin)
+  if(elapsed>=duration){
     origin+=Math.floor(elapsed/duration)*duration
     elapsed%=duration
   }
-  elapsed=Math.min(duration,elapsed)
   time=Math.min(elapsed,shots[index].frames/fps)
-  if(elapsed>=duration){
-    playing=false
-    // Keep a pending sound request alive across natural completion.
-    if(source)stopSource()
-  }
 }
 function pauseShot(){
   if(playing)advanceShot()
@@ -350,6 +367,7 @@ async function loadMix(){
 function playMix(buffer){
   const node=audio.createBufferSource()
   node.buffer=buffer
+  node.loop=true
   node.connect(audio.destination)
   const start=audio.currentTime
   node.start(start,elapsed)
@@ -412,6 +430,7 @@ async function startSound(hold=false,automatic=false){
       // Safari needs audible play() in the tap itself. Unmuting later can
       // lose the gesture and cause the browser to pause the element.
       media??=new Audio('./redline.wav?v=1')
+      media.loop=true
       media.muted=false
       if(media.readyState||elapsed)media.currentTime=elapsed
       ready=media.play()
@@ -427,7 +446,8 @@ async function startSound(hold=false,automatic=false){
     if(!playing)return startShot(true)
     holdFrame=false
     if(media){
-      if(media.paused||media.muted)throw new Error('Media playback interrupted')
+      if(media.paused)return pauseShot()
+      if(media.muted)throw new Error('Media playback interrupted')
       if(Math.abs(media.currentTime-elapsed)>1/32000)media.currentTime=elapsed
       source=media
       origin=0
@@ -436,6 +456,7 @@ async function startSound(hold=false,automatic=false){
   }catch(error){
     if(mix===pending&&ticket===audioTicket)mix=null
     if(ticket!==audioTicket)return
+    if(media?.paused&&error.name==='AbortError')return pauseShot()
     if(automatic&&error.name==='NotAllowedError'){
       stopSource()
       return setSound(false)
@@ -463,12 +484,17 @@ sound.onclick=()=>{
 }
 function startShot(play,automatic=false){
   if(!ready||!shots[index].frames)return
-  if(!cinema)wasPlaying=playing
+  if(!cinema){
+    wasPlaying=playing
+    $('#player').append($('.processing'))
+    $('#stage').append($('#divider'))
+    hintOrbit()
+  }
   stopSource()
   cinema=true
   studio.classList.add('cinema')
   immersive(true,false)
-  $('#transport').hidden=false
+  $('#player').hidden=false
   $('#transport').setAttribute('aria-label',shots[index].name+' camera playback')
   seek.max=shots[index].frames
   sound.hidden=index!==3
@@ -490,8 +516,12 @@ function endShot(){
   stopSource()
   media=null
   cinema=false
+  hideGesture()
+  $('.labBody').prepend($('.processing'))
+  $('.labBody').before($('#divider'))
+  selectPass(0)
   studio.classList.remove('cinema','immersive')
-  $('#exit').hidden=$('#transport').hidden=true
+  $('#exit').hidden=$('#player').hidden=true
   playing=wasPlaying
   resetControls()
   sizeStage()
@@ -530,8 +560,8 @@ motion.addEventListener('change',e=>{
 $('#inspect').onclick=()=>inspect(true)
 $('#explore').onclick=()=>inspect(true,true)
 $('#switchMode').onclick=()=>setLabMode(!directing())
-$('#stepBack').onclick=()=>show(index-1)
-$('#stepForward').onclick=()=>show(index+1)
+$('#stepBack').onclick=()=>show(adjacent(-1))
+$('#stepForward').onclick=()=>show(adjacent(1))
 $('#restore').onclick=()=>{
   resetControls()
   render()
@@ -567,9 +597,9 @@ for(const control of [intensity,steering,amount,rate,comparison,seek]){
   control.onpointermove=slide
   control.onlostpointercapture=e=>{if(e.pointerId===active)active=undefined}
 }
-thumbs.forEach((button,i)=>button.onclick=()=>show(i))
-$('#prev').onclick=()=>show(index-1)
-$('#next').onclick=()=>show(index+1)
+thumbs.forEach((button,i)=>button.onclick=()=>show(order[i]))
+$('#prev').onclick=()=>show(adjacent(-1))
+$('#next').onclick=()=>show(adjacent(1))
 window.addEventListener('hashchange',()=>show(shotFromHash(),false))
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(cinema)pauseShot()}
@@ -609,9 +639,10 @@ function move(e){
 }
 studio.addEventListener('pointermove',move)
 studio.addEventListener('pointerdown',e=>{
+  hideGesture()
   if(!e.isPrimary||e.button!==0||e.target.closest('a,button,input,.processing,.labLinks'))return
   if(pass===3)return
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,yaw,pitch}
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,pitch}
   studio.setPointerCapture(e.pointerId)
   move(e)
 })
@@ -622,21 +653,18 @@ function burst(x,y){
 function endStroke(e){
   if(!drag||e.pointerId!==drag.id)return
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
-  const swipe=e.type==='pointerup'&&e.pointerType==='touch'&&!inspecting()&&$('#exit').hidden&&e.timeStamp-drag.t<610&&
-    Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.65
   if(e.type==='pointerup'&&Math.hypot(dx,dy)<7){
     const r=studio.getBoundingClientRect()
     if(!cinema)burst((e.clientX-r.left)/r.width,1-(e.clientY-r.top)/r.height)
   }
   drag=null
-  if(swipe)show(index-Math.sign(dx))
-  else if(!playing)render()
+  if(!playing)render()
 }
 for(const type of ['pointerup','pointercancel','lostpointercapture'])studio.addEventListener(type,endStroke)
 function orbitKey(e){
   if(index!==7||!ready||e.isComposing||e.shiftKey||e.defaultPrevented)return
   if(!e.target.closest('button,input[type="range"]')||!studio.contains(e.target))return
-  if(cinema&&!e.target.closest('#transport,#exit'))return
+  if(cinema&&!e.target.closest('#player,#exit,#comparison'))return
   if(!cinema&&(!inspecting()||!directing()))return
   switch(e.key){
     case 'a': yaw-=.12;break
@@ -659,6 +687,7 @@ document.addEventListener('keydown',e=>{
     if(inspecting())inspect(false)
     else if(!$('#exit').hidden)immersive(false)
   }
+  if(e.target===comparison||e.target===intensity)return
   if(cinema&&e.key.startsWith('Arrow')){
     e.preventDefault()
     seek.value=seek.valueAsNumber+(['ArrowRight','ArrowUp'].includes(e.key)?1:-1)
@@ -668,7 +697,7 @@ document.addEventListener('keydown',e=>{
   if(e.target.matches('input'))return
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
     e.preventDefault()
-    show(index+(e.key==='ArrowRight'?1:-1))
+    show(adjacent(e.key==='ArrowRight'?1:-1))
   }
   if(e.code==='Space'&&!e.target.closest('button,a,input')&&!$('#toggle').hidden){
     e.preventDefault()

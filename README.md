@@ -57,13 +57,15 @@ Run `node tests/ashfall.cjs` to check the camera shot, reduced motion, frame ste
 
 Run `node tests/orrery.cjs` for the loop, mechanics, controls and fallback. The [master comparison](ORRERY.md#verify-the-reproduction) checks the live output against the fixed film.
 
+Run `node tests/interactive-shots.cjs` for gallery order, drag hints, shot controls and looping across all playable scenes.
+
 Run `node tests/redline-playback.cjs` for transport, input, audio decoding and synchronization. Use `python tests/redline.py --self-test` to exercise the scoring rules. [Redline publication checks](REDLINE-SPEC.md#publication-checks) cover the private reference, the independent holdout and the distinction between working controls and visual fidelity.
 
 Run `node tests/viewports.cjs` under the same conditions to exercise seven viewport profiles. Screenshots and frame interval samples go to `.git/qa/views` by default. Set `EVIDENCE` to choose a different location. The tests simulate layouts and touch on the host GPU.
 
 Run `node tests/compat.cjs` with Playwright Firefox and WebKit installed to check cross-engine startup, reduced motion, controls and saved frames.
 
-Use the arrows or thumbnails to change scenes. A short horizontal swipe on the opening view also changes scenes. In Explore, dragging works on the scene itself. Sliders keep their own gestures and longer dialogs scroll separately. Left and right arrow keys change the scene or adjust a focused slider. Space on the stage toggles motion. Escape closes an overlay.
+Use the arrows or thumbnails to change scenes. Drag on the opening view or during playback to orbit. Camera shots loop automatically. Pause or scrub to inspect Clay, Mesh, Effects, Split and Final on the same frame. In Explore, dragging works on the scene itself. Sliders keep their own gestures and longer dialogs scroll separately. Left and right arrow keys change the scene or adjust a focused slider. Space on the stage toggles motion. Escape closes an overlay.
 
 For the fixed edit, open **About → Watch original reel**. The MP4 preserves the first edition of the studies. The interactive scenes, thumbnails and WebGL fallback frames include the later work.
 

@@ -72,7 +72,7 @@ Define the scene as a function of time, camera, controls, event history and seed
 
 For a solver with memory, integrate at a fixed step and save checkpoints including random state. Seek from the nearest prior checkpoint and replay the same inputs. For a loop, compare checkpoint state across periods. Use analytical histories where they give the required motion. `ashfall.js` samples ballistic filaments by age and solves landing against terrain height. The nearby shell uses an ellipsoid proxy. Individual bolts have no collision shapes.
 
-Keep exhibit time, directed time and device time distinct. In `site.js`, `loop` limits elapsed time for free exploration. `advanceShot` uses an elapsed-time origin and clamps the image to the endpoint. `startShot` resets the camera offset. Test a direct seek, a reverse seek and a slow frame at the same target time. The output must depend on the target state even after visiting another scene.
+Keep exhibit time, directed time and device time distinct. In `site.js`, `loop` limits elapsed time for free exploration. `advanceShot` wraps elapsed time at the shot duration and holds the last image through any audio tail. `startShot` resets the camera offset. Test a direct seek, a reverse seek and a slow frame at the same target time. The output must depend on the target state even after visiting another scene.
 
 **Redline has a different endpoint contract.** The source has 361 images at 24 fps. Image 360 begins at 15 s and holds through the final 1/24 s. The supplied stereo interval has 481,333 samples per channel at 32 kHz. Copying those counts into a 15-second loop would extend it. See [playback and sound](REDLINE-SPEC.md#playback-and-sound).
 

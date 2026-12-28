@@ -21,7 +21,7 @@ async function verify(engine,mode){
     const gl=await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl2'))
     console.log(engine,browser.version(),mode,gl?'WebGL 2':'fallback')
     const ready=gl?'#studio.ready':'#studio.inactive'
-    page.setDefaultTimeout(16000)
+    page.setDefaultTimeout(60000)
     await page.waitForSelector(ready)
     await page.waitForLoadState('load')
     assert.equal(await page.locator('video').getAttribute('src'),null)

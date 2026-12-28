@@ -24,7 +24,7 @@ async function test(browser){
     window.stage = createStage(window.target)
   })
   for(const [index,name] of names.entries()){
-    await page.locator('#strip button').nth(index).click()
+    await page.locator('#strip').getByRole('button',{name:new RegExp(name,'i')}).click()
     await page.waitForSelector('#studio.ready')
     assert.equal(await page.locator('#title').innerText().then(s=>s.toLowerCase()),name)
     await page.click('#explore')
