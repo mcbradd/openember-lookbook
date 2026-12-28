@@ -1,6 +1,6 @@
-import {suitPasses,lightProjection,finishes} from './models/finishes.js?v=1'
+import {suitPasses,lightProjection,finishes} from './models/finishes.js?v=2'
 import {createSpace} from './space.js?v=9'
-import {hardware,metalInputs,loadMesh} from './models/loader.js?v=4'
+import {hardware,metalInputs,loadMesh} from './models/loader.js?v=5'
 
 const scene=`
 uniform vec4 framing;
@@ -212,6 +212,11 @@ vec3 landscape(vec3 ro,vec3 rd){
 const sky=land+`
 out vec4 pixel;
 void main(){
+ if(pass==1||pass==4){
+   gl_FragDepth=1.;
+   pixel=vec4(film(vec3(.027,.023,.023)),1.);
+   return;
+ }
  vec2 p=(gl_FragCoord.xy/resolution-center())*frame();
  vec3 ray=basis()*normalize(vec3(p,-lens()));
  // The distant view shimmers where radiant heat rises off the field.
@@ -228,8 +233,8 @@ void main(){
 const suit=scene+lightProjection+`\n#define PRESSURE\n`+hardware+`
 vec3 orient(vec3 p,float weight){
 
- p.yz=turn((.129+.125*exp(-sq(time*.39))-.088*pointer.y+.023*sin(1.65*time))*weight)*p.yz;
- p.xz=turn((.009+.118*pointer.x+.053*sin(.92*time))*weight)*p.xz;
+ p.yz=turn((.111+.147*exp(-sq(time*.53))-.083*exp(-sq((time-4.71)*1.54))-.153*exp(-sq((time-2.24)*.92))-.088*pointer.y+.023*sin(1.65*time))*weight)*p.yz;
+ p.xz=turn((.009+.118*pointer.x+.053*sin(.92*time)-.136*exp(-sq((time-6.79)*2.61))+.054*exp(-sq((time-7.91)*3.))+.08*exp(-sq((time-3.22)*1.86)))*weight)*p.xz;
  return p;
 }
 // Local rotations run from the extremities back to the parent. Flexible
@@ -284,6 +289,12 @@ void main(){
  vec3 R=reflect(-V,N);
  vec3 L=lightDir();
  float key=sat(dot(N,L));
+ if(pass==1||pass==4){
+   float edgeLight=pow(1.-sat(dot(N,V)),3.);
+   vec3 clay=vec3(.61,.59,.53)*(.21+.68*key+.23*edgeLight)*pow(ao,1.55);
+   pixel=vec4(film(pass==4?wire(key):clay),1.);
+   return;
+ }
  // Fine scratches die away below a pixel. All dirt and fabric coordinates
  // are bound to the undeformed mesh, including the deforming hose section.
  vec3 dpdx=dFdx(pos),dpdy=dFdy(pos);
@@ -301,7 +312,7 @@ void main(){
  float f=pow(1.-nv,3.);
  float occlusion=aoTerm;
  vec3 keyDir=lamp();
- float shade=pass==4?1.:visibility(pos,N);
+ float shade=visibility(pos,N);
  vec3 c;
  if(part==1){
    vec3 terrain=landscape(pos,normalize(R+vec3(0.,.028,0.)));
@@ -413,7 +424,6 @@ void main(){
    if(pass==2)c=base*ao*(sun*key+.65*embers*sat(dot(N,lava))+.46*rim*sat(dot(N,rimDir)));
  }
  if(before())c=vec3(.61,.59,.53)*(.21+.68*key+.23*f)*occlusion;
- if(pass==4)c=wire(key);
  pixel=vec4(film(c),1.);
 }`
 // Each ribbon samples the same gravity arc at successive ages. At impact
@@ -600,23 +610,37 @@ export async function createAshfall(gl,field){
 // Recorded composition at one-second intervals. Coordinates are the helmet
 // pivot on screen, measured from the lower left. Smooth velocities at cuts.
 const marks=[
- [54,4.89,.728,.642,.011],
- [67,5.02,.716,.648,.017],
- [103,5.43,.635,.696,.053],
- [148,6.45,.569,.762,.076],
- [201,7.27,.498,.712,.052],
- [239,7.74,.473,.718,.04],
- [285,9.11,.492,.705,.03],
- [324,10.89,.48,.713,.037],
- [342,12.76,.48,.748,.014],
- [354,15.03,.492,.794,.007],
- [362,17.11,.504,.817,.007]
+ [61,4.85,.729,.622,.011],
+ [69,4.87,.728,.623,.017],
+ [108,5.37,.636,.58,.053],
+ [144.8,6.14,.562,.6,.076],
+ [204,6.96,.468,.716,.052],
+ [240,7.95,.506,.61,.04],
+ [283,9.17,.496,.721,.03],
+ [321,11.1,.488,.691,.037],
+ [338,12.91,.487,.689,.014],
+ [352,14.96,.502,.73,.007],
+ [360,16.97,.51,.755,.007]
+
 ]
 function track(t){
  t=Math.min(10,Math.max(0,t))
  const k=Math.min(9,Math.floor(t)), u=t-k
- return marks[k].map((b,j)=>{
+ const pose=marks[k].map((b,j)=>{
    const a=marks[Math.max(0,k-1)][j],c=marks[k+1][j],d=marks[Math.min(10,k+2)][j]
    return b+.5*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a)))
  })
+ // Sub-second framing offsets at the rear follow the acceleration of
+ // the pan. Hermite endpoints keep camera velocity continuous.
+ const wave=(start,crest,end)=>{
+   const s=Math.max(0,Math.min(1,t<crest?(t-start)/(crest-start):(end-t)/(end-crest)))
+   return s*s*(3-2*s)
+ }
+ const rear=wave(3.56,4.13,4.74)
+ const profile=wave(4.7,5.25,5.85)
+ const returnToFront=wave(5.8,6.27,6.84)
+ pose[2]+=.039*rear-.012*profile-.004*returnToFront-.011*wave(3.,3.32,3.61)-.001*wave(6.87,7.35,7.97)
+ pose[3]+=-.057*rear+.061*profile-.036*returnToFront
+ pose[1]+=.28*rear+.217*wave(7.,7.34,7.91)
+ return pose
 }

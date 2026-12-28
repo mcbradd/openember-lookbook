@@ -113,7 +113,7 @@ export function suitPasses(gl,draw,vertex,fragment){
   gl.bindTexture(gl.TEXTURE_2D,null)
   return [
     {vertex,fragment:'void main(){}',draw(gl,small,pass,u){
-      if(pass===4)return
+      if(pass===1||pass===4)return
       gl.uniform1i(u.castShadow,1)
       gl.bindFramebuffer(gl.FRAMEBUFFER,target)
       gl.viewport(0,0,size,size)
@@ -167,17 +167,17 @@ vec3 transfers(float footprint){
  vec3 code=vec3(0.);
  vec2 side=vec2(-sign(raw.x)*raw.z,-raw.y);
  if(part==15&&raw.y< -1.54&&abs(raw.x)>1.96){
-   code=stamp(side-vec2(-sign(raw.x)*.031,1.924),vec2(.572,.332),raw.x<0.?0.:1.,footprint);
+   code=stamp(side-vec2(-sign(raw.x)*.031,1.789),vec2(.465,.222),raw.x<0.?0.:1.,footprint);
  }else if(part==0){
-   if(raw.z< -1.366&&abs(raw.x)<.378&&raw.y< -1.15)
-     code=stamp(vec2(-raw.x,-raw.y-1.265),vec2(.405,.118),3.,footprint);
+   if(raw.z< -1.566&&abs(raw.x)<.378&&raw.y< -1.04)
+     code=stamp(vec2(-raw.x,-raw.y-1.137),vec2(.405,.118),3.,footprint);
    else if(raw.z< -1.1&&raw.y>-.03)
      code=stamp(vec2(-raw.x,.066+raw.y*-1.),vec2(.354,.058),6.,footprint);
    else if(raw.x>.83&&raw.y>-.422&&raw.y<-.17)
      code=stamp(side-vec2(-.235,.305),vec2(.168,.078),2.,footprint);
    else if(raw.x<-.83&&raw.y>-.422&&raw.y<-.17)
      code=stamp(side-vec2(.235,.305),vec2(.168,.078),4.,footprint);
-   else if(raw.z>1.03&&raw.y< -1.63){
+   else if(raw.z>.912&&raw.y< -1.63){
      if(raw.x<0.)code=stamp(vec2(raw.x+.655,-raw.y-1.933),vec2(.33,.119),6.,footprint);
      else code=stamp(vec2(raw.x-.655,-raw.y-1.933),vec2(.334,.139),4.,footprint);
    }

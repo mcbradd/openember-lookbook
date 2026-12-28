@@ -5,11 +5,15 @@ Rebuild from the checkout root with Python, NumPy, SciPy and embreex. The websit
 ```sh
 python -m pip install numpy scipy embreex
 python models/pressure.py
+npm install --no-save --package-lock=false meshoptimizer@1.3.0
+node models/pack.cjs
 ```
+
+The packing pass is optional for local edits. It reorders triangles for vertex reuse, removes unreferenced vertices, then stores attribute and index differences in gzip. Bit 31 of the vertex count flags packed data. Rebuild the source mesh before repeating the pass. See [the clay comparison](../CLAY-REVIEW.md).
 
 Each source defines sections, mounting surfaces and materials. The exporter samples short-range visibility in both hemispheres with Embree. Its baked accessibility values supply contact shading. The suit uses 1/2048-unit position steps so the arms and legs fit the signed 16-bit range. The default for smaller models is 1/8192. Each 12-byte vertex also carries a normal, material, joint, accessibility and a byte for edge wear. A 32-bit triangle list shares vertices. The loader expands the index buffer only on the first wireframe inspection.
 
-The suit's origin is the helmet pivot. Positive Z faces out through the glass. The ear hubs share the X axis. The collar remains on the torso and a weighted pipe follows the head. The animated suit extends below the waist for the final pullback and the portrait crop. It contains 460,510 triangles and occupies 4,678,187 bytes on disk.
+The suit's origin is the helmet pivot. Positive Z faces out through the glass. The ear hubs share the X axis. The collar remains on the torso and a weighted pipe follows the head. The animated suit extends below the waist for the final pullback and the portrait crop. It contains 477,837 triangles and occupies 2,693,427 bytes on disk.
 
 ## Review against the original art
 

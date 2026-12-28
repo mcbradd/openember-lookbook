@@ -76,3 +76,5 @@ Run the browser checks in the [README](README.md). Pixel differences are regress
 The 3.6 s rear view in the reference separates silhouettes with backlit layers. At 6.9 s smoke cuts across a bright channel. At 10 s the belt sits above the lower edge and dark basalt frames the figure. The previous rendering had little moving air between camera and ridge. The arm swung as a rigid unit, and the upper legs met an exposed black seam. The new version adds a pelvic carrier, separate joint pivots, a bracing pose and a wider end crop. It keeps a clearer view of the instruments than the clip.
 
 A 15-step integration samples wind-driven mist up to the first landscape hit. Both camera and visor trace it. The direct view adds heat distortion, and depth-tested ash passes the character. This is an approximation of atmospheric scattering. The suit and ejecta are separate draws, so the mist does not attenuate them. Compare the flare and the recovery with the camera paused at 9.6 and 10 seconds.
+
+The [clay review](CLAY-REVIEW.md) records the revised orbit measurements, failed fits and validation plan for the remaining scenes.

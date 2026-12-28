@@ -1,12 +1,18 @@
 // Quantized indexed surfaces for beauty. Expand the index stream only for
 // inspection, where each triangle needs distinct barycentric coordinates.
 export async function loadMesh(gl,name){
-  const response=await fetch(new URL(name+'.mesh?v='+(name==='pressure'?4:1),import.meta.url))
+  const response=await fetch(new URL(name+'.mesh?v='+(name==='pressure'?5:1),import.meta.url))
   if(!response.ok)throw Error(name+' mesh unavailable')
   const bytes=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-  const [count,triangles]=new Uint32Array(bytes,0,2)
+  const [header,triangles]=new Uint32Array(bytes,0,2)
+  const count=header&0x7fffffff
   if(bytes.byteLength!==8+12*(count+triangles))throw Error('Incomplete mesh')
   const vertices=new Uint8Array(bytes,8,count*12),indices=new Uint32Array(bytes,8+count*12)
+  if(header>>>31){
+    // Restore byte deltas and signed index offsets in place before upload.
+    for(let i=12;i<vertices.length;i++)vertices[i]+=vertices[i-12]
+    for(let i=1;i<indices.length;i++)indices[i]+=indices[i-1]
+  }
   function bind(data){
     const vao=gl.createVertexArray()
     gl.bindVertexArray(vao)
