@@ -147,6 +147,19 @@ Round eight targets the differences found in the signed review of the seventh re
 | Integration and release | `gpt-6.3-astra` | Max | Refit the projected aperture of the wet-road lights to the new optics. Maintain this specification, verify the combined modules and their imports, refresh only the four Redline previews, run regressions, audit staged files, publish after approval and verify Pages bytes and behavior. |
 | Independent evaluation | `gpt-6.3-astra` | High | Challenge the combined result and the interpretation of the evidence. Keep the original labels, scales and threshold fixed. Check what the unlit material IDs, sparse projected marks and isolated effects may conceal in the shaded player. |
 
+Round nine follows the signed eighth review. The same workers retain their assigned model and effort. There is no separate environment assignment in this round. The shot clock, audio, player controls, source split, annotations and strict threshold stay fixed.
+
+| Owner | Model | Effort | Assignment |
+| --- | --- | --- | --- |
+| Coordinator and auditor | `gpt-6.3-astra` | Ultra | Coordinate handoffs and audit both the candidate and the public result. Require the same chart, signed visual review and blind split. Authorize publication. No implementation. |
+| Dynamics and camera | `gpt-6.3-astra` | Max | Fit front cornering response, thrust, steering, body pose and camera together. Update `redline-motion.js` and the independent numerical reconstruction in `tests/redline-force.mjs`. Check the late rim, rack direction, fixture movement and force balance between knots. |
+| Coachwork | `gpt-6.3-astra` | Max | Rebuild the upper and lower inlets, engine cover, rear shoulders, wing saddles and diffuser in `redline-car.js`. Inspect their profile in orbit and check each wheel against the indexed chassis. |
+| Layered finish | `gpt-6.3-astra` | xhigh | Fit the lacquer, panel reflections and carbon lining to the revised body. Check the side opening, mica and water at rest and in motion. |
+| Optics | `gpt-6.3-astra` | High | Refine the light-guide bend, shoulder baffle, emitter visibility and brake current. Check width and endpoints at subpixel offsets and multiple resolutions. |
+| Effects | `gpt-6.3-astra` | Max | Split emission by rear tire loss, refit spray transport, decay, streaks and glare in `redline-fx.js`. Retain repeatable seeks, depth ordering and all five cue times. |
+| Integration, lighting and release | `gpt-6.3-astra` | Max | Refine lamp aperture, reflection spread and wet asphalt in `redline.js`. Update the specification, cache keys and four Redline previews. Verify the assembled build and stage only its files. On approval publish to Pages and verify bytes and regressions. |
+| Independent evaluation | `gpt-6.3-astra` | High | Challenge the fit using active contact forces, inertia perturbations, steering, projected widths and shaded material comparisons. Keep supplemental diagnostics separate from the original score. |
+
 ### Integration sequence
 
 1. Freeze the source split, shot clock, units, landmarks, component IDs and pass numbers. Capture the previous release. Write reference observations independently of the renderer.
@@ -217,7 +230,7 @@ Run `node tests/redline-force.mjs` against the same exported motion used to rend
 
 **Tire response remains an assumption.** A friction circle tests whether the horizontal force could fit inside the available grip. The sign of contact work tests whether a sliding tire dissipates energy. Many force vectors can satisfy both conditions. A tire law must also predict a force from the measured slip angle, longitudinal slip, vertical load and cornering stiffness. [Goh, Goel and Gerdes, sections 2.2–2.3](https://ddl.stanford.edu/sites/g/files/sbiybj25996/files/media/file/marty_avec2018_fullpaper_0.pdf#page=2) model the front steering response separately from the fully sliding rear contact. [Hsu, chapter 2, page 38](https://ddl.stanford.edu/sites/g/files/sbiybj25996/files/media/file/2009_thesis_hsu_estimation_control_of_lateral_tire_forces_0.pdf#page=57) explains how drive or braking consumes part of the same contact capacity. Front motor assistance can satisfy a required thrust or yaw moment within the bound while leaving an implausibly weak steering force.
 
-At frame 210 one front tire moves sideways at 1.79 m/s and rolls at 5.14 m/s. Lateral force is only 0.0049 times normal load, with almost all of the 0.84 friction budget unused. Check this by resolving each front wheel force along and across its rolling direction. Plot lateral force divided by normal load against slip angle, grouped by drive or brake force and speed. The current front force split satisfies bounds but has no tire law relating steering slip to lateral force. Testing a coupled model remains necessary before claiming physical fidelity.
+At frame 210 in releases seven and eight, one front tire moved sideways at 1.79 m/s and rolled at 5.14 m/s. Lateral force was only 0.0049 times normal load, with almost all of the 0.84 friction budget unused. Check this by resolving each front wheel force along and across its rolling direction. Plot lateral force divided by normal load against slip angle, grouped by drive or brake force and speed. The ninth fit adds a penalty for departures from a coupled front tire response. Inspect the peak discrepancy as well as the mean.
 
 ### Vehicle
 
@@ -580,5 +593,90 @@ The road shader now lets the curved inner lip expose more of the aperture under 
 An earlier optics trial nearly lost the light at grazing angles. For a separate check count pixels with green above 180 in 200 × 88 windows centered at (575, 260), (604, 258) and (629, 255) on frames 144, 145 and 146. The early trial gave 135, 26 and 19. Limiting the highlight to the lens section gives 315, 271 and 212 against 318, 278 and 206 in the source. At frame 150 the window centered at (697, 239) still contains only 37 bright pixels against 73. These counts measure visible light in a local area and depend on glare and exposure. Keep them separate from the fixed geometry tests.
 
 All 39 effects measurements in the pools pass, while 57 of 104 pool lighting measurements fail. All 20 tail lighting checks remain outside tolerance. Inspect the near wing, rear lights, spray and reflected brightness together before changing exposure. The force and steering caveats from the seventh review remain applicable.
+
+#### Eighth release on Pages
+
+[Release ea61e32](https://github.com/mcbradd/openember-lookbook/commit/ea61e32183c538dd321a0ed3a4112b9b3103fadd) matched Git at all 21 public URLs. All 1,333 public capture hashes matched their local counterparts. The player matched all 31 sampled frames. All 12 regression jobs passed locally and on Pages, including 429 Ashfall landmarks. A warm Chrome run with audio on the RTX 4090 at 1904 × 838 presented all 361 indices. The 95th percentile frame interval was 18.1 ms and the longest was 18.6 ms.
+
+The signed audit adds measurements and a visual or listening verdict in each category. Failed verdicts are included in the counts. The last column reports numerical errors only, excluding the binary verdicts.
+
+| Category | Failed observations | Median | 95th percentile | Largest numerical error |
+| --- | --- | --- | --- | --- |
+| Models | 1 of 157 | 2.375% | 4.611% | 4.826% second lamp, left endpoint at frame 288 |
+| Effects | 1 of 348 | 0.000% | 3.880% | 4.703% smoke coverage at frame 228 |
+| Sound | 0 of 927 | 0.000% | 0.000% | 2.003% estimated A/V offset at frame 1 |
+| Physics | 1 of 68 | 2.033% | 4.186% | 4.444% wheel 15 contact row at frame 216 |
+| Camera control | 0 of 227 | 0.257% | 3.438% | 4.965% visible height at frame 276 |
+| Lighting | 389 of 652 | 6.243% | 15.426% | 22.933% tail red channel at frame 288 |
+
+Reviewers found differences in the illuminated guide at 132, side channel, engine spine, wing ends and diffuser. At frame 168 low spray moved left by about 1.6 pixels per frame against 6.5 in the film. Glare obscured the rear cores. The front rim became edge-on too early and some front loads produced little turning force. All twelve hood channel checks missed. These findings drove the ninth review.
+
+#### Ninth review of steering and tire forces
+
+The ninth fit retains the masses, inertias, grip limit and powered front axle specified above. The offline solver now penalizes the difference between fitted front cornering force and a combined-slip brush model. Force and yaw balance take priority. The model uses an assumed normalized stiffness of 12 per radian. With longitudinal force divided by normal load `T`, the remaining lateral capacity is `M = sqrt(max(0, 0.84² − T²))`. Set `u = lateral scrub speed / hypot(tread speed, 0.78 m/s)` and `q = min(1, 12 abs(u) / (3 M))`. The target lateral force divided by load is `−sign(u) M (1 − (1 − q)³)`, or zero at zero capacity.
+
+Run `node tests/redline-force.mjs` against the integrated motion. At 2,400 Hz substitute this target at the front contacts while holding longitudinal force and the rear axle fixed. A contact below 0.8 m/s contributes zero difference because its slip direction is poorly defined. The RMS values below span the full 15 seconds. Count weak cornering separately for each tire when lateral speed exceeds 0.4 m/s, remaining lateral capacity exceeds 0.4 and absolute cornering force is below 0.05 of normal load. The previous motion fails all four new cornering checks when substituted into this test.
+
+| Engineering diagnostic | Eighth | Ninth | Required maximum, exclusive |
+| --- | --- | --- | --- |
+| Weak cornering, tire-seconds | 0.39625 | 0.07667 | 0.1 |
+| RMS lateral force difference divided by load | 0.24842 | 0.08630 | 0.11 |
+| RMS acceleration difference, m/s² | 1.14271 | 0.39336 | 0.5 |
+| RMS yaw acceleration difference, rad/s² | 1.21732 | 0.40170 | 0.55 |
+| Seconds with two-tire RMS difference above 0.2 | 6.065 | 0.80458 | Diagnostic only |
+| Largest single-tire difference divided by load | 0.83517 | 0.83222 | Diagnostic only |
+| Integrated positive contact work, J | 0.00505 | 0.02097 | 0.1 |
+
+Peak front and rear grip ratios are 0.83926 and 0.83943. Minimum normal load is 1,443 N. Peak drive power is 100.55 kW and the front axle supplies up to 15.86 kW. The energy residual is −0.00193 J. With the same trajectory and force allocation, changing yaw inertia by ±5% gives peak front ratios of 0.865 and 0.892. Both exceed the assumed limit. Substituting stiffnesses of 8 and 16 gives acceleration differences of 0.5162 and 0.3633 m/s² RMS. The fit and the check share the nominal stiffness. The film supplies no tire telemetry.
+
+**Where the force fit still breaks down.** When only moving contacts are included, the independent RMS discrepancy falls from 0.306 to 0.106 of normal load. Frames 276–278 account for about 20% of the remaining squared discrepancy. Around 277.1 the substitution changes acceleration by up to 2.29 m/s² and yaw acceleration by 2.71 rad/s². At 277.2, as braking changes to drive, one front tire provides 0.0074 of load in lateral force against a target of 0.8396. At 210 the other now provides 0.5124 against 0.7945. A passing force budget can still hide a visibly incorrect wheel response.
+
+**The exposed front rim remains too narrow.** Project the outer lip of the near front wheel at the fitted camera, reject the back face and measure the horizontal span of its central chord at 800 × 352. The film widths are manual estimates. The last column varies only steering at that pose and gives the approximate angle that fits the observed width.
+
+| Frame | Film span, px | Projected span, px | Fitted steering | Steering inferred from width alone |
+| --- | --- | --- | --- | --- |
+| 285 | 52 | 16.6 | −18.1° | +20.2° |
+| 286 | 45 | 12.4 | −16.0° | +17.1° |
+| 287 | 37 | 8.4 | −13.9° | +13.9° |
+| 288 | 27 | 3.1 | −13.3° | +9.3° |
+
+At frame 285.6 the inner front hub moves at −0.30 m/s longitudinally and −1.33 m/s laterally in the chassis frame. The exposed outer wheel in the table is component 14. On the inner wheel, component 15, the fitted −20.52° steering angle gives a forward rolling speed of only 0.182 m/s, about 5 rpm at a 0.348 m radius. Setting the rack to neutral at the same pose and velocity would require that wheel to roll backward. In local trial fits a positive sweep changed heading relative to the environment by up to 22°. Briefly approaching neutral still cost about 8°. These trials leave the coupled steering, wheel phase and camera problem open. Refit them together and check the intermediate times before accepting any reversal.
+
+At 324 the silhouette spans 400 of 421 pixels on row 191. The 4.988% error has **zero whole-pixel margin**. One more lost pixel fails. Row 239 spans 411 of 429. Both measure the silhouette, including bodywork. Rubber changes screen dominance at 325 and the fitted rack crosses neutral around frame 327.055. On the 76 rail observations used in fitting, horizontal RMS is about 2.26 pixels. On ten separate tower-tip estimates every three frames from 288 to 315, horizontal RMS worsens from 12.70 to 15.51 pixels, with a 33.14-pixel discrepancy at 288. The passing camera observations miss this local drift.
+
+#### Ninth candidate
+
+**Structure and finish.** The upper cooling channel now turns into a deep carbon return. The lower inlet rises into the rear heel. The paired wheel covers meet a rolled engine spine and wing saddles. The diffuser has a continuous flange and a backing skin between the tunnel vanes. The red shelf contributes reflected color to the dark upper lining. Mica contrast is filtered over the projected pixel footprint and 19 ms of body motion. Inspect that the lip still separates from the lining and the flakes remain attached to the body in orbit. The final mesh has 140,134 vertices and 223,020 triangles. Each wheel sweep clears 181,500 chassis triangles. The rain sampler returns 512 contacts.
+
+**Lamp and wake.** The shoulder guide bend rises 9.5 mm. A swept black baffle shields the return between the brow and sill. In a subpixel test at frame 276 both endpoints passed 25 of 25 offsets at 800 × 352 and 9 of 9 at each of 1600 × 704 and 2400 × 1056. Worst left and right errors were 4.92% and 3.09%. Check the illuminated surface separately. In an intermediate optics trial the near-grazing bright widths at frames 144, 276 and 312 were 53, 34 and 77 pixels against 72, 35 and 94. Paired rear cores became visible again but still lacked the source’s broader spill. Keep these trial widths separate from the final measurements.
+
+The effects shader apportions smoke between the rear tires using their individual power losses. A 2 kW floor damps the split near free rolling. Reconstruct birth positions from the shared path, check the low bank moving past the rear wheel and compare the under-wing filament to the illuminated wake. The plume displacement, optical depth and shutter envelopes remain empirical. Matching event frames and occupied area does not establish local spray velocity.
+
+**Wet pavement.** The reflected aperture now accounts for the curved lip, offset lens and housing cutoff seen at shallow angles. Three samples from the reflected scene spread the brightest streak across ripples while retaining vehicle occlusion. The rear tires and tray bound the footprint of brake light scattered along the flanks. All four asphalt checks pass. Reflected pool lighting misses fall from 57 to 54 of 104 and reflection length misses from 3 to 1 of 13 compared with the eighth release. All 39 pool effects checks pass. Fifteen of 28 red pool, 27 of 73 neon, all 20 tail and all 12 hood lighting observations still exceed tolerance.
+
+For a separate check at frame 0, take mean display RGB on the road from x 404–537, y 300–349. The film reads (64, 59, 65), release eight (35, 25, 28) and this candidate (68, 55, 59). At 324 the left road at x 0–249, y 231–290 has mean red 104 against 105 in the film, up from 31. The right side at x 692–797, y 220–290 only reaches 70 against 98. The nearer foreground at x 0–253, y 292–349 overshoots at 147 against 127. The same wider return that helps the left edge can overfill a nearby wet patch.
+
+| Lighting error | Eighth | Ninth |
+| --- | --- | --- |
+| 240, reflection length | 8.89% | 2.22% |
+| 252, red pool red channel | 21.82% | 17.00% |
+| 252, first neon core | 16.12% | 21.88% |
+| 264, pool luminance | 14.90% | 15.46% |
+| 288, tail red channel | 22.93% | 19.24% |
+| 312, pool red channel | 15.39% | 12.46% |
+| 324, pool right edge | 1.92% | 2.88% |
+
+**Frozen local automated calibration.** All 331 calibration frames were present with no missing observations. The full-frame RGB diagnostic had a median of 9.121%, 95th percentile of 10.972% and maximum of 13.082%. Keep the individual regions and signed review decisive. An improvement in aggregate cannot offset the rim and force discrepancies.
+
+| Category | Failed observations | Median | 95th percentile | Largest numerical error |
+| --- | --- | --- | --- | --- |
+| Models | 0 of 153 | 2.375% | 4.601% | 4.790% canopy left edge on row 130 at frame 96 |
+| Effects | 0 of 345 | 0.000% | 3.563% | 4.878% smoke top at frame 24 |
+| Sound | 0 of 926 | 0.000% | 0.000% | 0.982% estimated A/V offset at frame 306 |
+| Physics | 0 of 62 | 2.048% | 4.611% | 4.762% wheel 15 contact row at frame 156 |
+| Camera control | 0 of 207 | 0.256% | 3.174% | 4.965% visible height at frame 276 |
+| Lighting | 371 of 651 | 6.052% | 15.401% | 21.880% first neon core at frame 252 |
+
+All 12 functional jobs passed locally. Desktop and mobile runs initially hit the 10-second scene-ready timeout during concurrent browser launches. Both passed when run separately without changing the timeout. Report cold startup and steady playback separately when repeating this check.
 
 The implementation contracts are executable and the live candidate demonstrates the full shot. Multiple checks share the same pixels, view or physical cause. Their counts cannot establish a probability of success. Visible disagreement in the body, smoke, reflections and other lighting prevents a credible claim of 95% confidence in meeting every tolerance in one pass. The release remains a work in progress until the independently verified live result clears every category. The blind set remains sealed.

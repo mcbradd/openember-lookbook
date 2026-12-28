@@ -36,6 +36,17 @@ for(let i=0;i<=15*240;i++){
 
 let effort=0,assist=0,braking=0,heat=0,positive=0
 let minimumLoad=Infinity,lowCorneringSeconds=0
+// Compare the inverse fit with a combined-slip brush. K is an assumed
+// initial slope in normal-load units per radian. Scale the tangent by
+// rolling speed with a low-speed floor, then saturate the cubic at the
+// lateral grip remaining after longitudinal thrust or braking.
+const stiffness=12
+function brush(scrub,tread,available){
+  const tangent=scrub/hypot(tread,.78)
+  const q=Math.min(1,stiffness*abs(tangent)/max(1e-12,3*available))
+  return -Math.sign(tangent)*available*(1-(1-q)**3)
+}
+let ratioSq=0,accelSq=0,yawSq=0,largeGapSeconds=0
 const cg=m=>[m.car[0]+cgForward*sin(m.yaw),m.car[2]+cgForward*cos(m.yaw)]
 let previous=pose(0),before=forces(0)
 const start=kinetic(before)
@@ -58,6 +69,7 @@ for(let i=0;i<15*hz;i++){
   check('yaw acceleration error rad/s²',abs(d.alpha-alpha),.00001,t)
   let fx=0,fz=0,moment=0,weight=0,driveW=0,frontW=0,rearLoss=0
   let pitchMoment=0,rollMoment=0
+  let deltaX=0,deltaZ=0,deltaMoment=0,deltaSq=0
   const integrate=i%substeps===0
   const end=integrate?pose((i+substeps)/hz):null
   const mid=integrate?forces((i+substeps*.5)/hz):null
@@ -91,10 +103,22 @@ for(let i=0;i<15*hz;i++){
     check(label+' shaft torque Nm',abs(torque),front?1200:1300,t)
     check(label+' positive contact W',contactW,front?1:.002,t)
     if(front){
-      // Diagnostic only. A friction circle bounds the force but does not
-      // specify a unique cornering response at every slip angle.
       const available=Math.sqrt(max(0,mu**2-(thrust/load)**2))
       if(abs(scrub)>.4 && available>.4 && abs(corner)<.05*load)lowCorneringSeconds+=step
+      // Substitute the target lateral force while holding longitudinal
+      // thrust and the other axle fixed. At speeds below 0.8 m/s leave
+      // the contact unchanged because slip direction is poorly defined.
+      if(hypot(tread,scrub)>=.8){
+        const difference=brush(scrub,tread,available)-corner/load
+        const dx=difference*load*cos(steer),dz=-difference*load*sin(steer)
+        deltaX+=dx
+        deltaZ+=dz
+        deltaMoment+=z*dx-x*dz
+        deltaSq+=.5*difference**2
+        check('front brush gap / load',abs(difference),Infinity,t)
+      }
+      check('front steering rad',abs(steer),.45,t)
+      check('front slew rad/s',abs(next.wheelSteer[j]-previous.wheelSteer[j])*hz,2,t)
       check('front rolling error m/s',abs(slip),.00001,t)
       frontW+=max(0,motorW)
     }else{
@@ -113,6 +137,11 @@ for(let i=0;i<15*hz;i++){
     heat-=contactW*step
     positive+=max(0,contactW)*step
   }
+  // Time averages span the entire shot, including the resting car.
+  ratioSq+=deltaSq*step
+  accelSq+=(deltaX**2+deltaZ**2)*step/mass**2
+  yawSq+=deltaMoment**2*step/yawInertia**2
+  if(deltaSq>.2**2)largeGapSeconds+=step
   check('rear loss error W',abs(rearLoss-d.watts),.05,t)
   check('weight error N',abs(weight-mass*g),1e-6,t)
   check('load transfer error Nm',hypot(pitchMoment,rollMoment),1e-6,t)
@@ -129,9 +158,17 @@ const energyError=effort-braking-heat-(kinetic(before)-start)
 for(const [label,v] of Object.entries(violations)){
   console.error(label,peaks[label],'time over limit (s)',v/hz)
 }
-console.log('Redline force audit at 2400 Hz',peaks,{minimumLoad,lowCorneringSeconds,
+const cornering={stiffness,rmsForceOverLoad:Math.sqrt(ratioSq/15),
+  rmsAcceleration:Math.sqrt(accelSq/15),rmsYawAcceleration:Math.sqrt(yawSq/15),largeGapSeconds}
+console.log('Redline force audit at 2400 Hz',peaks,{minimumLoad,lowCorneringSeconds,cornering,
   driveJ:effort,frontAssistJ:assist,brakingJ:braking,heatJ:heat,positiveContactJ:positive,energyErrorJ:energyError})
 assert.deepEqual(violations,{})
 assert.ok(abs(energyError)<.05,'drive, braking, heat and kinetic energy must balance')
 assert.ok(positive<.1,'positive contact work exceeded interpolation tolerance')
 assert.ok(assist>0 && assist<100000,'front axle energy budget')
+// Engineering regression budgets for this assumed response. The film
+// provides no measured tire stiffness or contact force time series.
+assert.ok(lowCorneringSeconds<.1,'high scrub with little cornering force exceeds 0.1 tire-seconds')
+assert.ok(cornering.rmsForceOverLoad<.11,'front brush RMS exceeds 0.11 normal loads')
+assert.ok(cornering.rmsAcceleration<.5,'brush substitution RMS exceeds 0.5 m/s²')
+assert.ok(cornering.rmsYawAcceleration<.55,'brush substitution RMS exceeds 0.55 rad/s²')
