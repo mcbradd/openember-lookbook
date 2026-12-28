@@ -1,7 +1,7 @@
 // All clocks are absolute. Instance IDs address regular birth times in the
 // chassis history, so scrubbing neither moves deposits nor advances an RNG.
 import {rainField} from './redline-rain.js?v=1'
-import {redlineDynamics} from './redline-motion.js?v=7'
+import {redlineDynamics} from './redline-motion.js?v=8'
 
 // The motion spline already supplies total rear heat. Split that source
 // by instantaneous wheel losses (newtons times metres per second). A
@@ -35,6 +35,7 @@ vec2 corner(){
 // The hot fraction rolls up, slowing down in the surrounding air. Each
 // instance bounds an ellipsoid in metres. Its surface is never rendered.
 const vaporVertex=`
+flat out vec3 driftPath;
 // Four 10 Hz samples per uniform. Store 4.6 s of history and one
 // sample past the current knot to interpolate fractional birth times.
 uniform vec4 axleLoss[${workSamples/4}];
@@ -260,16 +261,54 @@ void tireVapor(){
  }
  // Backtrace the visible billows into the same chassis history as the
  // volume. The surface swirls follow the tread jet, then coast in air.
- if(!fan&&!tread&&!curl){
+ if(!fan&&!tread&&!curl&&!bank){
    vec2 along=turn(pose.z)*velocity.xz;
    float rolling=smoothstep(.27,1.83,abs(along.y));
    float draft=1.-smoothstep(.25,2.7,abs(along.x));
    vec2 flow=mix(vec2(.81,-1.28),vec2(-.55,.17),burnout);
    flow=mix(flow,vec2(-.59,.58),approach)+draft*rolling*vec2(1.91,-.87);
    flow=turn(-pose.z)*flow+velocity.xz*(.91*wash-.18*approach);
-   if(bank)flow=vec2(0.);
    if(low)flow=turn(-pose.z)*(vec2(1.5,.13)*wash+vec2(2.29,.48)*approach)+velocity.xz*.40*approach;
    transport.xz=flow*age*(1.-wet);
+ }
+ // The returning wake follows the same characteristic path in both
+ // turbulence bands. The envelope moves more slowly as the air mixes.
+ // All displacements are in world metres and ages in seconds.
+ float outer=smoothstep(2.6,5.1,velocity.x)*circle;
+ float lee=approach*smoothstep(1.25,3.41,-velocity.z);
+ if(bank||curl||low){
+   float carry=1.-exp(-3.3*age);
+   float layer=bank?1.:curl?.91:.56;
+   float travel=age-carry/3.3;
+   // Integrate the decaying inlet velocity and its slower counterflow.
+   float cool=max(0.,age-.82);
+   float coast=cool-(1.-exp(-3.*cool))/3.;
+   vec3 roll=vec3(-.4458,.1919,1.8007)*travel
+            +vec3(.1839,.207,-.6439)*(1.-exp(-2.4*age))
+            -vec3(-.4255,.3253,1.3631)*coast;
+   // As the chassis unwinds, the return flow steers the recirculating
+   // layer. Couple the bank smoothly after it has left the wheel.
+   float yawRate=(history(0.).z-history(.052).z)/.052;
+   float spin=yawRate*2.1266;
+   float steering=atan(spin-.2577);
+   float slipstream=1.-cos(steering);
+   float mature=smoothstep(.81,1.44,age);
+   vec3 swept=vec3(.1124,.0433,-.1777)*sin(steering)+vec3(-.0814,.0027,-.0554)*slipstream;
+   roll+=mature*(swept+vec3(.01,.05,.3617));
+   vec3 advect=roll*outer*layer;
+   // At ground level the initial spray is entrained by the turn.
+   vec3 plume=vec3(.4911,.0691,-1.9208)*travel+vec3(.9218,.4135,-.4557)*age;
+   advect+=lee*plume*(curl?1.:.75);
+   driftPath=advect;
+   transport+=advect;
+   origin+=roll*outer*layer*.0996;
+   origin+=lee*plume*.2230;
+   radii*=1.+carry*(lee*.0419-outer*.0307);
+   if(bank)radii.xz*=1.+.2073*outer*smoothstep(.61,1.46,age);
+   if(curl){
+      origin.y-=.052*lee*carry;
+      radii.y*=1.+.2363*lee*carry;
+   }
  }
  // The first turn of the tread throws a fine film from the wet shoulder.
  // The load climbs rapidly, then the exposed tread dries out.
@@ -406,12 +445,20 @@ void tireVapor(){
  }
  response+=vec4(-.0913,.0020,.0032,.2540)*(exposed-.5)+vec4(.0216,.0260,.0228,.0514)*tail+vec4(-.2148,-.1214,-.1177,-.0678)*nearby*(1.-wet);
  dye+=response.rgb;
+ if(bank){
+   float mixed=outer*smoothstep(.56,1.45,age);
+   dye+=vec3(.76,1.,1.05)*mixed*-.019;
+   absorb*=1.+mixed*.1862;
+   radii.y*=1.+mixed*.0763;
+ }
+ if(curl)dye-=vec3(.93,1.,1.04)*.0386*lee;
  absorb*=max(.16,1.+response.a);
 }
 void main(){
  gl_Position=vec4(2.,2.,2.,1.);
  absorb=0.;
  transport=vec3(0.);
+ driftPath=vec3(0.);
  if(directed==0)lampMist();
  else if(gl_InstanceID>=12*48+20)tailMist();
  else if(gl_InstanceID>=12*48+18)returnMist();
@@ -435,6 +482,7 @@ void main(){
 `
 
 const vaporFragment=`
+flat in vec3 driftPath;
 uniform highp sampler2D opaqueDepth;
 uniform bool clipBody;
 flat in vec3 origin,radii,dye,transport;
@@ -477,7 +525,7 @@ void main(){
  float airborne=smoothstep(-.21,1.02,world.y);
  shade*=mix(1.,.493+.612*airborne+.129*(wave-.5),turn);
  float floc=smoothstep(6.96,7.47,shotTime)*(1.-smoothstep(7.8,8.44,shotTime));
- float rumple=n(world*.92+vec3(.65*wave,1.3*wave-shotTime*.8,.35*wave));
+ float rumple=n((world-driftPath)*.92+vec3(.65*wave,1.3*wave-shotTime*.8,.35*wave));
  shade*=1.+floc*(.017+1.13*(rumple-.5)-.55*(1.-smoothstep(.04,.54,world.y)));
  // The cooling bank opens into eddies as denser pockets sink.
  float grey=1.-smoothstep(.045,.16,abs(dye.r-dye.g));
@@ -714,15 +762,15 @@ void main(){
  vec3 core=vec3(.967,.128,.136)+vec3(0.,.1539,.1539)*scatter;
  core+=vec3(.3799,.0346,.0346)*mist;
  // A denser under-wing filament desaturates the narrow core.
- core+=vec3(.0372,.1594,.1594)*side;
- line=mix(line,exp(-sq(y*9.5))+1.06*exp(-sq((abs(y)-.34)*13.)),-.0557*side+.2215*scatter);
- tint.r-=side*.1506;
+ core+=vec3(.0372,.2583,.2583)*side;
+ line=mix(line,exp(-sq(y*9.5))+1.06*exp(-sq((abs(y)-.34)*13.)),-.2101*side+.2215*scatter);
+ tint.r-=side*.1014;
  tint.gb+=vec2(1.)*(-.0328*side-.0108*scatter);
  vec3 rgb=(max(vec3(0.),tint)*broad+core*line)*intensity*fade;
  // The slow sweep has more blue scatter because the traversed bank
  // is denser. The delivery from each guide remains depth-tested.
  scatter*=1.-.35*smoothstep(13.,13.54,shotTime);
- float absorption=.346*rgb.r*scatter;
+ float absorption=(.346+.1344*side)*rgb.r*scatter;
  // The near bank attenuates the lamp reflection while scattering neutral light.
  float haze=2.4483*mist*intensity*broad*fade;
  pixel=vec4(rgb+vec3(.49,.0,.0)*absorption,absorption+haze);

@@ -160,6 +160,19 @@ Round nine follows the signed eighth review. The same workers retain their assig
 | Integration, lighting and release | `gpt-6.3-astra` | Max | Refine lamp aperture, reflection spread and wet asphalt in `redline.js`. Update the specification, cache keys and four Redline previews. Verify the assembled build and stage only its files. On approval publish to Pages and verify bytes and regressions. |
 | Independent evaluation | `gpt-6.3-astra` | High | Challenge the fit using active contact forces, inertia perturbations, steering, projected widths and shaded material comparisons. Keep supplemental diagnostics separate from the original score. |
 
+Round ten keeps the existing assignments and adds one shutter study. No running worker changed model or effort. Preserve the original score, steering tests, interactions, audio and blind split.
+
+| Owner | Model | Effort | Assignment |
+| --- | --- | --- | --- |
+| Coordinator and auditor | `gpt-6.3-astra` | Ultra | Coordinate the owners and independently audit the release. Check camera and wheel evidence, surfaces, wake movement, playback and timing on Pages. No implementation. |
+| Dynamics and camera | `gpt-6.3-astra` | Max | Fit steering, contact forces, the projected rim, wheel centers and shared camera path in `redline-motion.js`. Audit power, rolling speed, brush response and sensitivity at 2,400 Hz. |
+| Coachwork | `gpt-6.3-astra` | Max | Shape the curved fenders, bonnet and inset openings in `redline-car.js`. Inspect the exposed tire shoulders throughout the maneuver, check lamp visibility and repeat the indexed wheel sweep. |
+| Layered finish | `gpt-6.3-astra` | xhigh | Refit hood, fender, glass and seal reflections to the revised curvature. Check material separation and the stability of highlights in orbit, playback and close views. |
+| Effects | `gpt-6.3-astra` | Max | Refit smoke transport and light-trail brightness in `redline-fx.js`. Compare tracked features with the film, recheck frame 312 and preserve five event times. |
+| Lighting, integration and release | `gpt-6.3-astra` | Max | Revise wet-road lighting and garage fixtures in `redline.js`. Check reflection coverage with the new viewpoint and plume. Update documentation, cache keys and previews. Test the approved build locally, then publish and verify the public resources and player. |
+| Independent evaluation | `gpt-6.3-astra` | High | Challenge the combined fit, including angle assumptions, rim exposure, guide visibility and paint. Leave validation frames closed. |
+| Shutter study | `gpt-6.2-sol` | Medium | Investigate separated motion samples at the wheel and front mounts. The trial stopped without a usable artifact. It contributed no runtime code or conclusion on feasibility. |
+
 ### Integration sequence
 
 1. Freeze the source split, shot clock, units, landmarks, component IDs and pass numbers. Capture the previous release. Write reference observations independently of the renderer.
@@ -678,5 +691,92 @@ For a separate check at frame 0, take mean display RGB on the road from x 404–
 | Lighting | 371 of 651 | 6.052% | 15.401% | 21.880% first neon core at frame 252 |
 
 All 12 functional jobs passed locally. Desktop and mobile runs initially hit the 10-second scene-ready timeout during concurrent browser launches. Both passed when run separately without changing the timeout. Report cold startup and steady playback separately when repeating this check.
+
+#### Ninth release on Pages
+
+[Release 67f315c](https://github.com/mcbradd/openember-lookbook/commit/67f315c0459deeb215f05ba83291ca29d99118c6) matched Git at all 21 public URLs. All twelve jobs passed locally and against Pages. On the first public run 1,328 of 1,333 capture hashes matched. Five shaded frames differed at 22, 23, 24, 30 and 54. Only three pixels differed by more than one code value. The maximum change in a common visual score was 0.021 percentage point, with no change in verdicts. Five repeats at each location and a second complete public run matched the local captures. The cause of the first differences remains unknown.
+
+The signed review uses the second run. All 1,333 hashes and 31 sampled player views matched. Warm Chrome playback with audio at 1904 × 838 on the RTX 4090 presented all 361 indices. The 95th percentile frame interval was 18.1 ms and the longest interval was 18.6 ms. Counts include signed judgments. The last column excludes binary judgments.
+
+| Category | Failed observations | Median | 95th percentile | Largest numerical error |
+| --- | --- | --- | --- | --- |
+| Models | 1 of 157 | 2.375% | 4.601% | 4.790% canopy left edge on row 130 at frame 96 |
+| Effects | 1 of 348 | 0.000% | 3.613% | 4.878% smoke top at frame 24 |
+| Sound | 0 of 927 | 0.000% | 0.000% | 0.921% estimated A/V offset at frame 312 |
+| Physics | 1 of 68 | 2.041% | 4.637% | 4.762% wheel 15 contact row at frame 156 |
+| Camera control | 0 of 227 | 0.265% | 3.476% | 4.965% visible height at frame 276 |
+| Lighting | 372 of 652 | 6.056% | 15.434% | 21.880% first neon core at frame 252 |
+
+The illuminated guide at 132 spanned 93 pixels against 95. The shoulder remained too sharp in front view, and the surface below the windshield ended too abruptly. The hood still missed all twelve channel checks. At 144 the smoke moved left by 3.8 pixels per frame against 4.8 in the film. At 168 the low bank moved left by 2.9 against 6.6 over four usable pairs. It cleared the foreground too quickly at 192. Steering and front force assumptions remained open despite the passing contact and timing measurements.
+
+#### Tenth review of motion and camera
+
+The new path keeps positive steering from frame 252 until about 266.22, compared with 254.55 in the ninth fit. Negative steering then persists until the catch around 327.09. The solve penalizes large departures from the assumed front tire response, weak lateral force during the transition from braking to front drive, changes under yaw-inertia perturbation and discrepancies in the projected metal rim. It retains the same mass, inertia, wheel dimensions, grip, powered front axle, control spacing and integration rates.
+
+| Supplemental measure | Ninth | Tenth |
+| --- | --- | --- |
+| High scrub with weak cornering, tire-seconds | 0.07667 | 0 |
+| Peak brush force discrepancy divided by load | 0.8322 | 0.7413 |
+| Share of squared discrepancy at frames 276–278 | 20.01% | 12.23% |
+| RMS force discrepancy divided by load | 0.08630 | 0.10067 |
+| RMS acceleration discrepancy, m/s² | 0.39336 | 0.45951 |
+| RMS yaw acceleration discrepancy, rad/s² | 0.40170 | 0.46865 |
+| Seconds above 0.2 two-tire RMS discrepancy | 0.805 | 1.213 |
+| Rim span RMS, five estimates at frames 262–273, px | 19.14 | 13.79 |
+| Rim span RMS, ten estimates at frames 281–291, px | 25.74 | 25.36 |
+| Tower horizontal RMS, ten estimates at frames 288–315, px | 15.51 | 17.30 |
+
+The short interval with almost no steering force disappears. At 277.2 the fitted lateral force rises from 0.007 to 0.100 of load, still well below the brush estimate of 0.833. Whole-shot RMS discrepancy increases. The sampled peak grip ratios are 0.83861 front and 0.83943 rear, and the minimum normal load is 1,472.5 N. With a fixed path and lateral split, changing yaw inertia by ±5% requires peak grip of 0.8593 and 0.8918 over the shot. Both exceed 0.84. The result depends on the physical assumptions.
+
+**Steering direction is an assumption.** The supplemental catch test requires negative steering from 276 through 326. The film challenges this sign at 284–287. At 285 the new −16.37° near wheel gives a projected rim span of 17.68 pixels. Neutral gives 34.4. The estimated film span is 52 ± 6. A separate perspective estimate for neutral uses projected wheel separation, the ratio of front rim height to rear tire height and the tire diameter divided by wheelbase. It gives `298 × (64 / 119) × (0.696 / 3.28) ≈ 34.0` pixels. Both estimates suggest a positive angle. Blur and uncertainty in centers, rim size and focal projection limit that inference. At 288 the fitted span is still only 3.29 against about 27. Keep the original tests intact. Before adopting a different sign, require a physically consistent path, independent scrutiny and mutation checks that catch an inverted, frozen or mistimed wheel.
+
+A **hypothetical engineering experiment** added vertical force through the mass center. At 1.65 times static load a coarse 20 Hz positive-steering trial reached a peak heading discrepancy of 0.22° at sampled anchors. The largest sampled displacement at those anchors was 0.41 m. This trial changed the acceleration envelope and omitted full brush, shaft inertia and between-sample checks. [McMurtry’s fan car](https://mcmurtry.com/mcmurtry-speirling-production-form/) illustrates how a real car can add load at low speed. The clip offers no evidence of such a system. The production model adds no fan load.
+
+**Camera between anchors.** Fit one viewpoint, lens, pan, bank and optical center to the car and scenery. In a pilot using six estimates across frames 281–287, front and rear wheel-center horizontal RMS fell from 8.38 and 17.35 pixels to 3.94 and 3.14. Rear tire height RMS reached 10.65 pixels in the revised A2 camera trial with mesh K, compared with 6.11 in the preceding H8 trial with mesh E. The geometry also changed, so the difference cannot be assigned to the camera alone. The revised camera preserves its preceding trial’s projections at 264, 276, 288 and 300. The 76 rail points used for fitting give horizontal RMS of about 2.26 pixels in both releases. Camera velocity is continuous through the close pass, but peak camera Z acceleration rose from 39.91 to 44.73 m/s² compared with the preceding trial. Review the tower drift and apparent rim angle even if all camera controls pass.
+
+#### Tenth candidate
+
+**Body and finish.** The revised fenders carry a curved shoulder farther forward while preserving the swept openings for steering. Inspect the folded edge by each vent, the canopy seal above the bonnet and the narrow reflection around the wheel lip. The lacquer uses two angled overhead rails and a moving water film. The mesh has 140,382 vertices and 223,430 triangles, with 512 rain contacts. Each wheel sweep cleared 181,910 chassis triangles. The geometric sweep tests clearance throughout the prescribed motion. Visibility still depends on lighting, exposure and view.
+
+**Road and lamps.** At an oblique angle the running light and recessed projector return two different spreads in the wet surface. The brighter core narrows where the housing clips the broader lobe. Capillary ripples disturb the reflected light along the brush direction of the asphalt. The red return now includes the rolled edges of the side intake and the lower lip of the nose. A visor over the distant tubes changes the exposed length with incidence angle. Compare the reflected pool at frame 240, the lower edge at 264, the red return at 312 and the alignment of the overhead tube at 336. The projector spread and visor response are fitted approximations.
+
+**Wake motion.** The suspended layer now carries two scales of turbulence along the same path, with the initial tire velocity giving way to a slower return flow. The wake responds to yaw as the chassis unwinds. Compare motion as well as density. In a window of three frames on each side of the indicated frame, track green-channel features with Lucas–Kanade flow. Use shared pairs from the source and both renders. Require at least ten features, at least 50% retained and a forward–backward error below one pixel in all three. The table gives median two-dimensional screen motion error in pixels per frame.
+
+| Center frame | Usable pairs | Ninth | Tenth |
+| --- | --- | --- | --- |
+| 108 | 6 | 1.74 | 1.70 |
+| 144 | 6 | 1.37 | 1.41 |
+| 168 | 3 | 4.16 | 1.80 |
+| 192 | 3 | 8.19 | 0.80 |
+| 240 | 4 | 4.74 | 2.01 |
+
+These small samples combine camera movement, illumination, occlusion and changes in apparent texture. They cannot identify a physical air velocity. The foreground at 192 remains too transparent even though its tracked features move closer to the reference.
+
+At frame 324, the full silhouette spans 401 of 421 pixels on row 191 and 411 of 429 on row 239. The first span can lose one more pixel before reaching the rejection boundary. At native resolution the left and right visible front rubber counts change from 929 and 435 at 324 to 533 and 791 at 325, then 310 and 1,383 at 326. This confirms a shift in visibility before the steering changes sign.
+
+**Frozen local automated calibration.** All 331 calibration frames were present. The 1,333 capture hashes matched the assembled pilot. The full-frame RGB diagnostic has a median of 9.157%, 95th percentile of 11.007% and maximum of 13.326%. The original scorer exits with status 1. The strict lighting requirement remains unmet.
+
+| Category | Failed observations | Median | 95th percentile | Largest numerical error |
+| --- | --- | --- | --- | --- |
+| Models | 0 of 153 | 2.375% | 4.523% | 4.790% canopy left edge on row 130 at frame 96 |
+| Effects | 0 of 345 | 0.000% | 3.447% | 4.878% smoke top at frame 24 |
+| Sound | 0 of 926 | 0.000% | 0.000% | 0.631% estimated A/V offset at frame 319 |
+| Physics | 0 of 62 | 2.058% | 4.605% | 4.762% wheel 15 contact row at frame 156 |
+| Camera control | 0 of 207 | 0.247% | 3.344% | 4.965% visible height at frame 276 |
+| Lighting | 358 of 651 | 5.541% | 14.845% | 21.640% neon red channel at frame 336 |
+
+The ninth and tenth automated comparisons use the same regions. At frame 240 the revised road covers 32.11% of the pool window against 30.55% in the film. The early trial with the revised camera and old road covered 36.21%. All 39 effects checks for the pools pass. Lighting still fails 54 of the 104 pool observations and 15 of 28 red pool observations. Hood lighting failures fall from 12 to 8 of 12. All 20 tail and 8 wing lighting checks still miss.
+
+| Selected error | Ninth | Tenth |
+| --- | --- | --- |
+| Frame 96, second neon core | 10.31% | 3.49% |
+| Frame 240, right pool edge | 7.32% | 2.44% |
+| Frame 240, reflection length | 2.22% | 4.44% |
+| Frame 252, second neon core | 7.61% | 12.14% |
+| Frame 264, bottom pool edge | 3.92% | 7.84% |
+| Frame 288, first neon core | 19.44% | 12.20% |
+| Frame 312, streak brightness | 3.72% | 1.82% |
+
+The independent reviewer cleared an incremental release. The ledge at frame 324, transparent foreground mist at 192 and the direction of the front wheel in the close pass remain visible concerns. No threshold or steering-sign requirement changed. These results do not authorize opening the blind set.
 
 The implementation contracts are executable and the live candidate demonstrates the full shot. Multiple checks share the same pixels, view or physical cause. Their counts cannot establish a probability of success. Visible disagreement in the body, smoke, reflections and other lighting prevents a credible claim of 95% confidence in meeting every tolerance in one pass. The release remains a work in progress until the independently verified live result clears every category. The blind set remains sealed.
