@@ -67,7 +67,7 @@ const shotFromHash=()=>Math.max(0,names.indexOf(location.hash.slice(1).toLowerCa
 const thumbs=$$('#strip button')
 const imagePath=()=>{
   const saved='-pass'+pass
-  return names[index]+saved+'.webp?v='+(index===3?27:21)
+  return names[index]+saved+'.webp?v='+(index===3?29:21)
 }
 const inspecting=()=>!lab.hidden
 
@@ -196,7 +196,7 @@ async function show(i,update=true,launch=false){
   sizeStage()
   if(fallback)return
   try{
-    const {createStage}=await import('./stage.js?v=28')
+    const {createStage}=await import('./stage.js?v=29')
     if(ticket!==token)return
     if(!stage)stage=createStage(canvas)
     if(!await stage.select(index)||ticket!==token)return

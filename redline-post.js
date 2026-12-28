@@ -14,6 +14,54 @@ in vec2 uv;
 out vec4 pixel;
 float luma(vec3 c){return dot(c,vec3(.282,.592,.126));}
 vec3 tap(vec2 p){return textureLod(image,p,0.).rgb;}
+uniform highp sampler2D carDepth;
+uniform mat3 basisNow,basisA,basisB;
+uniform vec3 originNow,originA,originB;
+uniform vec4 filmNow,filmA,filmB,rotation;
+uniform vec2 steering;
+vec2 locate(vec3 p,vec3 eye,mat3 view,vec4 film){
+ vec3 q=(p-eye)*view;
+ return film.xy-film.zw*q.xy/q.z;
+}
+float depth(vec2 p){return textureLod(carDepth,p,0.).r;}
+vec3 integrate(vec3 c){
+ vec2 size=vec2(textureSize(image,0));
+ float d=depth(uv);
+ if(d==1.){
+   // Extend nearby surface motion a few pixels past the silhouette so
+   // edges can sweep through the background during a stratum.
+   vec2 x=vec2(5./size.x,0.),y=vec2(0.,3./size.y);
+   d=min(min(depth(uv-x),depth(uv+x)),min(depth(uv-y),depth(uv+y)));
+   if(d==1.)return c;
+ }
+ // Invert the production projection, including its near plane, then move
+ // the visible point between the two ends of the shutter stratum.
+ vec3 ray=basisNow*vec3((uv-filmNow.xy)/filmNow.zw,-1.);
+ vec3 p=originNow+ray*(.06/(1.000125-d));
+ // Approximate each wheel by its steered cylinder. Add the tangential
+ // velocity from its measured phase change, independent of chassis travel.
+ vec3 hub=vec3(sign(p.x)*.982,.348,sign(p.z)*1.64);
+ int wheel=(p.z<0.?2:0)+(p.x<0.?1:0);
+ float a=wheel<2?steering[wheel]:0.;
+ vec3 axle=vec3(cos(a),0.,-sin(a));
+ vec3 v=p-hub;
+ float lateral=dot(v,axle);
+ vec3 r=v-lateral*axle;
+ vec3 delta=vec3(0.);
+ if(abs(lateral)<.157&&dot(r,r)<.349*.349)
+   delta=.5*rotation[wheel]*cross(axle,r);
+ vec2 drift=locate(p+delta,originB,basisB,filmB)-locate(p-delta,originA,basisA,filmA);
+ float pixels=length(drift*size);
+ if(pixels<1.)return c;
+ float taps=clamp(ceil(pixels*.5),1.,9.);
+ vec2 stepUV=drift/(taps*2.+1.);
+ vec3 sum=c;
+ for(float i=1.;i<=9.;i++){
+   if(i>taps)break;
+   sum+=tap(uv+stepUV*i)+tap(uv-stepUV*i);
+ }
+ return sum/(taps*2.+1.);
+}
 vec3 glow(float level){
  vec3 s=textureLod(image,uv,level).rgb;
  float hi=max(s.r,max(s.g,s.b));
@@ -21,7 +69,7 @@ vec3 glow(float level){
 }
 void main(){
  vec3 c=tap(uv);
- if(accumulate==1){pixel=vec4(c,1.);return;}
+ if(accumulate!=0){pixel=vec4(accumulate==2?integrate(c):c,1.);return;}
  // Along-edge filtering preserves the narrow running lights. A mild
  // cross filter also suppresses isolated sub-pixel droplet scintillation.
  vec2 texel=1./vec2(textureSize(image,0));
@@ -41,7 +89,7 @@ void main(){
  pixel=vec4(c,1.);
 }`
 
-export function createExposure(gl,batch){
+export function createExposure(gl,batch,pose){
  const {p:pipeline,u}=batch.add(vertex,fragment)
  const source=gl.createTexture(),sum=gl.createTexture(),buffer=gl.createFramebuffer()
  const extension=gl.getExtension('WEBGL_debug_renderer_info')
@@ -65,7 +113,50 @@ export function createExposure(gl,batch){
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
  }
- return (time,draw)=>{
+ // Camera basis and eye in axle coordinates. Use the same lens fit as
+ // the directed shot and follow orbit offsets throughout the exposure.
+ function camera(m,origin,basis,film,controls){
+   const {cos,sin}=Math
+   let x=m.camera[0]-m.car[0],z=m.camera[2]-m.car[2],y=m.camera[1]
+   let {pan,tilt,bank}=m
+   let lens=m.lens*Math.min(height,width*352/800)
+   const {yaw:dx=0,pitch:dy=0}=controls
+   if(dx||dy){
+     // Match arm(), angles(), basis() and lens() in redline-motion.
+     const ease=(a,b,v)=>{
+       const t=Math.max(0,Math.min(1,(v-a)/(b-a)))
+       return t*t*(3-2*t)
+     }
+     const offset=Math.hypot(dx,dy),distance=Math.hypot(x,y-.55,z)
+     const az=Math.atan2(x,z),el=Math.atan2(y-.55,Math.hypot(x,z))
+     const a=az+dx,b=Math.max(Math.asin(-.43/distance),Math.min(1.45,el-dy))
+     const keep=1-ease(.01,.73,offset)
+     pan=a+(pan-az)*keep
+     tilt=b+(tilt-el)*keep
+     bank*=keep
+     x=distance*sin(a)*cos(b)
+     z=distance*cos(a)*cos(b)
+     y=.55+distance*sin(b)
+     const d=Math.abs(cos(a-m.yaw))*2.7+Math.abs(sin(a-m.yaw))*1.16
+     const h=Math.max(0,sin(b)),extent=h*d
+     const below=(extent+.55*cos(b))/(distance-cos(b)*d+.55*h)
+     const above=(extent+.63*cos(b))/(distance+cos(b)*d-.63*h)
+     const limit=.91*height*Math.min(m.center[1]/below,(1-m.center[1])/above)
+     lens*=1-.18*ease(.06,.79,offset)
+     lens+=Math.min(0,limit-lens)*ease(.01,.26,offset)
+   }
+   const c=cos(m.yaw),s=sin(m.yaw)
+   gl.uniform3f(origin,c*x-s*z,y,s*x+c*z)
+   const cp=cos(pan-m.yaw),sp=sin(pan-m.yaw)
+   const ct=cos(tilt),st=sin(tilt),cb=cos(bank),sb=sin(bank)
+   gl.uniformMatrix3fv(basis,false,[
+     cb*cp-sb*st*sp,sb*ct,-cb*sp-sb*st*cp,
+     -sb*cp-cb*st*sp,cb*ct,sb*sp-cb*st*cp,
+     ct*sp,st,ct*cp
+   ])
+   gl.uniform4f(film,m.center[0],m.center[1],lens/width,lens/height)
+ }
+ return (time,draw,controls)=>{
    gl.activeTexture(gl.TEXTURE0)
    if(width!==gl.drawingBufferWidth||height!==gl.drawingBufferHeight){
      width=gl.drawingBufferWidth
@@ -92,10 +183,11 @@ export function createExposure(gl,batch){
    }
    gl.bindTexture(gl.TEXTURE_2D,source)
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+   const moving=shutter>0
+   let a=moving?pose(time-shutter/2):null
    for(let i=0;i<count;i++){
      const at=time+((i+.5)/count-.5)*shutter
-     if(grid)draw(at,grid[i][0]/width,grid[i][1]/height)
-     else draw(at,0,0)
+     const m=grid?draw(at,grid[i][0]/width,grid[i][1]/height):draw(at,0,0)
      gl.activeTexture(gl.TEXTURE0)
      gl.bindTexture(gl.TEXTURE_2D,source)
      gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,width,height)
@@ -103,13 +195,31 @@ export function createExposure(gl,batch){
      gl.useProgram(pipeline)
      if(count===1)break
      gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
-     gl.uniform1i(u.accumulate,1)
+     gl.uniform1i(u.accumulate,moving?2:1)
+     if(moving){
+       const b=pose(at+shutter/(2*count))
+       camera(a,u.originA,u.basisA,u.filmA,controls)
+       camera(m,u.originNow,u.basisNow,u.filmNow,controls)
+       camera(b,u.originB,u.basisB,u.filmB,controls)
+       gl.uniform4fv(u.rotation,b.wheelSpin.map((spin,j)=>spin-a.wheelSpin[j]))
+       gl.uniform2fv(u.steering,m.wheelSteer)
+       gl.activeTexture(gl.TEXTURE4)
+       gl.bindTexture(gl.TEXTURE_2D,m.opaqueDepth)
+       gl.uniform1i(u.carDepth,4)
+       gl.activeTexture(gl.TEXTURE0)
+       a=b
+     }
      if(i){
        gl.enable(gl.BLEND)
        gl.blendColor(0,0,0,1/(i+1))
        gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA)
      }
      gl.drawArrays(gl.TRIANGLES,0,3)
+     if(moving){
+       gl.activeTexture(gl.TEXTURE4)
+       gl.bindTexture(gl.TEXTURE_2D,null)
+       gl.activeTexture(gl.TEXTURE0)
+     }
      gl.disable(gl.BLEND)
      gl.bindFramebuffer(gl.FRAMEBUFFER,null)
    }

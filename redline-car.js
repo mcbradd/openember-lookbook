@@ -76,7 +76,6 @@ function lensSeat(u,depth,y){
   const [dx,,dz]=unit(cross(t,[0,1,0]))
   return [x+dx*depth,h+y,z+dz*depth]
 }
-const rearLED=t=>[mix(.318,.998,t),mix(.773,.722,t)+.014*sin(PI*t)-.041*pow(t,18),mix(-2.494,-2.348,t)-.024*sin(PI*t)]
 const width=z=>1.14-.193*fade(1.16,.62,abs(z))
 const frontFloor=x=>2.69-.185*pow(x/1.046,2.3)-.123*fade(1.028,1.136,x)
 const intake=x=>.255-.135*fade(.346,.734,x)
@@ -125,6 +124,7 @@ function shell(u,v){
   const haunch=fade(-2.334,-2.003,z)*fade(-.93,-1.93,z)
   const crown=.047*fade(.524,.815,x)*fade(1.141,.848,x)
   p[1]+=haunch*(crown+.006*fade(.742,1.14,x))
+  p[1]+=.031*fade(-2.33,-2.08,z)*fade(-1.558,-2.013,z)*fade(.56,.838,x)*fade(1.12,.872,x)
   // Roll the outer panel into its wing saddle aft of the tire.
   p[0]-=.028*fade(1.,1.14,x)*fade(-1.926,-2.095,z)
   // The rear deck turns into the endplate, leaving a recess for the
@@ -229,7 +229,9 @@ function assemble(){
       const fillet=.077*fade(1.741,2.011,z)*brow*ahead
       const trim=.012*fade(1.836,1.986,z)*fade(.386,.422,y)*fade(.715,.646,y)
       const taper=.031*fade(2.028,2.171,z)*fade(.411,.494,y)*fade(.682,.553,y)
-      const shoulder=.038*fade(1.691,1.831,z)*fade(1.992,1.869,z)*fade(.623,.695,y)
+      // A tangential fillet ahead of the arch joins the vertical
+      // wheel return to the radiused top of the removable fender.
+      const shoulder=.028*fade(1.68,1.852,z)*fade(2.046,1.867,z)*fade(.585,.684,y)
       const groove=.029*fade(1.963,2.074,z)*fade(.484,.579,y)*fade(.671,.634,y)
       const returnLip=.025*fade(1.961,2.01,z)*fade(2.113,2.036,z)*fade(.339,.418,y)*fade(.553,.494,y)
       const mouth=.029*fade(2.225,2.299,z)*fade(.492,.388,y)*fade(.351,.394,y)
@@ -331,6 +333,108 @@ function assemble(){
     for(let h=0;h<2;h++)patch(5,id,28,1,(u,v)=>p(u,v,h),.72)
     for(let i=0;i<2;i++)patch(5,id,28,1,(u,v)=>p(u,i,v),.9)
     patch(5,id,1,1,(u,v)=>p(1,u,v),.75)
+  }
+  // Closed-course underfloor package. Dimensions in this section use
+  // road height at static ride. Keep the foot, sleeve and blade separate
+  // so neither sliding member passes through the carrier at full stroke.
+  function suctionFloor(){
+    const pos=(x,y,z,ao=.76,stroke=0)=>[x,y+rideDrop,z,ao,stroke]
+    const slot=(i,j)=>i===1&&j===1
+    const at=(q,t)=>q[Math.round(t*(q.length-1))]
+    const xs=[0,.515,.635,.769],zs=[-2.225,.025,.445,2.15]
+    const sheet=(u,v,h)=>pos(at(xs,u),.045+.029*h,at(zs,v))
+    for(const h of [0,1]){
+      patch(5,10,3,3,(u,v)=>sheet(u,v,h),.72,slot)
+      patch(5,10,3,1,(u,v)=>sheet(u,h,v))
+    }
+    patch(5,10,3,1,(u,v)=>sheet(1,u,v))
+    const sill=(u,v,h)=>pos(mix(.769,1.134,u),.048+.025*h,mix(-1.198,1.191,v))
+    for(const h of [0,1]){
+      patch(5,10,1,1,(u,v)=>sill(u,v,h))
+      patch(5,10,1,1,(u,v)=>sill(u,h,v))
+    }
+    patch(5,10,1,1,(u,v)=>sill(1,u,v))
+
+    // The six-sided perimeter is 2.15 m long, 1.38 m wide. A short
+    // chamfer on each forward corner keeps it away from the wheel tub.
+    // Offset parallel faces meet on the same mitre lines at each step.
+    const seal=(d,i,y,k)=>{
+      const bevel=.018+d*(2-Math.SQRT2)
+      const half=.69+d,a=-.717-d,b=1.433+d
+      const xy=[[0,a],[half,a],[half,b-bevel],[half-bevel,b],[0,b]][i]
+      return pos(xy[0],y,xy[1],.52,k)
+    }
+    const strip=(d1,d2,h1,h2,k,material)=>{
+      const c=[[d1,h1],[d1,h2],[d2,h2],[d2,h1],[d1,h1]]
+      for(let i=0;i<4;i++){
+        const edge=(u,j)=>seal(c[j][0],Math.round(u*4),c[j][1],k)
+        bridge(material,10,4,u=>edge(u,i),u=>edge(u,i+1))
+      }
+    }
+    for(const side of [-1,1]){
+      strip(side*.006,side*.011,.028,.045,0,12)
+      strip(side*.0032,side*.0055,.018,.038,-.5,5)
+    }
+    strip(-.0028,.0028,.008,.031,-1,10)
+
+    // One path from the undertray into each lateral outlet. A 420 by
+    // 120 mm mouth with 21.5 mm internal corner radii gives 0.050 m^2.
+    const section=(u,offset=0,r=.0215)=>{
+      const f=4*u,i=Math.floor(f)%4,t=f-Math.floor(f)
+      const corner=(j,c)=>{
+        const angle=(j+c)*PI*.5
+        return [(j===0||j===3?1:-1)*(.06-r)+(r+offset)*cos(angle),
+                (j<2?1:-1)*(.21-r)+(r+offset)*sin(angle)]
+      }
+      return t<.5?corner(i,t*2):vec(corner(i,1),corner((i+1)%4,0),2*t-1)
+    }
+    // The vertical barrel admits a 210 mm axial impeller inside
+    // a 216 mm bore. Both transitions finish tangent to the barrel.
+    // The rotor/motor are concealed behind the rising elbow.
+    const riser=(u,v,r=0)=>{
+      const [d,z]=section(u,r),h=mix(.045,.246,v)
+      const round=fade(.045,.12,h)*fade(.246,.171,h)
+      const angle=u*TAU+.211*PI
+      return pos(.575+mix(d,(.108+r)*cos(angle),round),h,
+                 .235+mix(z,(.108+r)*sin(angle),round),.19+.21*v)
+    }
+    const elbow=(u,v,r=0)=>{
+      const [d,z]=section(u,r),a=v*PI*.5
+      return pos(.705-(.13-d)*cos(a),.246+(.13-d)*sin(a),.235+z,.34)
+    }
+    const outlet=(u,v,r=0)=>{
+      const [d,z]=section(u,r),x=.705+.386*v
+      return pos(x,.376+.024*fade(.731,1.091,x)-d,.235+z,.19+.31*v)
+    }
+    for(const r of [0,.0045]){
+      patch(12,6,32,16,(u,v)=>riser(u,v,r))
+      patch(12,6,32,12,(u,v)=>elbow(u,v,r))
+      patch(12,6,32,6,(u,v)=>outlet(u,v,r))
+    }
+    // Rounded mouth gasket and countersunk flange. Cut the two flat
+    // panels to meet the curved duct instead of capping the opening.
+    patch(12,6,32,3,(u,v)=>{
+      const [d,z]=section(u,.004*v)
+      return pos(1.091+.002*sin(v*PI),.400-d,.235+z,.61)
+    })
+    patch(10,10,32,1,(u,v)=>{
+      const [d,z]=section(u,.008*v,.0215*(1-v))
+      return pos(.575+d,.0448-.001*v,.235+z,.42)
+    })
+    patch(6,6,32,1,(u,v)=>{
+      const [d,z]=section(u,.011*v,.0215*(1-v))
+      return pos(.732,.376-d,.235+z,.43)
+    })
+    patch(12,6,32,2,(u,v)=>{
+      const [d,z]=section(u,.0045+.009*v)
+      return pos(1.083+.002*v,.400-d,.235+z,.57)
+    })
+    for(const dz of [-.219,.219])lock(6,pos(1.086,.4,.235+dz),[1,0,0],.0044)
+    // Internal curved turning vane on the elbow centerline.
+    patch(12,6,12,2,(u,v)=>{
+      const a=u*PI*.5
+      return pos(.705-.13*cos(a),.246+.13*sin(a),.025+.420*v,.25)
+    })
   }
   function forebody(){
     // The chine rolls downward to a low red pressure ramp. Its far side
@@ -451,8 +555,7 @@ function assemble(){
     }
     forebody()
     tray(10,1.137,.083,.020,frontFloor,2.052)
-    tray(10,.769,.077,.029,()=>2.15,-2.225)
-    tray(10,1.134,.080,.025,()=>1.191,-1.198)
+    suctionFloor()
     // Air around the wheels. The rolled edge, return, inner wall and
     // skirt share the same circular cut, including the lower opening.
     for(const end of [-1,1]){
@@ -691,10 +794,15 @@ function assemble(){
         return [mix(p[0],.717,u),p[1]-.041*u*v,p[2]+(i?1:-1)*.086*u,.48-.35*u]
       })
     }
-    patch(6,6,28,6,(u,v)=>[.731,mix(.097,.521,v),mix(-1.13,1.122,u)],.095)
+    patch(6,6,3,3,(u,v)=>{
+      const y=[.097,.348,.468,.521][Math.round(v*3)]
+      const z=[-1.13,.025,.445,1.122][Math.round(u*3)]
+      return [.731,y,z]
+    },.095,(i,j)=>i===1&&j===1)
     const duct=(u,v)=>{
       const z=mix(-.765,.71,u)
-      return [.755+.193*sin(u*PI)*(1-v)+.024*sin(v*PI),.144+.34*arc(u)*pow(1-u,.286)*v,z,
+      return [.755+.193*sin(u*PI)*(1-v)+.024*sin(v*PI),.144+.34*arc(u)*pow(1-u,.286)*v
+        -.052*fade(-.105,.012,z)*fade(.277,.042,z)*v*v,z,
         .042+.62*pow(1-v,1.09)*sin(u*PI)]
     }
     patch(1,6,30,12,duct)
@@ -716,8 +824,8 @@ function assemble(){
   }
   function canopy(){
     const center=curve([
-      [-2.33,.77,.712,.47],[-1.96,.831,.712,.498],[-1.61,.878,.708,.527],
-      [-1.27,.929,.708,.545],[-.99,.983,.703,.561],[-.74,1.035,.693,.569],
+      [-2.33,.785,.712,.476],[-1.96,.873,.712,.545],[-1.61,.934,.708,.558],
+      [-1.27,.987,.708,.572],[-.99,1.027,.703,.572],[-.74,1.061,.693,.574],
       [-.47,1.047,.691,.575],[-.23,1.0285,.677,.5743],[-.016,1.0162,.674,.5663],
       [.21,1.0328,.666,.5458],[.47,1.0282,.663,.5179],[.71,.9896,.657,.4961],
       [.923,.9436,.65,.4921],[1.127,.8255,.643,.4906],[1.43,.621,.623,.493]
@@ -737,7 +845,7 @@ function assemble(){
       const pad=.044*fade(-.62,-.028,z)*fade(.433,.016,z)*fade(.62,.047,u)
       // The cam cover rolls off the intake into the two rear haunches.
       const deck=fade(-2.302,-1.543,z)*fade(-.428,-.973,z)
-      const camber=deck*(.008+.014*fade(.18,.742,u))*fade(1.,.832,u)
+      const camber=deck*(.008+.027*fade(.18,.742,u))*fade(1.,.832,u)
       return [r*u+.046*pow(u,4)*flare+.018*deck*u,camber+pad+bow+shoulder+mix(base,roof,pow(max(0,1-pow(u,2.6321)),.539)),z]
     }
     // Rounded trailing window cut and a rolled black seal. The painted
@@ -818,13 +926,13 @@ function assemble(){
     lock(1,cap(.5,0),[.68,.73,.067],.012,true)
     // Intake, throat and two rolled side lips. Behind the scoop the
     // black dorsal vent runs between the red shoulder fillets.
-    const duct=curve([[-2.287,.825,.718,.157],[-1.923,.913,.789,.176],[-1.449,1.004,.87,.17],
-      [-1.087,1.078,.91,.164],[-.854,1.127,.97,.161],[-.56,1.154,.999,.158],
+    const duct=curve([[-2.325,.862,.718,.168],[-1.923,1.037,.789,.188],[-1.449,1.118,.87,.181],
+      [-1.087,1.154,.962,.177],[-.854,1.157,1.013,.167],[-.56,1.154,1.014,.158],
       [-.296,1.152,.992,.148],[-.11,1.155,1.009,.151],[-.015,1.149,1.011,.144]])
     const ring=(a,b,s=1)=>{
       const [z,h,l,w]=duct(b),t=(a-.5)*PI
       const sqr=x=>Math.sign(x)*pow(abs(x),.55)
-      const sink=.037*fade(.601,.925,a)*fade(.02,.113,b)*fade(.377,.308,b)
+      const sink=.013*fade(.601,.925,a)*fade(.02,.113,b)*fade(.377,.308,b)
       return [w*s*sqr(cos(t)),(l+h)*.5+(h-l)*.5*s*sqr(sin(t))-sink,z]
     }
     patch(1,3,14,12,(u,v)=>ring(u,(v*5+3)/8))
@@ -856,13 +964,13 @@ function assemble(){
   function tail(){
     // The trailing flange runs round both expansion tunnels and dips
     // into a saddle between them. The lamp panel shares the same edge.
-    const exit=x=>.401+.192*fade(.077,.306,x)-.073*fade(.705,1.01,x)-.103*fade(.944,1.134,x)
-    const setback=x=>-2.469+.106*pow(x,2)+.112*fade(.862,1.119,x)
+    const exit=x=>.397+.185*fade(.099,.345,x)-.089*fade(.666,1.032,x)-.093*fade(.931,1.134,x)
+    const setback=x=>-2.469+.106*pow(x,2)+.112*fade(.862,1.119,x)-.073*fade(.391,.15,x)
     const point=(u,v)=>{
       const p=shell(u,0),x=p[0]
       const flank=fade(.98,1.14,x)
       const corner=mix(p[2],-2.407+.135*pow(x/1.14,2),v)-.047*sin(PI*v)+.044*flank+.11*fade(.91,1.005,x)*(fade(.475,.19,v)-1+v)
-      const back=mix(p[2],setback(x),v)-.037*sin(PI*v)-.047*fade(.26,.045,x)*sin(PI*v)
+      const back=mix(p[2],setback(x),v)-.027*sin(PI*v)-.021*fade(.26,.045,x)*sin(PI*v)
       const h=mix(p[1],exit(x),v)
       const relief=.066*fade(.877,.975,x)*fade(1.119,1.047,x)*fade(.525,.635,h)
       return [x*(1-.026*v*flank),h,mix(back,corner,fade(.85,.923,x))+relief,.93-.39*v]
@@ -892,34 +1000,48 @@ function assemble(){
       const q=point(1,1)
       return [mix(q[0],1.102,u),mix(q[1],.162,v),mix(q[2],-2.056,u)]
     })
-    const bank=u=>{
-      const [x,y,z]=rearLED(u)
-      return [x,y+.036*u*u+.031*pow(u,10),z-.003]
-    }
-    // The lower strip is recessed into the outer upturn.
-    patch(6,13,30,2,(u,v)=>{
-      const [x,y,z]=bank(u)
-      return [x,y+.018-.069*v,z+.004]
-    },.48)
-    patch(1,8,30,2,(u,v)=>{
-      const [x,y,z]=bank(u)
-      return [x,y+.016+.019*v,z+.004+(.161-.132*fade(.888,.974,x))*v]
-    })
-    for(let i=0;i<2;i++){
-      rail(8,13,36,u=>{
-        const [x,y,z]=bank(u)
-        return [x-(.018-.015*pow(u,6))*i,y-(.032+.008*fade(0,.21,u))*i-.096*pow(u,28),z-.006-.018*i*pow(u,14)]
-      },.0087)
-    }
-    rail(8,13,6,u=>{const [x,y,z]=bank(0);return [x-.018*u,y-.032*u,z-.006]},.0087)
-    // The outboard light pipe returns into the endplate recess. A
-    // dark housing joins it to the back of the trailing fairing.
-    patch(6,13,4,4,(u,v)=>[.946+.014*u,.628+.154*v,-2.326+.112*u],.43)
-    const turnback=curve([
-      [.995,.610,-2.375],[1.004,.712,-2.355],[1.001,.699,-2.325],
-      [.993,.655,-2.298],[.975,.712,-2.293],[.963,.769,-2.271]
+    // Twin rear light pipes, sharing a curved carbon bed. They turn
+    // together around the quarter panel, with the lower guide recessed
+    // into the downward sweep of the tail.
+    const line=curve([
+      [.322,.774,-2.513],[.446,.777,-2.486],[.588,.778,-2.466],
+      [.71,.777,-2.437],[.822,.775,-2.403],[.903,.774,-2.381]
     ])
-    rail(8,13,30,turnback,.0095,[1,0,0])
+    const pipe=(t,i)=>{
+      const [x,y,z]=line(t)
+      return [x-.018*i,y-(.039+.002*fade(.08,.51,t))*i,z]
+    }
+    const corner=[
+      curve([pipe(1,0),[.952,.771,-2.371],[.982,.751,-2.366],[1.01,.696,-2.346],
+        [.993,.708,-2.322],[.985,.746,-2.299],[.975,.773,-2.282]]),
+      curve([pipe(1,1),[.943,.73,-2.378],[.972,.687,-2.377],[.992,.624,-2.375],
+        [.999,.652,-2.304],[.982,.68,-2.303],[.966,.735,-2.295]])
+    ]
+    const seat=(u,v)=>{
+      const [x,y,z]=line(u)
+      return [x-.02*v,y+.017-.074*v,z+.011]
+    }
+    patch(6,13,30,3,seat,.37)
+    patch(1,8,30,3,(u,v)=>{
+      const [x,y,z]=seat(u,0)
+      const [,h,b]=shell(across(x),0)
+      return [x,mix(y,h-.004,v)+.008*sin(PI*v),mix(z,b+.009,v)]
+    })
+    // The rolled heel closes each recess against the lower tail panel.
+    patch(12,13,30,3,(u,v)=>{
+      const [x,y,z]=seat(u,1)
+      return [x,y-.005*sin(v*PI),z+(.155+.049*u)*v]
+    },.37)
+    for(const i of [0,1]){
+      rail(8,13,40,u=>pipe(u,i),i?.0085:.0104)
+      rail(8,13,28,corner[i],.0085,[1,0,0])
+    }
+    rail(8,13,8,u=>vec(pipe(0,0),pipe(0,1),u),.0084)
+    rail(8,13,7,u=>vec(corner[0](1),corner[1](1),u),.0084)
+    patch(6,13,26,4,(u,v)=>{
+      const [x,y,z]=vec(corner[0](u),corner[1](u),v)
+      return [x-.012*fade(.17,.61,u),y,z+.012*fade(.743,.368,u)]
+    },.38)
     const diffuser=(x,v)=>{
       const w=pow(v,1.46)
       return [x,mix(.088,exit(x),w),mix(-2.023,setback(x)-.003,v)]
@@ -930,39 +1052,61 @@ function assemble(){
       const base=.081+(.026+.127*fade(.739,1.,x))*u*u
       return [x,mix(base,a[1],v),a[2]]
     },.41)
-    rail(1,8,46,u=>diffuser(1.051*u,1),.009)
+    // Wrap the upper skin over a small return on the rising
+    // tunnel. The splitter throws a narrow shadow just below it.
+    const sill=(u,v)=>{
+      const [x,y,z]=diffuser(1.051*u,1)
+      return [x,y+.008*cos(PI*v)-.006*v,z-.011*sin(PI*v)+.024*v*v]
+    }
+    patch(1,8,58,6,sill)
+    joint(8,58,u=>sill(u,1),.003)
     // A cambered rear plane seated into swept endplates. The outside
     // plate rolls into the rear fender, with a dark return underneath.
-    const span=1.091
-    const wing=(u,v,i)=>[span*u,1.115+.039*sin(v*PI)-.032*v-(.021+.011*sin(v*PI))*i+.019*u*u,
-      mix(-2.428,-2.086,v)+.01*u*u]
-    for(let i=0;i<2;i++)patch(i?5:1,9,12,8,(u,v)=>wing(u,v,i))
+    // The upper and pressure faces share chord stations. The curved
+    // underside reaches its low point ahead of the rear kick-up.
+    const span=1.109
+    const chord=.389
+    const rear=u=>-2.493+.015*u*u
+    const section=curve([
+      [1.143,1.131],[1.121,1.103],[1.105,1.075],[1.091,1.049],
+      [1.084,1.025],[1.084,1.023],[1.091,1.041],[1.087,1.075]
+    ])
+    const wing=(u,v,i)=>{
+      const [a,b]=section(v)
+      return [span*u,mix(a,b,i)+.005*u*u,rear(u)+chord*v]
+    }
+    // A lacquered return wraps the trailing edge. The underside
+    // forward of the bond line is exposed carbon.
+    patch(1,9,18,21,(u,v)=>wing(u,v,0))
+    patch(1,9,18,7,(u,v)=>wing(u,v/3,1))
+    patch(5,9,18,14,(u,v)=>wing(u,(1+2*v)/3,1))
+    joint(9,27,u=>wing(u,1/3,1),.0015)
     for(let j=0;j<2;j++){
-      patch(1,9,12,1,(u,v)=>wing(u,j,v))
-      rail(1,9,24,u=>wing(u,j,.38),.0068,[0,1,0])
+      patch(1,9,18,3,(u,v)=>wing(u,j,v))
+      rail(1,9,27,u=>wing(u,j,.53),j?.0054:.0045,[0,1,0])
     }
     // Height, leading edge and trailing edge of the sail. The lower
     // return follows the wheel arch. Leave a swept rebate by the lamp.
     const sail=curve([
-      [.196,-2.097,-2.118],[.248,-2.072,-2.21],[.332,-2.059,-2.253],
-      [.429,-2.049,-2.282],[.528,-2.032,-2.311],[.623,-2.016,-2.316],
-      [.743,-1.949,-2.315],[.813,-1.804,-2.338],[.865,-1.904,-2.399],
-      [.963,-1.993,-2.437],[1.098,-2.074,-2.474],[1.157,-2.134,-2.487],
-      [1.176,-2.209,-2.491]
+      [.199,-2.097,-2.12],[.248,-2.062,-2.238],[.335,-2.025,-2.321],
+      [.432,-2.011,-2.356],[.528,-1.999,-2.36],[.623,-1.977,-2.36],
+      [.696,-1.954,-2.357],[.75,-1.892,-2.352],[.816,-1.828,-2.398],[.885,-1.873,-2.453],
+      [.963,-1.958,-2.487],[1.098,-2.043,-2.548],[1.163,-2.081,-2.578],
+      [1.178,-2.179,-2.594]
     ])
     const fin=(u,v,t)=>{
       const [h,front,back]=sail(v),s=sin(PI*u)
       const roll=.001*s+.002*sin(PI*v)-.007*fade(.587,.285,h)
       const flare=fade(.225,.564,h)*fade(1.076,.783,h)
       const rim=fade(.685,1.,v)
-      return [1.115-.029*rim+.009*flare+roll-.032*t,
-        h+.007*rim*u-.04*(1.-u)*fade(.743,.815,h)*fade(.914,.815,h),
-        mix(front,back,u)+.006*t*(2*u-1)]
+      return [1.115-.008*rim+.009*flare+roll-(.032+.012*rim)*t,
+        h+rim*(.007*u+.007*s)-.04*(1.-u)*fade(.743,.815,h)*fade(.914,.815,h),
+        mix(front,back,u)+.009*t*(2*u-1)]
     }
     for(let i=0;i<2;i++){
-      patch(1,9,12,36,(u,v)=>fin(u,v,i),i?.63:1)
+      patch(1,9,12,52,(u,v)=>fin(u,v,i),i?.63:1)
       patch(1,9,12,2,(u,v)=>fin(u,i,v))
-      patch(1,9,36,2,(u,v)=>fin(i,u,v))
+      patch(1,9,52,2,(u,v)=>fin(i,u,v))
     }
     rail(1,9,24,u=>fin(u,1,.22),.005,[1,0,0])
     for(const u of [.194,.526,.862]){
@@ -971,12 +1115,12 @@ function assemble(){
     }
     // The rolled side of the saddle meets the arch before the fin
     // turns upward. Its panel gap is on the inner, shadowed face.
-    joint(9,22,u=>fin(u,.592+.011*sin(PI*u),1),.0034,[1,0,0])
+    joint(9,22,u=>fin(u,.611+.011*sin(PI*u),1),.0034,[1,0,0])
     const pylon=(u,v,i)=>{
       const foot=.061*pow(1-v,5)
-      const x=.515+.023*i+(.5-i)*(-.018*pow(1-v,4))
-      const z=mix(-2.281,-2.122,u)
-      const seat=wing(x/span,(z+2.428-.01*(x/span)**2)/.342,.61)[1]
+      const x=.248+.042*i+(.5-i)*(-.018*pow(1-v,4))-.036*v
+      const z=mix(-2.336,-2.143,u)
+      const seat=wing(x/span,(z-rear(x/span))/chord,.59)[1]
       return [x,mix(.696,seat,v),z+.22*pow(1-v,2)+foot*(2*u-1)]
     }
     for(const i of [0,1]){
@@ -996,7 +1140,7 @@ function assemble(){
         lock(9,[x+.006,y,z],[1,0,0],.0115)
       }
     }
-    for(const t of [.462,.793])panelLock(9,(u,v)=>wing(u,v,0),.477,t,.011)
+    for(const t of [.462,.793])panelLock(9,(u,v)=>wing(u,v,0),.21,t,.011)
   }
   function wheel(end){
     const id=(end>0?14:16)+(sign<0?1:0)
@@ -1141,6 +1285,14 @@ void main(){
  autoRaw=carPoint;
  autoRaw.y+=${rideDrop};
  vec3 p=carPoint,nm=carNormal;
+ // The sprung tray moves independently of the skirt's grade followers.
+ // Each vertex uses its own height above the flat road. The lower lip
+ // follows the whole correction and the telescoping sleeve follows half.
+ if(autoPart==10&&autoMask.y<0.){
+   float height=carToWorld(vec3(p.x,.008,p.z)).y;
+   float stroke=clamp((.008-height)/carBasis()[1].y,-.013,.013);
+   p.y-=autoMask.y*stroke;
+ }
  if(autoPart>=14){
    int axle=autoPart-14;
    vec3 pivot=vec3(axle%2==0?.982:-.982,${rollingRadius},axle<2?1.64:-1.64);
@@ -1279,13 +1431,22 @@ float gantry(vec3 p,vec3 V,bool glass){
    float brace=R.x+.54109+bend*(.70419-.01468*bend);
    brace+=u*(.03311-.08155*bend-.11418*v-.01625*u);
    brace+=v*(-.02279+.03343*bend-.01757*v);
-   outer=7.9*brace;
+   // The outer rail turns into the transverse bank where its
+   // ceiling support reaches the end of the bay.
+   float back=smoothstep(.15,.79,-autoWorld.z);
+   float curl=clamp(H.y+2.1,-1.1,1.05);
+   float turn=H.x+4.69991+curl*(1.802629+.945198*curl);
+   outer=mix(7.9*brace,turn,back);
  }
  float diagonal=H.x+2.59769-.28891*H.y-.0717*sq(H.y+1.)*(1.-smoothstep(1.3,2.1,abs(H.y+1.)));
  float forward=smoothstep(.625,.902,dot(eyeDir,carBasis()[2]));
- if(!glass){
+ if(glass){
+   diagonal+=.191895-.001033*clamp(H.y+1.,-2.,2.);
+ }else{
    outer-=1.04*smoothstep(1.35,1.652,p.z);
-   diagonal-=.077*smoothstep(1.323,1.606,p.z);
+   // The flange starts tangent to the windshield, then rolls
+   // into the shallow concavity at the front of the clamshell.
+   diagonal+=.182-.249*smoothstep(1.285,1.683,p.z);
  }
  float d=mix(H.x+3.46-.049*H.y,mix(diagonal,outer,edge),glass?smoothstep(.20,.45,forward):forward);
  // A bowed end panel with a rolled return at the ceiling.
@@ -1293,7 +1454,7 @@ float gantry(vec3 p,vec3 V,bool glass){
  float bow=vertical*(.17041+vertical*(.03311-.00473*vertical));
  vec2 corner=abs(vec2(H.x+bow,H.y)-vec2(1.99467,4.80934))-vec2(1.5658,1.62298);
  float frame=length(max(vec2(0.),corner))-1.23104;
- float w=glass?.045079:.060;
+ float w=glass?mix(.048048,.045079,edge):.060;
  float rail=stripe(d,w)+.026*stripe(d,w*2.49);
  float beam=mix(rail,stripe(frame,.037413)+.016094*stripe(frame,.121),overheadLight*forward);
  float end=smoothstep(-8.61,-3.71,H.y)*(1.-smoothstep(8.26,9.61,H.y));
@@ -1316,14 +1477,22 @@ vec3 canopyLight(vec3 p,vec3 V){
  float arc=stripe(sideRail,mix(.00458,.01365,railTurn));
  float shimmer=.76+.48*n(p*56.)+.29*n(p*35.);
  float side=smoothstep(.67,.855,abs(dot(V,carBasis()[0])));
- float strip=gantry(p,V,true)*(5.1-4.48*crown)*(1.-.92*side)+.091*secondary;
+ float face=dot(V,carBasis()[2]);
+ float rimKey=smoothstep(.48,.76,face)*(1.-smoothstep(.79,.99,face));
+ float skyMask=1.-.928184*smoothstep(.61,.90,side)*rimKey;
+ float strip=gantry(p,V,true)*(5.1-4.48*crown)*(1.-.92*side)*skyMask+.091*secondary;
  vec2 H=overhead(R);
  // The end of the long rail bends around the light box. The nearer
  // transverse strip follows the return on the other side of the glass.
  vec2 bend=max(vec2(.92747-H.x,5.85993-H.y),vec2(0.));
  float wall=length(bend)-1.18535;
- float end=H.x+1.85165-.08196*sq(H.y)-.04568*H.y-.01269*H.y*sq(H.y);
+ float end=H.x+1.174313+H.y*(-.128496-H.y*(.051358+.015779*H.y));
  float bridge=R.x+.617+.401*(R.z+.749);
+ // Account for the rake of the glass as the same curved rail
+ // sweeps from the upright windscreen onto the quarterlight.
+ float azimuth=R.z+.5;
+ float rake=p.z-.75;
+ float sweep=R.x+.65287-azimuth*(.24937+.40503*azimuth)+rake*(.55349-.0518*rake);
  float key=stripe(wall,.08318)*smoothstep(-1.34,-.35,H.x)*(1.-smoothstep(2.33,3.51,H.x))
      *(1.-smoothstep(7.32,8.18,H.y));
 
@@ -1332,11 +1501,16 @@ vec3 canopyLight(vec3 p,vec3 V){
  float nearFace=smoothstep(.023,.226,p.x);
  float remote=H.x+6.38199+.30731*H.y-.06711*sq(H.y);
  float farFace=1.-nearFace;
- key+=stripe(end,.08486)*smoothstep(-3.08,-1.51,H.y)*(1.-smoothstep(2.86,3.71,H.y))*nearFace;
+ key+=stripe(end,.095077)*smoothstep(-4.35,-2.83,H.y)*(1.-smoothstep(2.63,3.7,H.y))*nearFace;
  key+=stripe(remote,.035)*smoothstep(-3.3,-2.54,H.y)*(1.-smoothstep(.043,.85,H.y))*farFace;
 
- key+=stripe(bridge,.0056)*(.21+.79*nearFace)*smoothstep(.17,.26,R.y)*(1.-smoothstep(.35,.49,R.y));
- strip+=3.90525*key*side*side;
+ float wing=smoothstep(.106,.236,R.y)*(1.-smoothstep(.76,.84,R.y));
+ float sideGlass=smoothstep(.75,.935,dot(V,carBasis()[0]))*smoothstep(-.24,.025,face);
+ float narrow=.0024+.0036*(1.-smoothstep(.12,.446,R.y))+.0012*smoothstep(.63,.76,R.y);
+ float returnBeam=stripe(bridge,.0056)*(.21+.79*nearFace)*smoothstep(.17,.26,R.y)*(1.-smoothstep(.35,.49,R.y));
+ float sweepBeam=stripe(sweep,narrow)*wing*smoothstep(.45,.594,p.z);
+ key+=mix(returnBeam,.64*sweepBeam,sideGlass);
+ strip+=3.90525*key*side*side*(1.-.885959*rimKey);
 
  float trace=stripe(R.x+.81394-.60825*R.z,.00929)*smoothstep(-.032,.049,R.z)*(1.-smoothstep(.258,.344,R.z));
  strip+=1.4785*trace*(1.-side);
@@ -1356,6 +1530,14 @@ vec3 canopyLight(vec3 p,vec3 V){
  vec3 trim=vec3(.129,.0008,.0011)*shoulder*side*(.11486*jamb+.6*sill)*(.073+.927*light);
  trim+=vec3(.39,.049,.066)*stripe(railHeight+.007,.0037)*shoulder*side*(.28+.72*light);
  trim+=vec3(.052,.059,.067)*fringe*glassBase;
+ // At shallow incidence the rolled lip catches the lit fascia.
+ // The red from the fairing falls off towards the clear roof.
+ float grazing=1.-smoothstep(.032,.126,abs(dot(normalize(autoNormal),V)));
+ float corner=smoothstep(.17,.426,abs(p.x));
+ float returnSide=smoothstep(.58,.93,face)*(.36+.64*corner);
+ returnSide*=1.-.82*smoothstep(-.02,.106,V.y);
+ float crescent=returnSide*grazing*shimmer;
+ trim+=crescent*mix(vec3(.157,.124,.131),vec3(.312,.052,.065),corner);
  float ceiling=smoothstep(.12,.2,dot(V,vec3(.14,.86,0.)))*smoothstep(.55,.86,dot(V,carBasis()[2]));
  trim+=vec3(.002616,.003048,.003475)*ceiling*smoothstep(.41,.76,R.y);
 
@@ -1528,7 +1710,13 @@ vec3 automotive(vec3 p,vec3 N,vec3 V,float ao,float water){
  // reflection. The inner and outer faces reflect the same long tube.
  float camber=p.y-.548;
  float arch=x-.92803-.39576*camber-.020507*sq(camber);
- arch+=.006256*(1.-smoothstep(-.59,.18,p.x));
+ float outside=smoothstep(-.59,.18,p.x);
+ arch+=.006256*(1.-outside);
+ // Correct the crown radius and turn the press line under the lamp.
+ float riseOver=max(camber-.044,0.);
+ float dropUnder=max(-camber-.011,0.);
+ arch+=mix(-.002619,-3.404281,outside)*sq(riseOver);
+ arch+=mix(1.129933,-3.561699,outside)*sq(dropUnder);
  vec3 rollN=normalize(carBasis()*vec3(3.73594*arch*sign(p.x),1.,(.48965-.92947*camber)*sign(p.z))+.008*local+.412*ripple);
  vec3 rollR=reflect(-V,rollN);
  float coverage=smoothstep(.62,.75,x)*smoothstep(.32,.49,p.y)*flag(z,1.73,.51,.16)*mix(.074,1.,smoothstep(-1.41,.22,p.z));
@@ -1536,7 +1724,11 @@ vec3 automotive(vec3 p,vec3 N,vec3 V,float ao,float water){
  color+=vec3(.346,.027,.039)*rocker*lightRibbon(p.y-.143-.018*q.y,.009,.006);
 
  float dist=rollR.x+.45864*rollR.z+.5419;
- float bounce=lightRibbon(dist,.007044,.002);
+ float crownMask=smoothstep(.561,.728,p.y);
+ float legMask=1.-smoothstep(.437,.537,p.y);
+ float glossWidth=.007044*(1.-.337079*crownMask-.481*legMask);
+ float bounce=lightRibbon(dist,glossWidth,.002);
+ bounce*=1.-.115585*crownMask;
  float halo=lightRibbon(dist,.11,.036);
  float weight=coverage*smoothstep(.05,.63,rollR.y);
  float rake=dot(normalize(camera()-car),carBasis()[0]);
@@ -1569,7 +1761,11 @@ vec3 automotive(vec3 p,vec3 N,vec3 V,float ao,float water){
  topEdge*=1.-tall*sideLight;
  float leg=lightRibbon(corner,.0048,.002)*(.16+.84*sideLight)*tall*flag(p.z,2.105,.23,.16);
  float fade=flag(p.y,.541,.099,.085)*(.72+.28*smoothstep(.12,.67,rollR.y));
- topEdge*=1.-.54*sideLight*(1.-pitLight);
+ float endFace=sideLight*(1.-pitLight);
+ topEdge*=1.-.766*endFace;
+ leg*=1.-.298*endFace;
+ float cornerFall=mix(1.,flag(x,.986,.125,.115),endFace);
+ topEdge*=cornerFall;
  color+=arc*coverage*(vec3(1.69,.986,1.018)*(topEdge+.77*leg*fade)*sparkle+
                       vec3(.109,.003,.006)*lightRibbon(archTop,.056,.02));
  // The inboard edge above the lamp curls back into the vent.
@@ -1581,6 +1777,12 @@ vec3 automotive(vec3 p,vec3 N,vec3 V,float ao,float water){
  float sweepMask=smoothstep(.367,.526,x)*(1.-smoothstep(.681,.82,x))*flag(p.z,2.167,.113,.328);
  color+=vec3(.71,.218,.241)*lightRibbon(sweepLine,.0034,.0019)*sweepMask*(.27+.18*arc+.43*pitLight)*sparkle;
  color+=vec3(.26,.012,.014)*smoothstep(.68,.91,x)*lightRibbon(q.y-.43-.16*q.x,.025,.015)*grazing;
+ // A thin diffuser ray grazes the upper rim of the clamshell.
+ float crest=p.y-.526593+.229713*(x-.637)+3.050803*sq(x-.637)-.008481*(rollR.x-.4);
+ float catchLip=flag(x,.658,.072,.132)*flag(p.z,1.931,.16,.238);
+ catchLip*=smoothstep(.551,.675,x);
+ float edgeLight=lightRibbon(crest,.005239,.002)*catchLip*obliquity;
+ color+=vec3(1.46,.938,1.)*.443205*edgeLight*sparkle*smoothstep(.03,.47,-view.x*sign(p.x));
  float bonnet=smoothstep(1.21,1.52,p.z)*(1.-smoothstep(2.2,2.28,p.z));
 
  // Rolled upper flange of the service cover. Fit its local radius
@@ -1602,45 +1804,56 @@ vec3 automotive(vec3 p,vec3 N,vec3 V,float ao,float water){
  // reflected ray with the overhead diffuser to locate their join.
  vec2 box=overhead(bevel);
  float rail=box.y-.55675*(box.x+2.24)+2.593189;
- float joint=lightRibbon(rail,.060943,.006);
- float trim=1.-.998*joint;
+ float joint=lightRibbon(rail,.066211,.006);
+ float trim=1.-.983676*joint;
  float nearRim=smoothstep(-.036,.036,rail);
- float width=mix(.020132,.011531,nearRim);
+ float width=mix(.020259,.012038,nearRim);
  // The return has a step at the seam and is canted slightly inward.
- float stepLip=nearRim*(.003971+.1453*rail);
- float radius=width*(1.+.35271*filmWave);
+ float stepLip=nearRim*(.00533+.153282*rail);
+ float radius=width*(1.+.294194*filmWave);
  float rollEnd=clamp(rail,-.67,.58);
  float bent=d-stepLip-.00133*rollEnd-.000689*sq(rollEnd);
+ // Water gathered in the folded edge spreads the glint.
+ // Both ripples and the broad swell perturb the reflected strip.
+ float filmSlope=filmWave+0.6145*edgeWave;
+ float runnel=exp(-sq((d-.027)/.041));
+ bent+=.010783*runnel*filmSlope-.000156;
  float strip=lightRibbon(bent,radius,.0014)*exp(-sq((p.z-1.887)/.237));
  // The far brace is on the dark side of the diffuser housing.
- float brace=1.-.96971*lightRibbon(rail+.35329,.019725,.003);
+ float brace=1.-.96971*lightRibbon(rail+.352759,.017975,.003);
  float cap=exp(-sq((rail-.085573)/.028381));
- float neutral=strip*mix(2.44423*brace,1.10191*(1.+1.30399*cap),nearRim)*trim;
- float stand=lightRibbon(d+.24566-.097696*rail,.026135,.004);
+ float neutral=strip*mix(2.275683*brace,1.120042*(1.+1.30399*cap),nearRim)*trim;
+ float stand=lightRibbon(d+.24566-.097696*rail-.009389*filmSlope,.026135,.004);
  float side=1.-smoothstep(.044873-.08,.044873+.08,rail);
  float lipEdge=stand*mix(.096,1.,side);
- float rim=lightRibbon(d+.08675-.070987*rail,.035985,.003);
+ float rim=lightRibbon(d+.083983-.070987*rail,.033464,.003);
  float skirt=lightRibbon(d+.12411+.058971*rail,.044338,.006)*exp(-sq((rail+.25047)/.21079));
  float backing=lightRibbon(d-.046602,.043,.011);
  float flood=lightRibbon(d+.1356,.168,.005)*exp(-sq((rail+.111)/.26));
- float binder=lipEdge*.108928+skirt*.13657+backing*.019464+flood*.010009;
- binder+=rim*.044174*exp(-sq((rail-.119)/.116));
+ float binder=lipEdge*.110223+skirt*.133181+backing*.017967+flood*.010009;
+ binder+=rim*.05319*exp(-sq((rail-.119)/.116));
 
  // The narrow edge of the support faces the slot. Its specular
  // core falls away more rapidly across than along the seam.
- float tangent=lightRibbon(d+.1486+.12007*rail,.012163,.004);
- float heelKey=exp(-sq((rail+.082852)/.07356));
+ float tangent=lightRibbon(d+.149436+.138001*rail,.013347,.004);
+ float heelKey=exp(-sq((rail+.076411)/.064689));
  float occlusion=smoothstep(.195,.39,-d);
- binder+=.057544*tangent*heelKey;
+ binder+=.063093*tangent*heelKey;
+ // Internal reflection from the polished vertical edge of the rail.
+ float insert=lightRibbon(d+.019206+.114299*rail,.006725,.0018);
+ float latch=exp(-sq((rail+.043952)/.057538));
+ binder+=.107168*insert*latch;
  float gapShade=smoothstep(.266-.031,.266+.031,-rail);
  binder*=1.-.073*gapShade;
  neutral*=1.-.28405*lightRibbon(rail+.18001,.025,.001);
  float rear=1.-smoothstep(-.29,-.04,rail);
  color.r+=.074983*catchment*(1.-rear)*smoothstep(.036,.067,-d);
  color.gb*=1.-catchment*.013327*rear;
- color*=1.-catchment*(.43948+.32424*occlusion);
+ color*=1.-catchment*(.454616+.32424*occlusion);
  color.r+=catchment*.061044*lightRibbon(d+.21,.077,.019)*(1.-rear);
- color+=catchment*(vec3(3.21528,.986,1.)*neutral+vec3(mix(5.3579,3.57324,rear),.966,1.082)*binder)*(.839+.322*grain);
+ neutral*=1.+.231838*filmSlope;
+ binder*=1.+.105502*filmSlope;
+ color+=catchment*(vec3(3.410211,.986,1.)*neutral+vec3(mix(5.588112,3.423894,rear),.966,1.082)*binder)*(.839+.322*grain);
 
  // The narrow outer lip of the same housing is visible in the dark
  // side of the fold. The chine carries its reflection into the vent.
@@ -1689,7 +1902,8 @@ vec3 automotive(vec3 p,vec3 N,vec3 V,float ao,float water){
  float railLine=p.y-.924-.074*p.z+.053*sq(p.z)-.024*q.y;
  color+=vec3(1.,.57,.49)*roof*lightRibbon(railLine,.006,.0021)*smoothstep(.19,.46,x);
  if(autoPart==3||autoPart==9){
-    float roofLip=p.y-1.119+.14*(p.z+2.41)-.016*x*x;
+    float roofLip=autoPart==9?p.y-1.143+.39*(p.z+2.493)-.004*x*x:
+                       p.y-1.119+.14*(p.z+2.41)-.016*x*x;
     color+=vec3(1.53,.65,.58)*lightRibbon(roofLip-.007*q.z,.006,.001)*(.14+.68*grazing);
     color+=vec3(.24,.062,.079)*lightRibbon(q.y-.18-.24*q.z,.015,.012);
     if(autoPart==9){
@@ -1699,16 +1913,54 @@ vec3 automotive(vec3 p,vec3 N,vec3 V,float ao,float water){
       float turn=smoothstep(.66,.91,abs(dot(N,carBasis()[0])));
       float hem=sail*smoothstep(.53,.89,p.y);
       float tip=p.y-1.176+.018*(p.z+2.19)+.004*q.z;
-      float edge=p.z+2.428-.0078*x*x+.007*q.y;
+      float edge=p.z+2.493-.012*x*x+.007*q.y;
       float crest=lightRibbon(tip,.005,.002)*hem;
       float lip=lightRibbon(edge,.005,.002)*smoothstep(1.034,1.106,p.y);
       float sailRed=sail*(.45+.55*turn);
+      float flip=1.-smoothstep(-.82,-.28,N.y);
+      float wrap=flip*(1.-sail);
+      float line=edge-.026-.326*view.y;
+      float bridge=smoothstep(.41,.88,-view.z)*smoothstep(.014,.19,view.y);
+      float redBounce=.029+.249*bridge;
+      color=mix(color,vec3(1.,.004,.008)*redBounce,wrap);
+      color+=vec3(.75,.158,.174)*wrap*lightRibbon(line,.020,.004);
       float kick=p.y-.991+.682*(p.z+2.017)-.92*sq(p.z+2.19)+.031*q.z;
       float edgeGlow=lightRibbon(kick,.015,.004)*hem;
       color*=mix(vec3(.526,.486,.484),vec3(.674,.486,.431),sail);
       color+=vec3(.026,.0002,.0006)*sailRed*(.15+.85*smoothstep(.18,1.13,p.y));
       color+=vec3(.043,.00039,.0013)*sailRed*sat(brake)*turn*flag(p.y,.701,.249,.28);
-      color+=vec3(.647,.081,.097)*(lip+.69*crest+.28*edgeGlow)*(.46+.62*grain);
+      // The vertical sail mirrors the shadow beneath the foil. The
+      // rolled top and turned-out heel still catch the red key.
+      float side=sail*turn*smoothstep(.06,.19,view.y);
+      float topEdge=lightRibbon(p.y-1.18,.011,.001);
+      float under=smoothstep(.71,.84,p.y)*(1.-smoothstep(1.133,1.171,p.y));
+      float face=smoothstep(.34,.77,N.y)*(1.-sail);
+      float leading=smoothstep(-2.306,-2.112,p.z);
+      float stripeEdge=lightRibbon(p.z+2.307+.018*q.z,.036,.006);
+      color+=vec3(.128,.024,.027)*face*(.44+.72*stripeEdge);
+      color*=1.-.73*leading*face;
+      color*=1.-.61*(1.-face)*(1.-sail)*lightRibbon(edge,.008,.002);
+      color*=1.-side*(.36+.32*under);
+      color+=vec3(.22,.038,.047)*sail*topEdge;
+      // Light from the return falls on both cheeks of the wing foot.
+      // The inner skin sees the clear lens, the outer skin the red cowl.
+      float pool=flag(p.y,.664,.1,.275)*(1.-smoothstep(-2.383,-2.1,p.z));
+      float inner=1.-smoothstep(1.094,1.114,x);
+      // Project the clearcoat reflection ray onto the plane of
+      // the lamp crown. Its vertical extent spans both guide bends.
+      vec3 ray=q*carBasis();
+      float toward=-ray.x*sign(p.x);
+      float reach=(x-.982)/max(.1,toward);
+      vec2 at=p.yz+ray.yz*reach;
+      float crown=flag(at.x,.658,.078,.118)*flag(at.y,-2.355,.054,.085);
+      // The grain diffuses the reflection away from normal incidence.
+      float polish=smoothstep(.713,.946,abs(dot(V,N)));
+      float glint=crown*inner*smoothstep(.61,.906,toward)*polish*polish;
+      float lamp=smoothstep(.28,.73,brake)*pool*sail;
+      float collar=mix(.127*smoothstep(-.08,.5,view.z),.093,inner);
+      color+=(vec3(1.,.002,.004)*collar+vec3(1.88,.428,.485)*glint)*lamp;
+      float forward=smoothstep(.39,.897,view.z)*(1.-sail);
+      color*=1.-vec3(.677,.373,.355)*forward;
     }
     else{
       float lip=lightRibbon(p.y-1.1472+.006*q.x,.00314,.001);
@@ -1768,6 +2020,13 @@ vec3 automotive(vec3 p,vec3 N,vec3 V,float ao,float water){
     color+=vec3(.826,.066,.076)*(tube+.829*turn)*returnSide*(.48+.91*grain)*tangency;
     color+=vec3(.113,.00047,.001)*returnSide*(.49+.51*raised)*tangency;
 
+ }
+ if(autoPart==8){
+    float sill=.397+.185*smoothstep(.099,.345,x)-.089*smoothstep(.666,1.032,x)-.093*smoothstep(.931,1.134,x);
+    float lip=lightRibbon(p.y-sill+.004*q.y,.006,.002);
+    float low=smoothstep(.16,.24,p.y)*(1.-smoothstep(.611,.768,p.y));
+    color*=1.-.67*low;
+    color+=vec3(.212,.022,.032)*lip*(.29+.71*abs(view.z));
  }
  // The inner arc tapers toward the nose and curls under the headlamp.
 
@@ -1844,6 +2103,10 @@ vec3 automotive(vec3 p,vec3 N,vec3 V,float ao,float water){
  color.r+=.012*booth*raised*flag(x,0.,.362,.209)*smoothstep(1.3,1.9,p.z);
 
  float frontGlass=smoothstep(.62,.861,dot(V,carBasis()[2]));
+ // Glancing light from the rear bank fills the crown between
+ // the troughs. Its red falls away over the curved side panels.
+ float crownBounce=arc*(1.-pitLight)*flag(x,0.,.476,.12);
+ color.r+=.036*crownBounce*bonnet*raised*(.17+.87*grain);
  float cowl=smoothstep(1.21,1.43,p.z)*(1.-smoothstep(1.955,2.169,p.z))*flag(p.x,0.,.275,.123);
  float pilot=gantry(p,V,false);
  float high=smoothstep(.084,.142,V.y)*smoothstep(.73,.882,V.x);
@@ -1918,6 +2181,19 @@ vec3 automotive(vec3 p,vec3 N,vec3 V,float ao,float water){
  float micro=grain-.5;
  float peak=glint*sat(.22+2.3*sheen)*raised;
  float flowHint=mix(.25,.61,grazingKey)*wetRim;
+ // The clearest part of the lacquer is over the rolled crown. Grazing
+ // light separates the flakes that point at the rail from dark ones.
+ float crownCoat=fender*smoothstep(.554,.643,p.y)*smoothstep(1.1,1.56,p.z);
+ float facet=sat(.5+.87*(grains-.5)+1.32*micro);
+ float orientation=smoothstep(.59,.91,facet);
+ float sparkleKey=crownCoat*(1.-.54*moving)*(.5+.5*raised)*sharpness;
+ // Resolve the finer grain of the binder as its footprint grows.
+ float clear=smoothstep(.003,.0069,pixelSpan);
+ sparkleKey*=.29+.49*clear;
+ float lowLight=1.-smoothstep(.094,.314,color.g);
+ color.r*=1.+sparkleKey*lowLight*(1.37*(facet-.5)-.027);
+ color+=sparkleKey*orientation*lowLight*vec3(.142,.049,.052)*(.46+.71*sheen);
+ color*=1.+sparkleKey*(.73*micro+.84*(facet-.5))*(1.-lowLight);
  color.r*=1.+.442*returnKey*micro;
  color+=vec3(.227,.022,.037)*returnKey*peak;
  color*=1.+.78*(flowHint-.046)*returnKey;
@@ -2027,11 +2303,28 @@ void main(){
      c=ceramic*(.0005+lead*(1.-.996*cap))+vec3(.93,.012,.019)*reflection;
    }
  }else if(autoFinish==8){
-   // Both pipes carry running current. The forward-facing recesses
-   // in the end plates shield the bends of the brake emitters.
+   // Prismatic risers aim aft and shade the light pipe near its
+   // plug. At low angles, the corner sends a lobe toward the side.
+   vec3 dir=V*carBasis();
+   float end=smoothstep(.847,.931,x);
+   float side=dir.x*sign(p.x);
+   float face=smoothstep(.28,.69,-dir.z);
+   float stem=1.-smoothstep(.703,.758,y);
+   float back=smoothstep(-2.345,-2.305,z);
+   float forward=smoothstep(.694,.898,-dir.z);
+   float low=1.-smoothstep(.007,.17,dir.y)*(1.-forward);
+   float core=mix(1.,.656+.277*low,smoothstep(.71,.866,-side));
+   float stemMask=1.-(1.-low)*stem*.997;
+   float shield=1.-(1.-low)*smoothstep(.863,.972,x)*.947;
+   float upper=smoothstep(.75,.767,y);
+   float intake=.73+.27*face;
+   float corner=(.003+.997*face*mix(.59,1.,core))*(1.-.999*back);
+   float bend=mix(1.,mix(.03,1.,low)*stem+(1.-stem),end);
+   float factor=core*mix(1.,corner,end)*bend*stemMask*shield;
    float drive=.017+smoothstep(.47,.73,brake);
-   float bend=1.-.89*smoothstep(.929,1.,x);
-   c=vec3(4.8,4.3,2.8)*drive*bend+vec3(.52,.004,.002);
+   float beam=mix(.6+.32*low,1.+2.6*smoothstep(.51,.87,x),upper)*intake;
+   beam*=1.+2.6*low*end*stem;
+   c=vec3(4.8,4.3,2.8)*drive*factor*beam+vec3(.45,.002,.001)*(.038+.962*factor);
  }else{
    float ambient=.23+.65*key+.12*sat(N.y);
    bool wheel=autoPart>=14;
@@ -2116,6 +2409,7 @@ void main(){
      if(autoPart==10)c+=vec3(.025,.024,.026)*stripe(y-.102,.0021)*smoothstep(2.38,2.51,z)*(1.-smoothstep(.18,.64,abs(N.y)));
      c+=vec3(.009,.011,.012)*stripe(R.y-.21,.065);
    }
+   if(autoPart==9)c+=vec3(.016,.00011,.00033);
    if(wheel)c*=.43+.57*smoothstep(.035,.37,autoWorld.y);
    c*=ao;
  }

@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 
-const file=await readFile(new URL('../redline-motion.js',import.meta.url))
-const {redlineMotion:pose,redlineDynamics:forces}=await import('data:text/javascript;base64,'+file.toString('base64'))
+const file=await readFile(process.argv[2]||new URL('../redline-motion.js',import.meta.url))
+const {redlineMotion:pose,redlineDynamics:forces,redlineFan:fan,fanModel,carToWorld}=await import('data:text/javascript;base64,'+file.toString('base64'))
 const {abs,sin,cos,hypot,max}=Math
 const mass=1120,g=9.81,cgHeight=.40,halfTrack=.982,halfBase=1.64
 const radius=.348,yawInertia=1450,wheelInertia=1.65,mu=.84,cgForward=.235
@@ -18,6 +18,59 @@ function check(name,value,bound,t){
     lastViolation[name]=t
   }
 }
+const assisted=typeof fan==='function'
+const cop=.358,suction=.715,strokeHeight=.045
+const tireLimit=n=>assisted?mu*Math.max(1,n/4050)**(-.16):mu
+if(assisted)assert.deepEqual(fanModel,{ratio:suction,center:cop,gap:.008,on:30/24,off:26/24})
+let airJ=0,fanJ=0,preloadJ=0,batteryJ=0,active=0
+let previousTravel,previousGap
+// Independent motor and pneumatic law. Include both the energy of
+// entrained air and non-regenerative fan spin-up. Pressures in Pa.
+function supply(t,m,d){
+  if(!assisted)return {D:0,flow:0,air:0,electric:0,preload:0}
+  const law=(x,slope)=>{
+    const q=Math.max(0,Math.min(1,x))
+    return [q*q*(3-2*q),6*q*(1-q)*slope]
+  }
+  const [i,di]=law((t-9.5)*24/30,24/30),[o,doo]=law((14-t)*24/26,-24/26)
+  const ref=suction*mass*g,command=i*o,dot=di*o+doo*i
+  const area=2.15*1.38,pressure=ref*command**2/area,D=pressure*area
+  const flow=.67*7.06*.008*Math.sqrt(pressure/.6),air=1.2*flow
+  const rpm=13800*Math.sqrt(ref/(3000*area)),omega=command*rpm*Math.PI/30
+  const rotor=.008*omega*dot*rpm*Math.PI/30
+  const electric=flow*(1.25*pressure+.6*(flow/.1)**2)/(.62*.9)+max(0,rotor)/.9
+  const preload=2000*Math.min(1,4*command)
+  const f=fan(t)
+  for(const [k,v] of Object.entries({command,force:D,pressure,flow,inflow:air,omega,rotorW:rotor,electricW:electric,supportW:preload,front:D*(1+cop/halfBase)/4,rear:D*(1-cop/halfBase)/4})){
+    assert.ok(Number.isFinite(f[k])&&abs(v-f[k])<1e-7,'fan '+k+' at '+t)
+    assert.ok(abs(d.fan[k]-f[k])<1e-7,'force fan '+k+' at '+t)
+  }
+  check('fan power W',electric,24000,t)
+  check('suction N',D,7900,t)
+  check('pressure Pa',pressure,2650,t)
+  check('flow cubic m/s',flow,2.52,t)
+  check('rotor rpm',omega*30/Math.PI,13000,t)
+  check('peak jack load N',max(f.front,f.rear),4000,t)
+  const travel=[],gap=[]
+  for(const a of [1,-1])for(const x of [1,-1]){
+    travel.push(carToWorld(m,[x*halfTrack,.348,a*halfBase])[1]-.348)
+    gap.push(carToWorld(m,[x*.69,strokeHeight,cop+1.075*a])[1]-.008)
+  }
+  if(previousTravel&&D>0){
+    let volume=0
+    for(let j=0;j<4;j++){
+      check('jack stroke m',abs(travel[j]),.020,t)
+      check('seal reach m',gap[j],.053,t)
+      check('minimum seal reach m',-gap[j],-.022,t)
+      check('seal follower m/s',abs(gap[j]-previousGap[j])*hz,.050,t)
+      volume+=.0008*abs(travel[j]-previousTravel[j])*hz
+    }
+    check('jack pump input W',volume*5e6/.65,2000,t)
+  }
+  previousTravel=travel
+  previousGap=gap
+  return {D,flow,air,electric,preload}
+}
 function kinetic(d){
   let energy=mass*(d.forward**2+d.side**2)+yawInertia*d.rate**2
   for(const tire of d.tires)energy+=wheelInertia*(tire.tread/radius)**2
@@ -29,13 +82,13 @@ function kinetic(d){
 for(let i=0;i<=15*240;i++){
   const t=i/240
   for(const {load,fx,fz,tread} of forces(t).tires){
-    assert.ok(load>0 && hypot(fx,fz)<=mu*load,'contact load or grip at '+t+' s')
+    assert.ok(load>0 && hypot(fx,fz)<=tireLimit(load)*load,'contact load or grip at '+t+' s')
     assert.ok(tread>=-.00001,'reverse tread at '+t+' s')
   }
 }
 
 let effort=0,assist=0,braking=0,heat=0,positive=0
-let minimumLoad=Infinity,lowCorneringSeconds=0
+let minimumLoad=Infinity,lowCorneringSeconds=0,nearStoppedThrustSeconds=0
 // Compare the inverse fit with a combined-slip brush. K is an assumed
 // initial slope in normal-load units per radian. Scale the tangent by
 // rolling speed with a low-speed floor, then saturate the cubic at the
@@ -46,6 +99,12 @@ function brush(scrub,tread,available){
   const q=Math.min(1,stiffness*abs(tangent)/max(1e-12,3*available))
   return -Math.sign(tangent)*available*(1-(1-q)**3)
 }
+// Check the load scaling and cubic at half saturation independently.
+// A rolling speed of 1.04 with the low-speed floor gives 1.30 m/s.
+assert.ok(abs(brush(.0975,1.04,.6)+.525)<1e-12)
+assert.ok(abs(brush(-.0975,1.04,.6)-.525)<1e-12)
+assert.equal(brush(.4,1.04,.6),-.6)
+assert.equal(Math.abs(brush(1,0,0)),0)
 let ratioSq=0,accelSq=0,yawSq=0,largeGapSeconds=0
 const cg=m=>[m.car[0]+cgForward*sin(m.yaw),m.car[2]+cgForward*cos(m.yaw)]
 let previous=pose(0),before=forces(0)
@@ -64,7 +123,20 @@ for(let i=0;i<15*hz;i++){
   const lateral=c*ax-s*az,longitudinal=s*ax+c*az
   check('CG velocity error m/s',hypot(d.side-(c*vx-s*vz),d.forward-(s*vx+c*vz)),.00001,t)
   check('CG acceleration error m/s²',hypot(d.lateral-lateral,d.longitudinal-longitudinal),.00001,t)
-  check('CG acceleration m/s²',hypot(lateral,longitudinal),mu*g,t)
+  const {D,air,electric,preload}=supply(t,m,d)
+  const dragX=air*(c*vx-s*vz),dragZ=air*(s*vx+c*vz)
+  const contactX=lateral+dragX/mass,contactZ=longitudinal+dragZ/mass
+  const bx=second(previous.car[0],m.car[0],next.car[0])
+  const bz=second(previous.car[2],m.car[2],next.car[2])
+  check('midpoint to CG m/s²',hypot(c*bx-s*bz+cgForward*alpha-lateral,s*bx+c*bz-cgForward*w*w-longitudinal),.00002,t)
+  check('axle midpoint m/s²',hypot(bx,bz),Math.min(14.85,9.4+mu*D/mass),t)
+  check('CG acceleration m/s²',hypot(lateral,longitudinal),mu*(g+D/mass)+hypot(dragX,dragZ)/mass,t)
+  check('yaw acceleration rad/s²',abs(alpha),4.8,t)
+  check('yaw rate rad/s',abs(w),2.9,t)
+  let totalCapacity=0
+  airJ+=air*(vx**2+vz**2)*step
+  fanJ+=electric*step
+  preloadJ+=preload*step
   check('yaw rate error rad/s',abs(d.rate-w),.00001,t)
   check('yaw acceleration error rad/s²',abs(d.alpha-alpha),.00001,t)
   let fx=0,fz=0,moment=0,weight=0,driveW=0,frontW=0,rearLoss=0
@@ -78,7 +150,9 @@ for(let i=0;i<15*hz;i++){
     const x=j%2?-halfTrack:halfTrack,axle=front?halfBase:-halfBase,z=axle-cgForward
     const tire=d.tires[j],steer=front?m.wheelSteer[j]:0
     const {load,tread,torque}=tire
-    const norm=mass*.25*(g*(1+cgForward/axle)-cgHeight*(lateral/x+longitudinal/axle))
+    const norm=mass*.25*(g*(1+cgForward/axle)-cgHeight*(contactX/x+contactZ/axle))+.25*D*(1+cop/axle)
+    const limit=tireLimit(norm)
+    totalCapacity+=norm*limit
     const side=c*vx-s*vz+w*z,forward=s*vx+c*vz-w*x
     const along=side*sin(steer)+forward*cos(steer)
     const slip=tread-along,scrub=side*cos(steer)-forward*sin(steer)
@@ -96,19 +170,25 @@ for(let i=0;i<15*hz;i++){
     assert.ok(load>0,'wheel unloaded at '+t+' s')
     pitchMoment+=z*load+cgHeight*tire.fz
     rollMoment+=x*load+cgHeight*tire.fx
-    check(label+' grip',hypot(tire.fx,tire.fz)/load,mu,t)
+    check(label+' grip',hypot(tire.fx,tire.fz)/load,limit,t)
+    check('wheel '+j+' utilization',hypot(tire.fx,tire.fz)/(load*limit),1,t)
     check('reverse tread m/s',-tread,.00001,t)
     check('slip error m/s',max(abs(tire.slip-slip),abs(tire.scrub-scrub)),.00001,t)
     check('wheel torque error Nm',abs(torque-radius*thrust-wheelInertia*spinAccel),.02,t)
     check(label+' shaft torque Nm',abs(torque),front?1200:1300,t)
     check(label+' positive contact W',contactW,front?1:.002,t)
     if(front){
-      const available=Math.sqrt(max(0,mu**2-(thrust/load)**2))
+      const available=Math.sqrt(max(0,limit**2-(thrust/load)**2))
       if(abs(scrub)>.4 && available>.4 && abs(corner)<.05*load)lowCorneringSeconds+=step
+      // Show a limitation of the ideal front rolling constraint. Substantial
+      // thrust can coincide with sideways slip at very low tread speeds,
+      // including below the cutoff for the brush comparison.
+      if(tread<.1 && abs(thrust)>.4*load && abs(scrub)>.4)nearStoppedThrustSeconds+=step
       // Substitute the target lateral force while holding longitudinal
       // thrust and the other axle fixed. At speeds below 0.8 m/s leave
       // the contact unchanged because slip direction is poorly defined.
       if(hypot(tread,scrub)>=.8){
+        active++
         const difference=brush(scrub,tread,available)-corner/load
         const dx=difference*load*cos(steer),dz=-difference*load*sin(steer)
         deltaX+=dx
@@ -122,7 +202,7 @@ for(let i=0;i<15*hz;i++){
       check('front rolling error m/s',abs(slip),.00001,t)
       frontW+=max(0,motorW)
     }else{
-      const response=mu*load/hypot(slip,scrub,.78)
+      const response=limit*load/hypot(slip,scrub,.78)
       check('rear tire law error N',hypot(corner+scrub*response,thrust-slip*response),.01,t)
       rearLoss-=contactW
     }
@@ -143,10 +223,17 @@ for(let i=0;i<15*hz;i++){
   yawSq+=deltaMoment**2*step/yawInertia**2
   if(deltaSq>.2**2)largeGapSeconds+=step
   check('rear loss error W',abs(rearLoss-d.watts),.05,t)
-  check('weight error N',abs(weight-mass*g),1e-6,t)
-  check('load transfer error Nm',hypot(pitchMoment,rollMoment),1e-6,t)
-  check('force error N',hypot(fx-mass*lateral,fz-mass*longitudinal),.002,t)
+  check('weight error N',abs(weight-mass*g-D),1e-6,t)
+  check('load transfer error Nm',hypot(pitchMoment-(cop-cgForward)*D,rollMoment),1e-6,t)
+  check('force error N',hypot(fx-mass*lateral-dragX,fz-mass*longitudinal-dragZ),.002,t)
   check('yaw moment error Nm',abs(moment-yawInertia*alpha),.002,t)
+  check('force divided by capacity',hypot(fx,fz)/totalCapacity,1,t)
+  if(assisted&&D>1000){
+    check('assisted force divided by capacity',hypot(fx,fz)/totalCapacity,.98,t)
+  }
+  const draw=driveW/.93+electric+preload
+  check('electric kW',draw/1000,178,t)
+  batteryJ+=draw*step
   check('drive kW',driveW/1000,150,t)
   check('front assist kW',frontW/1000,20,t)
   assist+=frontW*step
@@ -154,15 +241,20 @@ for(let i=0;i<15*hz;i++){
   previous=next
   before=after
 }
-const energyError=effort-braking-heat-(kinetic(before)-start)
+const energyError=effort-braking-heat-airJ-(kinetic(before)-start)
 for(const [label,v] of Object.entries(violations)){
   console.error(label,peaks[label],'time over limit (s)',v/hz)
 }
-const cornering={stiffness,rmsForceOverLoad:Math.sqrt(ratioSq/15),
+const cornering={stiffness,active,aboveCut:Math.sqrt(2*ratioSq*hz/active),rmsForceOverLoad:Math.sqrt(ratioSq/15),
   rmsAcceleration:Math.sqrt(accelSq/15),rmsYawAcceleration:Math.sqrt(yawSq/15),largeGapSeconds}
-console.log('Redline force audit at 2400 Hz',peaks,{minimumLoad,lowCorneringSeconds,cornering,
-  driveJ:effort,frontAssistJ:assist,brakingJ:braking,heatJ:heat,positiveContactJ:positive,energyErrorJ:energyError})
+console.log('Redline force audit at 2400 Hz',peaks,{minimumLoad,lowCorneringSeconds,nearStoppedThrustSeconds,cornering,
+  batteryJ,fanJ,preloadJ,airJ,driveJ:effort,frontAssistJ:assist,brakingJ:braking,heatJ:heat,positiveContactJ:positive,energyErrorJ:energyError})
 assert.deepEqual(violations,{})
+assert.ok(abs(batteryJ-effort/.93-fanJ-preloadJ)<.00001,'electrical accounting error')
+if(assisted){
+  assert.ok(fanJ>50000&&fanJ<62000,'fan energy budget')
+  assert.ok(cornering.aboveCut<.08,'active contact brush gap')
+}
 assert.ok(abs(energyError)<.05,'drive, braking, heat and kinetic energy must balance')
 assert.ok(positive<.1,'positive contact work exceeded interpolation tolerance')
 assert.ok(assist>0 && assist<100000,'front axle energy budget')

@@ -1,9 +1,9 @@
 import {rainSurface} from './redline-rain.js?v=1'
 import {createSpace,createProgramBatch} from './space.js?v=11'
-import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=8'
-import {carLayer, roofContacts} from './redline-car.js?v=11'
-import {fxLayers} from './redline-fx.js?v=10'
-import {createExposure} from './redline-post.js?v=3'
+import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=9'
+import {carLayer, roofContacts} from './redline-car.js?v=12'
+import {fxLayers} from './redline-fx.js?v=11'
+import {createExposure} from './redline-post.js?v=4'
 
 // World coordinates are metres. The garage and the motorway are deliberately
 // oblique to each other. All cameras, including the one below the road, use
@@ -330,22 +330,22 @@ vec3 garageColor(vec3 p,vec3 dir){
  // the dark outer recess. Account for parallax at glancing angles.
  float wing=1.-smoothstep(-23.,-21.,p.x);
  float bend=clamp((p.x+10.)*.07,-1.,1.);
- vec3 emitter=p+dir*(-.038*bend)/min(-.01,dot(dir,apronNormal));
+ vec3 emitter=p+dir*(-.038*(bend+wing))/min(-.01,dot(dir,apronNormal));
  // At the long end of the channel a visor obscures the leading edge
  // of the tube below the lip. The upper wall occludes it from above.
  float lower=smoothstep(.048,.083,dir.y);
  float upper=smoothstep(.077,.104,dir.y);
  float yawEnd=1.-smoothstep(-17.,-14.,p.x);
- emitter.x+=.054*bend-.0029+(.052+.068*lower)*wing+.0935*upper;
- emitter.x+=yawEnd*(.028-.222*lower+.095*upper);
- emitter.y+=.00037-.00118*bend+(.00296-.00069*upper)*yawEnd+.00056*wing;
+ emitter.x+=.035*bend-.0029+(.077+.095*lower+.034*upper)*wing+.126*upper;
+ emitter.x+=yawEnd*(.028-.222*lower+.153*upper);
+ emitter.y+=.00141-.00118*bend+(.00046-.00069*upper)*yawEnd-.0027*wing;
  float edge=tube(emitter).x;
- float radius=length(vec2(max(0.,edge-.00487-.0104*yawEnd-.00542*wing-.0271*lower),emitter.y-railHeight+.00497*emitter.x+.0079));
+ float radius=length(vec2(max(0.,edge-.0144-.00555*yawEnd-.0281*wing-.0441*lower),emitter.y-railHeight+.00497*emitter.x+.0079));
  float glowRadius=length(vec2(edge,emitter.y-railHeight+.00497*emitter.x));
- float shoulder=exp(-sq(glowRadius*3.147));
- float centerGlow=exp(-sq(glowRadius*8.52));
+ float shoulder=exp(-sq(glowRadius*2.976));
+ float centerGlow=exp(-sq(glowRadius*8.245));
  c+=gain*red*dirt*(.024*exp(-d*.7)+.165*shoulder+.988*centerGlow);
- c+=gain*vec3(3.338,.866,.889)*(1.-smoothstep(.01043,.0414,radius));
+ c+=gain*vec3(3.16,.882,.873)*(1.-smoothstep(.00723,.0404,radius));
  c+=vec3(.025,.004,.006)*gain*exp(-sq((p.y-.77)*.79))*sq(grime);
  return c;
 }
@@ -392,8 +392,8 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
    if(facing<.01)continue;
    // The louver hides the return at each end from the road surface.
    float nearSide=smoothstep(-.7,1.4,side*inCar.x);
-   vec3 p=carToWorld(front?vec3((.482-(.034+.073*distant)*nearSide)*side,.311,2.534):vec3(.293*side,.699,-2.458));
-   vec3 b=carToWorld(front?vec3((.988+.079*sideView*(1.-nearSide))*side,.365,2.305):vec3(.99*side,.667,-2.353));
+   vec3 p=carToWorld(front?vec3((.482-(.034+.073*distant)*nearSide)*side,.311,2.534):vec3(.313*side,.7225,-2.513));
+   vec3 b=carToWorld(front?vec3((.988+.079*sideView*(1.-nearSide))*side,.365,2.305):vec3(0.972*side,0.706,-2.368));
    float rake=sideView*(1.-nearSide);
    float skim=pool*smoothstep(.44,.75,abs(lateralRatio))*nearSide;
    float grazing=pool*nearSide*sideView*(1.-approach);
@@ -426,10 +426,10 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
      outer+=.005*lipView-.002*upperView;
      inner+=.029*sideWet+.036*returnView-.008*approach;
      outer+=.044*sideWet-.024*crossFall;
-     inner+=.0016*obliqueFar-.081*crossFall-.0024*upperCenter;
-     inner+=.014*direct-.024*nearLip+.019*overhang-.010*curl;
-     outer-=.0011*obliqueFar+.050*crossFall-.0015*upperCenter;
-     outer+=.016*direct-.016*nearLip+.025*overhang+.037*curl;
+     inner-=.00158*obliqueFar+.0901*crossFall+.0024*upperCenter;
+     inner+=.0033*direct-.0553*nearLip+.019*overhang-.010*curl;
+     outer-=.0011*obliqueFar+.0924*crossFall-.0015*upperCenter;
+     outer+=.00465*direct+.00288*nearLip+.025*overhang+.037*curl;
      p.xz+=axleBasis()[0].xz*side*inner;
      b.xz+=axleBasis()[0].xz*side*outer;
    }
@@ -488,11 +488,11 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
      float lightStrip=obliqueFar*running;
      dy+=-.00014*lightStrip-.0013*obliqueFar+.0002*face;
      blur*=1.+.0052*lightStrip-.006*face;
-     blur*=1.+.176*direct+.016*overhang+.082*crossFall-.090*obliqueFar+.066*nearLip;
-     dy+=-.0061*direct-.0035*nearLip+.0152*overhang+.0008*obliqueFar+.0025*curl;
+     blur*=1.+.106*direct+.016*overhang+.082*crossFall-.090*obliqueFar+.100*nearLip;
+     dy+=.0038*crossFall-.00536*direct-.00359*nearLip+.0152*overhang+.0008*obliqueFar+.0025*curl;
      dy-=.001*upperCenter;
      tilt+=.00244*face-.00125*crossFall+.0012*upperCenter+.00031*obliqueFar;
-     tilt+=.00126*nearLip+.00405*curl;
+     tilt+=.0012*direct-.000685*nearLip+.00405*curl;
      tilt-=(.00191*running+.00015)*obliqueFar+.00178*face;
      dy-=(2.*h-1.)*tilt;
      sideError-=(.00045+.00065*approach)*side*clamp(dy/blur,-2.,2.);
@@ -507,7 +507,7 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
    float ends=smoothstep(0.,.16,min(h,1.-h));
    if(front){
      float scatter=.54+.22*pool+.46*approach+.045*sideWet-.152*distant;
-     dy+=blur*(facets.x*.454*scatter-.475*face*facets.y);
+     dy+=blur*(facets.x*(.454-.0592*crossFall+.0475*obliqueFar)*scatter-(.475*face+.336*nearLip)*facets.y);
      sideError+=.0043*facets.y*scatter;
      blur*=.76+.24*ends;
    }
@@ -528,7 +528,7 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
      gain+=(2.*h-1.)*(.434*sideView+.509*approach+.185*lowFar+.42*high+.061*returnView);
      gain+=.096*lipView-.230*pool*headOn-.282*upperView;
      gain+=.063*upperCenter-.017*face-.36*nearSide*running*sideView;
-     gain+=(2.*h-1.)*(.18*obliqueFar+.314*face+.204*crossFall);
+     gain+=(2.*h-1.)*(.18*obliqueFar+.314*face-.076*crossFall+.365*direct+.70*nearLip);
      power*=exp(clamp(gain,-2.,1.97))*(1.+1.42*corner)*(1.-.96*rake*profile);
      // Smooth water returns a broken image of the aperture. Between
      // the specular grains the same footprint receives diffuse light.
@@ -544,15 +544,15 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
      spot*=mix(1.,smoothstep(.03,.5,spot),running+.36*profile*highFar);
      // The projector is recessed behind the running strip. At a grazing
      // viewing angle the lip clips its broad skirt and reveals the core.
-     float focus=1.71*crossFall+.341*curl+.072*direct+.12*upperCenter;
+     float focus=1.71*crossFall+.341*curl+.173*direct+.12*upperCenter+.268*nearLip;
      float width=1.95+.72*crossFall+.25*curl;
-     float aim=.39-.327*crossFall-.096*curl;
+     float aim=.39-.327*crossFall-.096*curl-.022*direct;
      float beam=exp(-sq(sideError*325.)-sq((dy-aim*blur)*width/blur));
      spot=spot*(1.-.43*focus)+beam*focus*2.27;
      spot*=1.+(.41*crossFall+.101*obliqueFar+.21*curl)*(2.*h-1.);
-     power*=1.+.112*curl+.019*face;
+     power*=1.+.112*curl+.019*face-.046*nearLip;
      spot*=1.+(2.*h-1.)*((.059*running+.024)*obliqueFar+.234*face);
-     spot*=max(.06,1.+facets.x*((.051-.441*running)*obliqueFar-.483*face));
+     spot*=max(.06,1.+facets.x*((.051-.441*running)*obliqueFar-.483*face-.39*nearLip));
      // The projecting lip shades the light reflected just under
      // the outer tip. Keep it on the guide as the camera swings past.
      spot*=1.-.44*nearLip*smoothstep(.70,1.,h);
@@ -846,9 +846,9 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  grooves*=.018+.94*smoothstep(.78,1.26,eyePos.y)*smoothstep(.061,.168,-dir.y);
  // The innermost groove catches the direct beam and cuts a thinner
  // dark line through its reflection at intermediate angles.
- float crease=slit(ring+dot(rut,vec2(-.017,.099))-3.419,.064,.035);
+ float crease=slit(length(p.xz-vec2(-2.522,.735))-3.687,.0402,.035);
  float cut=smoothstep(.085,.136,a)*smoothstep(.53,.813,eyePos.y)*(1.-smoothstep(.85,1.19,eyePos.y));
- grooves=max(grooves,crease*cut*.77);
+ grooves=max(grooves,crease*cut*1.03);
  float shadowCut=smoothstep(.068,.32,c.r);
  float rutStrength=1.-.716*smoothstep(.02,.32,c.r-c.g)*smoothstep(1.55,2.15,eyePos.y);
  c*=1.-grooves*rutStrength*clamp((.32+.21*ripple+.87*shadowCut)*(.67+.63*damp),.085,.89);
@@ -971,7 +971,7 @@ export async function createRedline(gl,field){
  }))
  const batch=createProgramBatch(gl)
  const render=createSpace(gl,field,layers,batch)
- const expose=createExposure(gl,batch)
+ const expose=createExposure(gl,batch,redlineMotion)
  await batch.finish()
  return (time,x,y,pass,energy,controls={})=>{
    const {shot=-1,tap}=controls
@@ -986,7 +986,10 @@ export async function createRedline(gl,field){
      render(clock,x,y,view,energy,controls)
    }
    if(pass!==0&&pass!==3)return sample(shot,pass)
-   expose(shot,(at,sx,sy)=>sample(at,0,sx,sy))
+   expose(shot,(at,sx,sy)=>{
+     sample(at,0,sx,sy)
+     return motion
+   },controls)
    // Resolve the entire lit exposure before clipping the clay layer. The
    // right side therefore has exactly the same neighbours as pass zero.
    if(pass===3){

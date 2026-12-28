@@ -5,8 +5,8 @@ import {readFile} from 'node:fs/promises'
 
 // The production modules target browsers. Load the same source as ESM on
 // Node versions that treat .js as CommonJS outside a package.
-const file=await readFile(new URL('../redline-motion.js',import.meta.url))
-const {redlineMotion:pose,carToWorld,axleToWorld}=await import('data:text/javascript;base64,'+file.toString('base64'))
+const file=await readFile(process.argv[2]||new URL('../redline-motion.js',import.meta.url))
+const {redlineMotion:pose,carToWorld,axleToWorld,redlineFan:fan}=await import('data:text/javascript;base64,'+file.toString('base64'))
 const {abs,sin,cos,hypot,max}=Math
 const radius=.348,halfTrack=.982,halfBase=1.64,hz=120
 const samples=Array.from({length:15*hz+1},(_,i)=>pose(i/hz))
@@ -38,7 +38,10 @@ for(let i=1;i<samples.length-1;i++){
   const alpha=abs(n.yaw+p.yaw-2*m.yaw)*hz*hz
   peak.acceleration=max(peak.acceleration,a)
   peak.yawAcceleration=max(peak.yawAcceleration,alpha)
-  limit(a<9.4 && alpha<4.8,'discontinuity or excessive acceleration',t)
+  // 9.4 remains in force without suction. Test the assisted excursion
+  // against both a ramped allowance and the independent full force check.
+  const pressureAllowance=fan ? .84*fan(t).force/1120 : 0
+  limit(a<Math.min(14.85,9.4+pressureAllowance) && alpha<4.8,'discontinuity or excessive acceleration',t)
   limit(forward>=-.001 && abs(w)<2.9,'travel direction or spin rate',t)
   limit(m.slip>=0 && m.slip<=1,'unbounded tire emissions',t)
   if(t>=12 && t<=13)limit(speed>3 && forward>2,'pivoting about a stationary chassis',t)

@@ -1,105 +1,34 @@
-// Supplemental engineering checks for the close pass. No film, reference
-// labels or fitness scores are loaded. Uses the modules served by SITE.
+// Supplemental engineering checks for the close pass using the modules
+// served by SITE. The tests use coarse rim measurements and no film files.
 const assert=require('node:assert/strict')
 const {createHash}=require('node:crypto')
 const {chromium}=require('playwright')
 const site=new URL(process.env.SITE||'http://127.0.0.1:8241/')
-const frames=Array.from({length:61},(_,i)=>276+i).filter(f=>f%12!==7)
+const {frames,validateMotion,validateCatch,challenge,rimMarks}=require('./redline-catch-checks.cjs')
 
-function validateMotion(rows){
-  assert.deepEqual(rows.map(r=>r.frame),frames)
-  const peak={phaseRate:[0,0,0,0],steerRate:[0,0],speed:0,yawRate:0}
-  let previous
-  for(const [i,r] of rows.entries()){
-    const f=r.frame
-    assert.equal(r.spin.length,4)
-    assert.equal(r.steer.length,2)
-    assert([...r.spin,...r.steer,...r.car,r.yaw].every(Number.isFinite),'Invalid motion '+f)
-    for(const [j,angle] of r.steer.entries()){
-      // The image changes dominant tire while both road wheels still point
-      // toward -X. Only constrain the sign outside the transition interval.
-      assert(Math.abs(angle)<.45,'Steering lock '+j+' at '+f)
-      if(f<=326)assert(angle<0,'Missing negative steering '+j+' at '+f)
-      if(f>=328)assert(angle>0,'Missing positive steering '+j+' at '+f)
-    }
-    if(!i)continue
-    const p=rows[i-1],dt=(f-p.frame)/24
-    const rate=r.spin.map((a,j)=>(a-p.spin[j])/dt)
-    const velocity=r.car.map((a,j)=>(a-p.car[j])/dt)
-    const speed=Math.hypot(...velocity),yawRate=(r.yaw-p.yaw)/dt
-    assert(speed>0&&speed<6&&Math.abs(yawRate)<2.9,'Chassis discontinuity at '+f)
-    peak.speed=Math.max(speed,peak.speed)
-    peak.yawRate=Math.max(Math.abs(yawRate),peak.yawRate)
-    for(const [j,w] of rate.entries()){
-      // Unwrapped radians. All wheels roll forward on this interval.
-      // A mean or a nonnegative lower bound would admit one stuck tire.
-      assert(w>0&&w<60,'Invalid phase rate for '+(14+j)+' at '+f)
-      peak.phaseRate[j]=Math.max(peak.phaseRate[j],w)
-    }
-    for(const [j,a] of r.steer.entries()){
-      const slew=Math.abs(a-p.steer[j])/dt
-      assert(slew<2,'Steering discontinuity '+j+' at '+f)
-      peak.steerRate[j]=Math.max(peak.steerRate[j],slew)
-    }
-    if(previous){
-      // Secants are centered on the interval. Account for skipped frames.
-      const step=(dt+previous.dt)/2
-      assert(Math.hypot(...velocity.map((v,j)=>v-previous.velocity[j]))/step<9.4,
-        'Acceleration discontinuity at '+f)
-      assert(Math.abs(yawRate-previous.yawRate)/step<4.8,'Yaw discontinuity at '+f)
-      for(const [j,w] of rate.entries())
-        assert(Math.abs(w-previous.rate[j])/step<180,'Phase discontinuity for '+(14+j)+' at '+f)
-    }
-    previous={velocity,yawRate,rate,dt}
-  }
-  return peak
-}
-
-function validateCatch(catchRows){
-  assert.deepEqual(catchRows.map(r=>r.frame),[323,324,325,326])
-  for(const {frame,rubber,full} of catchRows){
-    for(const pair of [rubber,full]){
-      const [left,right]=pair
-      assert(left.count>0&&right.count>0&&left.x<right.x,'Wheel visibility at '+frame)
-      assert(frame<=324?left.count>right.count:right.count>left.count,
-        'Wrong screen dominance at '+frame)
-    }
-  }
-}
-
-function challenge(rows,catchRows){
-  const rejected=[]
-  function reject(name,change,reason){
-    const copy=structuredClone(rows)
-    change(copy)
-    assert.throws(()=>validateMotion(copy),reason,name)
-    rejected.push(name)
-  }
-  for(let j=0;j<4;j++){
-    reject('freeze '+(14+j)+' from 288',copy=>{
-      const phase=copy.find(r=>r.frame===288).spin[j]
-      for(const r of copy)if(r.frame>288)r.spin[j]=phase
-    },/Invalid phase rate/)
-  }
-  reject('zero steering through 336',copy=>{
-    for(const r of copy)if(r.frame>=288)r.steer=[0,0]
-  },/Missing negative steering/)
-  reject('chassis jump',copy=>{copy.find(r=>r.frame===300).car[0]+=1},/Chassis discontinuity/)
-  for(const key of ['full','rubber']){
-    const copy=structuredClone(catchRows)
-    copy.at(-1)[key][0].count=copy.at(-1)[key][1].count+1
-    assert.throws(()=>validateCatch(copy),/Wrong screen dominance at 326/)
-    rejected.push('lost '+key+' persistence')
-  }
-  return rejected
-}
-
-async function probe(indices){
+async function probe({indices,fault=''}){
   const html=await (await fetch('./')).text()
   const app=await (await fetch(html.match(/site\.js\?v=\d+/)[0])).text()
   const {createStage}=await import('./'+app.match(/stage\.js\?v=\d+/)[0])
   const canvas=document.createElement('canvas')
   const W=canvas.width=800,H=canvas.height=352
+  // Test-only GLSL substitutions affect the actual isolated pivot, after
+  // all original CPU and uniform uploads. The control shader is untouched.
+  let substitutions=0
+  if(fault){
+    const prototype=WebGL2RenderingContext.prototype
+    const original=prototype.shaderSource
+    prototype.shaderSource=function(shader,source){
+      const pivot=/mat2\s+pivotYaw\s*=\s*turn\(wheelSteer\[axle\]\)\s*;/
+      if(pivot.test(source)){
+        substitutions++
+        const expr={stuck:'0.225',invert:'-wheelSteer[axle]',ignored:'0.',tiny:'0.224+0.0001*wheelSteer[axle]'}[fault]
+        if(!expr)throw Error('Unknown fault')
+        source=source.replace(pivot,'mat2 pivotYaw=turn((axle==0 && shotTime*24.>283.5 && shotTime*24.<287.5)?('+expr+'):wheelSteer[axle]);')
+      }
+      return original.call(this,shader,source)
+    }
+  }
   const stage=createStage(canvas),gl=canvas.getContext('webgl2')
   const names=new WeakMap(),locate=gl.getUniformLocation.bind(gl)
   gl.getUniformLocation=(program,name)=>{
@@ -109,7 +38,9 @@ async function probe(indices){
   }
   if(!await stage.select(3))throw Error('Selection failed')
   const url=performance.getEntriesByType('resource').find(r=>r.name.includes('redline-motion.js')).name
-  const {redlineMotion}=await import(url)
+  const {redlineMotion,redlineFan}=await import(url)
+  const assisted=typeof redlineFan==='function'
+  if(fault&&!substitutions)throw Error('Pivot GLSL mutation did not attach')
   let mutation,seen
   for(const [method,key] of [['uniform4fv','wheelSpin'],['uniform2fv','wheelSteer']]){
     const original=gl[method].bind(gl)
@@ -147,7 +78,44 @@ async function probe(indices){
     for(const w of a)w.x/=w.count
     return a.sort((l,r)=>l.x-r.x)
   }
-  const rows=[],catchRows=[],widths=[],influence=[]
+  function visibleRim(p){
+    // Connected components in the same bottom-up pass-5 material and
+    // part buffer. Finish 9 gives the actual projected center-lock row.
+    let count=0,hx=0,hy=0
+    const face=new Uint8Array(W*H)
+    for(let k=0;k<W*H;k++){
+      if(p[4*k]!==1||p[4*k+2]!==14)continue
+      const finish=p[4*k+1]
+      if(finish===4)face[k]=1
+      if(finish===9){count++;hx+=k%W;hy+=H-1-Math.floor(k/W)}
+    }
+    if(!count)return {chord:0,area:0,x:-1,y:-1,hub:null}
+    hx/=count;hy/=count
+    const row=Math.round(hy)
+    let best={area:0,chord:0,x:-1,y:-1}
+    for(let k=0;k<W*H;k++)if(face[k]){
+      const q=[k]
+      face[k]=0
+      let area=0,xs=0,ys=0,lo=W,hi=-1
+      while(q.length){
+        const a=q.pop(),x=a%W,y=H-1-Math.floor(a/W)
+        xs+=x;ys+=y;area++
+        if(y===row){lo=Math.min(lo,x);hi=Math.max(hi,x)}
+        for(const d of [-W-1,-W,-W+1,-1,1,W-1,W,W+1]){
+          const n=a+d
+          if(face[n]&&Math.abs(n%W-x)<=1){q.push(n);face[n]=0}
+        }
+      }
+      if(area>best.area)best={area,chord:Math.max(0,hi-lo+1),x:xs/area,y:ys/area}
+    }
+    return {...best,hub:[hx,hy]}
+  }
+  function wheelChanges(a,b,id){
+    let n=0
+    for(let k=0;k<a.length;k+=4)if((a[k+2]===id||b[k+2]===id)&&(a[k+1]!==b[k+1]||a[k+2]!==b[k+2]))n++
+    return n
+  }
+  const rows=[],catchRows=[],widths=[],influence=[],rims=[]
   for(const frame of indices){
     const m=redlineMotion(frame/24),p=draw(frame)
     for(const key of ['wheelSpin','wheelSteer']){
@@ -155,7 +123,12 @@ async function probe(indices){
          seen[key].some((v,j)=>Math.fround(v)!==Math.fround(m[key][j])))
         throw Error('Motion upload mismatch '+key+' at '+frame)
     }
-    rows.push({frame,spin:m.wheelSpin,steer:m.wheelSteer,car:m.car,yaw:m.yaw})
+    const sideSample=t=>{
+      const q=redlineMotion(t)
+      return {car:q.car,yaw:q.yaw,spin:q.wheelSpin}
+    }
+    const before=sideSample(frame/24-1/240),after=sideSample(frame/24+1/240)
+    rows.push({frame,spin:m.wheelSpin,steer:m.wheelSteer,car:m.car,yaw:m.yaw,before,after})
     if(frame>=323&&frame<=326)
       catchRows.push({frame,rubber:fronts(p,true),full:fronts(p,false)})
     if(frame===324){
@@ -168,6 +141,14 @@ async function probe(indices){
         const actual=xs.at(-1)-xs[0]
         widths.push({y,left:xs[0],right:xs.at(-1),actual,span,errorPct:100*Math.abs(actual-span)/span})
       }
+    }
+    if(assisted&&frame>=284&&frame<=287){
+      const entry=visibleRim(p)
+      const zero=draw(frame,{key:'wheelSteer',index:0,value:0})
+      const inverted=draw(frame,{key:'wheelSteer',index:0,value:-m.wheelSteer[0]})
+      rims.push({frame,...entry,zero:visibleRim(zero).chord,inverted:visibleRim(inverted).chord,
+        changedNeutral:wheelChanges(p,zero,14),changedInverted:wheelChanges(p,inverted,14)})
+      if(!draw(frame).every((v,i)=>v===p[i]))throw Error('Unstable close draw '+frame)
     }
     // A/B draws change exactly one uniform element in this isolated test
     // context. Count only material or silhouette changes on its own wheel.
@@ -186,9 +167,22 @@ async function probe(indices){
     }
     if(!draw(frame).every((v,i)=>v===p[i]))throw Error('Unstable control draw '+frame)
   }
-  return {rows,catchRows,widths,influence}
+  return {rows,catchRows,widths,influence,assisted,rims,substitutions}
 }
 
+function validateRims(rims){
+  assert.deepEqual(rims.map(r=>r.frame),[284,285,286,287])
+  for(const [i,r] of rims.entries()){
+    const [,x,w,h]=rimMarks[i]
+    const refArea=w*h*Math.PI/4
+    assert(r.hub&&Math.abs(r.x-x)<11&&Math.abs(r.y-r.hub[1])<4,'rim center '+r.frame)
+    assert(Math.abs(r.chord-w)<=6,'rim chord '+r.frame)
+    assert(r.area>.68*refArea&&r.area<1.08*refArea,'rim area '+r.frame)
+    assert(r.changedNeutral>100&&r.changedInverted>100,'rim ignored steering '+r.frame)
+    assert(r.chord>r.zero+3&&r.chord>r.inverted+6,'rim steering response '+r.frame)
+  }
+  assert(rims[0].chord-rims[3].chord>10&&rims[0].area>rims[3].area*1.23,'rim change')
+}
 async function run(){
   const browser=await chromium.launch({channel:process.env.CHANNEL||'chrome'})
   try{
@@ -202,18 +196,37 @@ async function run(){
       }).catch(e=>errors.push(String(e))))
     })
     await page.goto(new URL('site.css',site).href)
-    const {rows,catchRows,widths,influence}=await page.evaluate(probe,frames)
+    const {rows,catchRows,widths,influence,assisted,rims}=await page.evaluate(probe,{indices:frames})
     await Promise.all(pending)
     assert.deepEqual(errors,[])
     for(const name of ['stage.js','redline.js','redline-motion.js','redline-car.js'])
       assert(Object.keys(assets).some(k=>k.split('?')[0]===name),'Missing '+name)
-    const peak=validateMotion(rows)
+    const peak=validateMotion(rows,assisted)
     validateCatch(catchRows)
-    const rejected=challenge(rows,catchRows)
+    const rejected=challenge(rows,catchRows,assisted)
+    const shaderMutants=[]
+    if(assisted){
+      console.log('Unmodified native WebGL rims',rims)
+      validateRims(rims)
+      for(const fault of ['stuck','invert','ignored','tiny']){
+        const child=await browser.newPage({viewport:{width:800,height:352}})
+        try{
+          const problems=[]
+          child.on('pageerror',e=>problems.push(String(e)))
+          await child.goto(new URL('site.css',site).href)
+          const result=await child.evaluate(probe,{indices:[276,312,284,285,286,287],fault})
+          assert.deepEqual(problems,[])
+          assert(result.assisted&&result.substitutions>0)
+          assert.deepEqual(result.influence,influence,'Outside-patch influences changed')
+          assert.throws(()=>validateRims(result.rims),/rim (center|chord|area|ignored|steering|change)/)
+          shaderMutants.push({fault,rims:result.rims,substitutions:result.substitutions})
+        }finally{await child.close()}
+      }
+    }
     const steeringDegrees=rows.filter(r=>r.frame>=323&&r.frame<=328)
       .map(r=>[r.frame,...r.steer.map(a=>a*180/Math.PI)])
     console.log(JSON.stringify({site:site.href,browser:browser.version(),assets,
-      samples:rows.length,peak,catchRows,steeringDegrees,diagnosticWidths:widths,influence,rejected},null,2))
+      samples:rows.length,assisted,peak,catchRows,steeringDegrees,diagnosticWidths:widths,influence,rejected,rims,shaderMutants},null,2))
   }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

@@ -1,7 +1,7 @@
 // All clocks are absolute. Instance IDs address regular birth times in the
 // chassis history, so scrubbing neither moves deposits nor advances an RNG.
 import {rainField} from './redline-rain.js?v=1'
-import {redlineDynamics} from './redline-motion.js?v=8'
+import {redlineDynamics,redlineMotion} from './redline-motion.js?v=9'
 
 // The motion spline already supplies total rear heat. Split that source
 // by instantaneous wheel losses (newtons times metres per second). A
@@ -9,9 +9,18 @@ import {redlineDynamics} from './redline-motion.js?v=8'
 const workHz=10,workSamples=48,workNow=workSamples-2
 const workTicks=15*workHz
 const tireWork=new Float32Array(workSamples+workTicks)
+// The two rounded side outlets each have a 0.050 m² throat. Sample
+// discharge speed in m/s and the sprung pose on the same 10 Hz clock
+// as the tire work. These droplets stay airborne for under 0.4 s.
+const ductSamples=6,ductNow=ductSamples-2
+const ductState=new Float32Array((ductSamples+workTicks)*4)
 const patchWatts=tire=>tire.fz*tire.slip-tire.fx*tire.scrub
 for(let tick=0;tick<=workTicks;tick++){
- const {tires,watts}=redlineDynamics(tick/workHz)
+ const {tires,watts,fan}=redlineDynamics(tick/workHz)
+ if(fan.flow>0){
+   const {suspension}=redlineMotion(tick/workHz)
+   ductState.set([fan.flow/(2*.050),...suspension],(ductNow+tick)*4)
+ }
  tireWork[workNow+tick]=(patchWatts(tires[2])-patchWatts(tires[3]))/(watts+2000)
 }
 tireWork[workNow+workTicks+1]=tireWork[workNow+workTicks]
@@ -48,6 +57,46 @@ float driveBalance(float age){
 flat out vec3 origin,radii,dye,transport;
 flat out float absorb;
 out vec3 ray;
+uniform vec4 duct[${ductSamples}];
+vec4 ductAt(float age){
+ float t=max(0.,${ductNow}.+fract(shotTime*${workHz}.)-age*${workHz}.);
+ int j=min(int(t),${ductNow});
+ return mix(duct[j],duct[j+1],fract(t));
+}
+void outletMist(){
+ // Air carries some of the water drawn from the floor seal. The
+ // visible fraction and the entrainment length are estimates.
+ int i=gl_InstanceID-12*48-22;
+ float side=i%2==0?-1.:1.;
+ float tick=floor(shotTime*60.)-float(23-i/2);
+ float age=shotTime-tick/60.;
+ vec4 state=ductAt(age);
+ if(state.x<.02)return;
+ float pitch=state.y,roll=state.z;
+ // Transform the 420 by 120 mm aperture in its historical sprung pose.
+ float up=.052*cos(pitch)+.235*sin(pitch);
+ vec3 port=vec3(1.091*side*cos(roll)-up*sin(roll),
+                .348+state.w+1.091*side*sin(roll)+up*cos(roll),
+                .235*cos(pitch)-.052*sin(pitch));
+ vec4 pose=history(age);
+ // Quadratic drag in still air: integrate dv/dt = -v²/L.
+ float travel=.58*log(1.+age*state.x/.58);
+ float carry=(1.-exp(-6.5*age))/6.5;
+ float seed=hash(917.+tick*3.+side);
+ vec2 outward=turn(-pose.z)*vec2(side*travel,(seed-.5)*.15*travel);
+ origin=place(pose,port);
+ transport=speedAt(age,port)*carry;
+ transport.xz+=outward;
+ transport.y+=side*travel*sin(roll)-age*age*.91;
+ origin+=transport;
+ float span=.12+travel*.147;
+ radii=vec3(span,.058+.128*travel,span);
+ // The slit runs along the car's longitudinal axis.
+ radii.xz+=abs(turn(-pose.z)*vec2(0.,.105));
+ float wet=smoothstep(.012,.049,age)*(1.-smoothstep(.106,.386,age));
+ absorb=.0005*state.x*wet*(.61+.39*pose.w)*(.68+.54*seed);
+ dye=vec3(.553,.566,.60)+vec3(.069,.019,.024)*bayLight(origin.x);
+}
 void lampMist(){
    // A cone of illuminated rain mist along each guide, clipped against
    // the car by the same depth texture as the moving tire smoke.
@@ -209,6 +258,7 @@ void tireVapor(){
    origin=base;
    origin.xz+=drag*(velocity.xz*.24+turn(-pose.z)*vec2(side*.51,-3.2));
    origin.xz+=age*(peel*vec2(.81,.48)+wall*vec2(-2.99+(t-.5)*1.42,-3.08+(r-.5)*.84)+sweep*vec2(.88,-2.16));
+   origin.z-=wall*age*smoothstep(-.96,1.51,velocity.z)*.76;
    origin.y+=move*(.52+.59*r+.02*peel-.049*wall);
    float span=(.13+(.92+.04*peel+.13*wall)*move+.151*age)*(.82+.34*t);
    radii=vec3(span,.83*span,span);
@@ -258,6 +308,11 @@ void tireVapor(){
    radii.xz*=1.+.115*approach*(1.-smoothstep(1.4,2.45,age));
    origin.xz+=approach*vec2(-.5,.32)*surge;
    origin.x-=.29*burnout*surge*smoothstep(27.,52.,start);
+   // The oldest mist lofts and diffuses as the low sheet decelerates.
+   float liftMix=approach*smoothstep(.8,1.84,age);
+   origin.y+=.082*liftMix;
+   radii.y*=1.+.058*liftMix;
+   absorb*=1.-.187*liftMix;
  }
  // Backtrace the visible billows into the same chassis history as the
  // volume. The surface swirls follow the tread jet, then coast in air.
@@ -309,6 +364,44 @@ void tireVapor(){
       origin.y-=.052*lee*carry;
       radii.y*=1.+.2363*lee*carry;
    }
+ }
+ // As a fast return flow crosses the older bank, the diffuser carries
+ // a low suspended fraction into the pocket vacated by the rear axle.
+ float returnFlow=circle*smoothstep(2.9,4.8,-velocity.z)*(1.-smoothstep(2.1,4.4,velocity.x));
+ float returnMix=returnFlow*smoothstep(.18,.74,age);
+ float fogRatio=returnMix*(.34+.66*smoothstep(.4,.98,age));
+ bool hotStream=!bank&&!tread&&!fan&&!low&&!curl;
+ if(hotStream){
+   vec3 turnWake=vec3(1.53,.367,-2.01)*returnMix;
+   origin+=turnWake;
+   transport+=turnWake*.61;
+   radii*=vec3(1.)+vec3(.76,.23,.81)*returnMix;
+   absorb*=1.+fogRatio*4.35;
+ }
+ if(bank){
+   // Wet aerosol settles as it leaves the diffuser and rolls into
+   // the larger recirculating bank. Mixing then erases the difference.
+   float sink=returnMix*(1.-smoothstep(1.03,2.06,age));
+   origin+=vec3(.406,-.348,-.115)*sink;
+   radii.y*=1.-.18*sink;
+   absorb*=1.+1.16*sink;
+ }
+ // The denser water from the lee wheel settles under the hot layer.
+ float crossed=approach*smoothstep(3.3,5.17,-velocity.z)*(1.-smoothstep(-2.26,.61,velocity.x));
+ float slow=crossed*smoothstep(.084,.381,age);
+ if(curl){
+   origin.y-=.041*slow;
+   origin.xz+=turn(-pose.z)*vec2(.09,.39)*slow;
+   radii*=vec3(1.)+vec3(.15,.019,.22)*slow;
+   absorb*=1.+.24*slow;
+   absorb*=1.-.44*returnMix*(1.-smoothstep(.67,.99,age));
+ }
+ if(low){
+   float ground=crossed*smoothstep(.11,.38,age);
+   origin.xz+=ground*vec2(.193,-.226);
+   origin.y-=.031*ground;
+   radii.y*=1.+ground*.22;
+   absorb*=1.+ground*.245;
  }
  // The first turn of the tread throws a fine film from the wet shoulder.
  // The load climbs rapidly, then the exposed tread dries out.
@@ -365,6 +458,27 @@ void tireVapor(){
  // Tie backlighting to the same rail and actual illuminated tail apertures
  // that drive the coachwork and puddle reflections.
  vec3 body=worldToCar(origin);
+ // The bow wave clears a path through the coasting bank.
+ if(bank){
+   float bow=exp(-sq(body.x*.39)-sq((body.z-1.81)*.58));
+   absorb*=1.-.996*bow*drift;
+ }
+ // A passing curtain of air entrains the edge of a nearby tire plume.
+ // Weight overlap in the cross section of the expanding jet.
+ float lateral=abs(body.x)-1.091;
+ if(lateral>0.&&lateral<2.7){
+   vec4 air=ductAt(min(.38,.064*lateral*(1.+lateral)));
+   float spread=.13+.17*lateral+.28*radii.y;
+   float overlap=exp(-sq((body.y-.4)/spread)-sq((body.z-.235)/(spread+.21)));
+   float dose=.012*air.x*overlap*smoothstep(.0,.18,age)
+             *smoothstep(.0,.23,lateral)*(1.-smoothstep(.36,2.7,lateral));
+   vec3 washout=carBasis()*vec3(sign(body.x)*dose,.085*dose,0.);
+   origin+=washout;
+   transport+=washout;
+   absorb*=1.-.52*dose;
+   radii.y*=1.+.51*dose;
+   body=worldToCar(origin);
+ }
  float overhang=abs(dot(origin,apronNormal)-apronOffset);
  float bay=bayLight(origin.x)*exp(-.011*sq(overhang-3.))*smoothstep(-9.,1.,origin.x);
  float red=bay*(.224+.243*burnout)*(low?.25:1.);
@@ -396,7 +510,7 @@ void tireVapor(){
  if(low)dye+=vec3(.061)*approach;
  if(low)dye+=vec3(.011)*drift;
  if(!low&&!fan&&!tread&&!curl&&!bank)dye-=vec3(.014,.061,.071)*smoothstep(93.,108.,start)*(1.-smoothstep(120.,138.,start))*smoothstep(.7,1.26,age);
- if(!low&&!bank)dye-=vec3(.033,.077,.078)*approach*smoothstep(1.5,2.42,age);
+ if(!low&&!bank)dye-=vec3(.041,.109,.109)*approach*smoothstep(1.27,2.09,age);
  if(curl)dye*=1.-.276*smoothstep(211.,229.,start)*(1.-smoothstep(237.,243.,start));
  if(low)dye+=vec3(.268,.031,.041)*circle*tail;
  if(curl)dye+=vec3(.267,.095,.095)*circle*tail;
@@ -446,12 +560,21 @@ void tireVapor(){
  response+=vec4(-.0913,.0020,.0032,.2540)*(exposed-.5)+vec4(.0216,.0260,.0228,.0514)*tail+vec4(-.2148,-.1214,-.1177,-.0678)*nearby*(1.-wet);
  dye+=response.rgb;
  if(bank){
+   dye+=vec3(.039,.061,.067)*returnMix*(1.-smoothstep(1.,1.61,age));
    float mixed=outer*smoothstep(.56,1.45,age);
-   dye+=vec3(.76,1.,1.05)*mixed*-.019;
+   dye-=vec3(.76,1.,1.05)*mixed*.019;
    absorb*=1.+mixed*.1862;
    radii.y*=1.+mixed*.0763;
  }
- if(curl)dye-=vec3(.93,1.,1.04)*.0386*lee;
+ if(curl){
+   dye-=vec3(.93,1.,1.04)*.0386*lee;
+   dye-=vec3(.101,.177,.161)*returnMix;
+   dye+=vec3(.106,.122,.139)*circle*smoothstep(2.62,3.57,-velocity.x)*smoothstep(.075,.32,age);
+ }
+ if(hotStream)
+   dye+=vec3(.049,-.009,.001)*returnMix-vec3(.88,1.,1.06)*(.032*fogRatio+.027*circle*smoothstep(.38,.83,age));
+ if(curl)dye+=vec3(.102,.039,.059)*slow;
+ if(low)dye+=vec3(.046,-.023,.009)*slow;
  absorb*=max(.16,1.+response.a);
 }
 void main(){
@@ -460,6 +583,7 @@ void main(){
  transport=vec3(0.);
  driftPath=vec3(0.);
  if(directed==0)lampMist();
+ else if(gl_InstanceID>=12*48+22)outletMist();
  else if(gl_InstanceID>=12*48+20)tailMist();
  else if(gl_InstanceID>=12*48+18)returnMist();
  else if(gl_InstanceID>=12*48)lingeringMist();
@@ -562,8 +686,8 @@ vec3 projector(float side,float i){
 void main(){
  front=gl_InstanceID<2?1:0;
  float side=gl_InstanceID%2==0?1.:-1.;
- vec3 a=front==1?vec3(.456*side,.327,2.549):vec3(.316*side,.757,-2.481);
- vec3 b=front==1?vec3(1.015*side,.377,2.327):vec3(.983*side,.709,-2.357);
+ vec3 a=front==1?vec3(.456*side,.327,2.549):vec3(.313*side,.7545,-2.513);
+ vec3 b=front==1?vec3(1.015*side,.377,2.327):vec3(0.972*side,0.738,-2.368);
  vec3 sight=normalize(worldToCar(camera())-vec3(.75*side,.328,2.48));
  float incidence=sight.x*side;
  facingView=vec2(incidence,sight.y);
@@ -683,6 +807,7 @@ const trailVertex=`
 out vec2 ribbon;
 out float intensity;
 out float moisture;
+out float lateral;
 void main(){
  float f=shotTime*24.;
  // Empirical shutter envelopes for the two turns and their short echo.
@@ -711,26 +836,31 @@ void main(){
  if(fog){
    float reach=.431*(1.-exp(-age*16.));
    p.xz+=turn(-pose.z)*vec2(.047*side,-reach);
-   lift+=.055;
+   lift+=.232;
  }
  // The older, suspended lobe settles faster in the inside wake.
  float wide=smoothstep(222.,237.,f);
  moisture=echo*wide;
+ lateral=moisture*smoothstep(.21,.7,abs(normalize(worldToCar(camera())).x));
+ // The diffuse curtain behind the moving guides lags and rises.
+ if(tip!=2)lift+=sweep*.019*sin(u*3.14159);
  p.y+=lift;
- float width=(tip==2?.09:.247+.044*second+.038*sweep-.031*crossing+.046*echo+.014*returning-.0488*first)*(.53+.47*(1.-u*u));
+ float width=(tip==2?.09:.247+.044*second+.0136*sweep-.031*crossing+.046*echo+.014*returning-.0488*first)*(.53+.47*(1.-u*u));
  float fan=smoothstep(.23,.81,u);
- p.y+=moisture*(.0356-fan*.2701)*sin(u*3.14159);
- width-=moisture*.0198;
+ p.y+=moisture*(.042-fan*.278)*sin(u*3.14159);
+ width-=moisture*.0226;
+ width*=1.+.44*lateral;
+ p.y-=.036*lateral*sin(u*3.14159);
  float settle=second*returning;
  p.y+=settle*(-.0600+u*.1536)*sin(u*3.14159);
  width-=settle*.0026;
  p.y+=signY*width;
  ribbon=vec2(signY,u);
- float shutter=.41+.2518*returning+.07*(1.-smoothstep(288.,296.,f));
- shutter*=1.-.275*sweep+.282*crossing;
+ float shutter=.41+.174*returning+.07*(1.-smoothstep(288.,296.,f));
+ shutter*=1.-.2843*sweep+.282*crossing;
  shutter*=1.+.49*exp(-sq((f-312.)*.17));
  intensity=(first*.084+shutter*second+(.042+.2648*wide*smoothstep(234.,246.,f))*echo)*(.37+.69*brake)*smoothstep(.31,3.4,speed);
- if(fog)intensity*=.126*sweep;
+ if(fog)intensity*=.2321*sweep;
  vec3 view=(p-camera())*basis();
  vec3 drift=velocity*basis();
  float transverse=abs(drift.x-drift.z*view.x/min(-.01,view.z));
@@ -744,6 +874,7 @@ uniform float shotTime;
 in vec2 ribbon;
 in float intensity;
 in float moisture;
+in float lateral;
 out vec4 pixel;
 void main(){
  if(before())discard;
@@ -766,6 +897,10 @@ void main(){
  line=mix(line,exp(-sq(y*9.5))+1.06*exp(-sq((abs(y)-.34)*13.)),-.2101*side+.2215*scatter);
  tint.r-=side*.1014;
  tint.gb+=vec2(1.)*(-.0328*side-.0108*scatter);
+ // At grazing incidence the scattering lobe broadens into a soft
+ // return through the wet air. The fine guide trails then lose contrast.
+ line=mix(line,.67*exp(-sq(y*2.02)),lateral);
+ fade*=1.-lateral*smoothstep(.13,.66,u);
  vec3 rgb=(max(vec3(0.),tint)*broad+core*line)*intensity*fade;
  // The slow sweep has more blue scatter because the traversed bank
  // is denser. The delivery from each guide remains depth-tested.
@@ -954,6 +1089,8 @@ export function fxLayers(gl,scene,lighting,contact,car){
        gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,width,height,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null)
        gl.bindTexture(gl.TEXTURE_2D,null)
      }
+     // Share this sample's occluder with the shutter resolve.
+     m.opaqueDepth=depth
      gl.bindFramebuffer(gl.FRAMEBUFFER,target)
      gl.depthMask(true)
      gl.clear(gl.DEPTH_BUFFER_BIT)
@@ -967,12 +1104,13 @@ export function fxLayers(gl,scene,lighting,contact,car){
      if(pass===1||pass===4||pass===5||(!m.directed&&pass===6))return
      const tick=m.directed?Math.min(workTicks,Math.max(0,Math.floor(m.shotTime*workHz))):0
      gl.uniform4fv(u['axleLoss[0]'],tireWork.subarray(tick,tick+workSamples))
+     gl.uniform4fv(u['duct[0]'],ductState.subarray(tick*4,(tick+ductSamples)*4))
      begin(gl,false)
      gl.activeTexture(gl.TEXTURE4)
      gl.bindTexture(gl.TEXTURE_2D,depth)
      gl.uniform1i(u.opaqueDepth,4)
      gl.uniform1i(u.clipBody,car?1:0)
-     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.directed?12*48+22:16)
+     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.directed?12*48+22+48:16)
      gl.bindTexture(gl.TEXTURE_2D,null)
      gl.activeTexture(gl.TEXTURE1)
      finish(gl)
