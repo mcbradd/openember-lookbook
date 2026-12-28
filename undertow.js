@@ -1,4 +1,4 @@
-import {createSpace} from './space.js'
+import {createSpace} from './space.js?v=8'
 import {grid,inputs,surfaces} from './geometry.js'
 
 const water=`
@@ -133,7 +133,7 @@ vec3 surface(vec2 st){
  }
  if(kind==3||kind==4){
    vec3 center=vec3(-1.165,.191,signZ*1.394);
-   float blink=smoothstep(.935,.999,sin(.88*time-1.61));
+   float blink=max(smoothstep(.935,.999,sin(.88*time-1.61)),exp(-sq((strike.z-.4)*9.)));
    vec3 local;
    if(kind==3)local=sphere(st)*vec3(.334,.234,.244);
    else{
@@ -263,6 +263,9 @@ void main(){
    c=hue*k*(.45+energy);
  }
  c=mix(vec3(.001,.023,.045),c,trans);
+ vec2 shift=(gl_FragCoord.xy/resolution-strike.xy)*frame();
+ float wake=exp(-sq((length(shift)-strike.z*.57)*12.))*exp(-strike.z*1.38);
+ c+=vec3(.012,.69,.97)*wake*(.37+fresnel+.43*caust);
  if(before())c=vec3(.58,.63,.66)*(.09+light*.71+.31*fresnel);
  if(pass==4)c=wire(light);
  if(part>=7&&pass!=4&&!before()){

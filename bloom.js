@@ -1,4 +1,4 @@
-import {createSpace} from './space.js'
+import {createSpace} from './space.js?v=8'
 
 // A flower grown in object coordinates. Every petal, stamen, seed and leaf
 // has a parameterized surface. Geometry stays independent of the camera.
@@ -50,7 +50,8 @@ vec3 surface(vec2 uv,float id,float rnd,float tier){
  float u=uv.x,v=uv.y*2.-1.;
  float angle=id*2.39996323;
  vec2 dir=vec2(cos(angle),sin(angle)), side=vec2(-dir.y,dir.x);
- float breath=.09*sin(time*.79+rnd*.6)+.039*sin(time*1.62+id);
+ float gust=.19*cos(6.*strike.z-tier*2.)*exp(-strike.z*1.8);
+ float breath=gust+.09*sin(time*.79+rnd*.6)+.039*sin(time*1.62+id);
  float unfurl=clamp(.064+amount*1.24+breath,0.,1.18);
  if(kind==0||kind==4){
    bool leaf=kind==4;
@@ -167,6 +168,7 @@ out float alpha;
 void main(){
  float id=float(gl_VertexID);
  float life=fract(hash(id)+time*(.041+.056*hash(id+47.)));
+ if(id<201.&&strike.z<2.2)life=.13+.09*hash(id)+.76*strike.z/2.2;
  float a=hash(id+905.)*TAU;
  float r=.3+life*3.3;
  vec3 p=vec3(cos(a)*r,sin(a)*r,.71+life*(hash(id+17.)-.5)*5.);

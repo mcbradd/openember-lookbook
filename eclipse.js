@@ -1,4 +1,4 @@
-import {createSpace} from './space.js'
+import {createSpace} from './space.js?v=8'
 
 // Trace a curved path through a hot, differentially rotating disc. This
 // stylized central force is a visual approximation, not a GR integrator.
@@ -42,7 +42,8 @@ vec3 disk(vec3 p,vec3 ray,float r,float order,out float opacity){
  vec3 c=mix(vec3(1.,.069,.009),vec3(1.,.49,.17),temperature);
  c=mix(c,vec3(.21,.62,1.5),pow(blue,4.)*(.22+.78*temperature));
  float heat=gas*pow(2.62/max(r,inner),3.7)*(.31+energy*2.65)*(.56+blue*1.16);
- return c*heat*(1.+order*.27);
+ float infall=exp(-sq((r-3.35+strike.z*1.09)*3.7));
+ return (c+vec3(.26,.62,1.23)*infall*4.8)*heat*(1.+order*.27);
 }
 void main(){
  vec2 uv=gl_FragCoord.xy/resolution;

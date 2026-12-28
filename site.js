@@ -26,7 +26,7 @@ const shots=[
     name:'Monolith', focus:76, technique:'Portal, cloth & water reflections',
     alt:'A traveler faces a stone portal that opens onto a sunlit valley above a stormy lake.',
     detail:'The stone ring tilts above the water. Shards orbit its rim as leaves spiral inward. The lake samples the moving portal and robe through a field of ripples.',
-    action:'Move to change the angle of the portal.'
+    action:'Tap to call lightning. Drag to see through the portal.'
   },{
     name:'Eclipse', focus:64, technique:'Gravitational lensing & stellar plasma',
     alt:'A black hole bends a glowing disc of gold and violet gas into a halo.',
@@ -41,12 +41,12 @@ const shots=[
 ]
 const directions=[
   ['Ignite the crater','Tap to release hot embers. Drag to orbit the helmet.','Wind'],
-  ['Follow the dive','Drag to orbit the creature. Raise Approach to bring the eye closer.','Sun angle'],
+  ['Follow the dive','Tap for a wave of light. Drag to orbit the creature.','Sun angle'],
   ['Orbit the knot','Tap a strand to fire two pulses. Drag to turn the sculpture.','Shape'],
   ['Light the rain','Drag to orbit. Flash the headlights with a tap.','Rain angle'],
-  ['Steer the wind','Drag to stir the debris. Increase Pull to draw it into the ring.','Wind'],
-  ['Bend the light','Drag around the disc. Change Gravity to bend the light paths.','Inclination'],
-  ['Open the petals','Drag to rotate the flower. Move the light across its veins.','Sun angle']
+  ['Steer the wind','Tap to call lightning. Drag to orbit the ring.','Wind'],
+  ['Bend the light','Tap to send a flare inward. Drag to orbit the disc.','Inclination'],
+  ['Open the petals','Tap to release pollen. Drag to turn the flower.','Sun angle']
 ]
 const amount=$('#amount'),amountNames=['Lava flow','Approach','Trail length','Runoff','Pull','Gravity','Unfurl']
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
@@ -55,16 +55,15 @@ let time=0, last=0, raf=0, pass=0, token=0, quality=1, timings=[], budget
 let x=0, y=0, toX=0, toY=0
 const intensity=$('#intensity'), lab=$('#lab'), video=$('video')
 const steering=$('#steering'),rate=$('#rate'),comparison=$('#comparison')
-let tap,down=false,flowTime=0,yaw=0,pitch=0,drag,previousFocus
+let tap,yaw=0,pitch=0,drag,previousFocus
 const directing=()=>lab.classList.contains('live')
 const passButtons=$$('.passes button')
 const names=shots.map(shot=>shot.name.toLowerCase())
 const shotFromHash=()=>Math.max(0,names.indexOf(location.hash.slice(1).toLowerCase()))
 const thumbs=$$('#strip button')
-const procedural=()=>index!==4
 const imagePath=()=>{
-  const saved=pass===1&&!procedural()?'':'-pass'+pass
-  return names[index]+saved+'.webp?v=7'
+  const saved='-pass'+pass
+  return names[index]+saved+'.webp?v=8'
 }
 const inspecting=()=>!lab.hidden
 
@@ -86,20 +85,19 @@ function sizeStage(){
 function render(){
   if(!ready||!stage)return
   stage.draw(time,x,y,pass,Number(intensity.value)*.01,{
-    tap,down,flowTime,yaw,pitch,amount:amount.valueAsNumber/100,steering:steering.valueAsNumber/100,split:comparison.valueAsNumber/100
+    tap,yaw,pitch,amount:amount.valueAsNumber/100,steering:steering.valueAsNumber/100,split:comparison.valueAsNumber/100
   })
   studio.classList.add('ready')
 }
 function loop(now){
   raf=0
-  if(!playing||!ready||document.hidden||$('dialog[open]')||pass===1&&!procedural()){last=0;return}
+  if(!playing||!ready||document.hidden||$('dialog[open]')){last=0;return}
   const elapsed=last?now-last:0
   // Cap the work on fast-refresh displays and ignore hidden-tab gaps.
   if(elapsed&&elapsed<15){raf=requestAnimationFrame(loop);return}
   last=now
   const delta=Math.min(elapsed,100)*.001*rate.valueAsNumber/100
   time+=delta
-  flowTime+=delta
   const k=1-Math.exp(-.009*elapsed)
   x+=(toX-x)*k
   y+=(toY-y)*k
@@ -117,18 +115,16 @@ function wake(){
   if(!raf&&ready){last=0;raf=requestAnimationFrame(loop)}
 }
 function syncPlay(){
-  const isPlate=pass===1&&!procedural()
   $('#prompt').textContent=fallback?'Still preview. Compare the source, effects and finished frame.'
-    :isPlate?'The original still, before real-time lighting and particles.'
     :playing?shots[index].action:'Motion paused. Compare the passes or open Explore scene to edit this frame.'
   if(directing())$('#prompt').textContent=directions[index][1]
   if(pass===4)$('#prompt').textContent=index===5?'Blue contours show each ray’s nearest approach. Gold marks crossings of the gas disc.':'The lines trace the triangles used to draw the moving surfaces.'
-  if(pass===3)$('#prompt').textContent=index===5?'Drag to compare straight rays on the left with curved rays on the right.':index<=1||index===3?'Drag to compare the clay model with the final lighting.':index===6?'Drag to compare the clay surface with the shaded flower.':index===2?'Drag the divider. Left shows the raw render, right adds bloom.':'Drag the divider. Left shows the source plate, right adds the live effects.'
+  if(pass===3)$('#prompt').textContent=index===5?'Drag to compare straight rays on the left with curved rays on the right.':index===2?'Drag the divider. Left shows the raw render, right adds bloom.':'Drag to compare the clay model with the final lighting.'
   const label=playing?'Pause motion':'Resume motion'
   $('#toggle use').setAttribute('href',playing?'#pause':'#start')
   $('#toggle').setAttribute('aria-label',label)
   $('#toggle').title=label
-  $('#toggle').hidden=fallback||pass===1&&!procedural()
+  $('#toggle').hidden=fallback
   if(playing)wake()
 }
 function selectPass(n){
@@ -171,7 +167,7 @@ async function show(i,update=true){
   $('#current').textContent=String(index+1).padStart(2,'0')
   updateNotes()
   $('#description').textContent=shot.detail
-  passButtons[0].textContent=index===5?'Straight':index<=1||index===3||index===6?'Clay':index===2?'Strands':'Plate'
+  passButtons[0].textContent=index===5?'Straight':index===2?'Strands':'Clay'
   passButtons[1].textContent=index===5?'Gas':index===6?'Light':index===2?'Trails':'Effects'
   passButtons[2].textContent=index===5?'Rays':'Mesh'
   thumbs.forEach((button,j)=>j===index?button.setAttribute('aria-current','true'):button.removeAttribute('aria-current'))
@@ -185,7 +181,7 @@ async function show(i,update=true){
   sizeStage()
   if(fallback)return
   try{
-    const {createStage}=await import('./stage.js?v=7')
+    const {createStage}=await import('./stage.js?v=8')
     if(ticket!==token)return
     if(!stage)stage=createStage(canvas)
     if(!await stage.select(index)||ticket!==token)return
@@ -201,12 +197,11 @@ function updateNotes(){
   $('#amountName').textContent=amountNames[index]
   $('[data-pass="4"]').hidden=false
   $('#steerName').textContent=directions[index][2]
-  $('#credit').textContent=directing()?directions[index][0]:procedural()?'Procedural 3D · WebGL 2':'Textured meshes · WebGL 2'
+  $('#credit').textContent=directing()?directions[index][0]:'Procedural 3D · WebGL 2'
 }
 function resetControls(){
-  time=flowTime=yaw=pitch=x=y=toX=toY=0
+  time=yaw=pitch=x=y=toX=toY=0
   tap=null
-  down=false
   drag=null
   amount.value=intensity.value=65
   rate.value=100
@@ -259,7 +254,6 @@ $('#stepBack').onclick=()=>show(index-1)
 $('#stepForward').onclick=()=>show(index+1)
 $('#restore').onclick=()=>{
   resetControls()
-  stage?.reset()
   render()
 }
 $('#back').onclick=()=>inspect(false)
@@ -314,19 +308,17 @@ studio.addEventListener('dragstart',e=>e.preventDefault())
 function move(e){
   if(!e.isPrimary||e.target.closest('button,a,input,dialog,.processing,.labLinks')||$('dialog[open]'))return
   if(!drag&&!playing)return
-  if(procedural()&&inspecting()&&!drag)return
+  if(inspecting()&&!drag&&index!==0&&index!==1&&index!==3)return
   const rect=studio.getBoundingClientRect()
-  if(procedural()&&drag){
+  if(drag){
     yaw=drag.yaw+(e.clientX-drag.x)*Math.PI*2/rect.width
     pitch=drag.pitch+(e.clientY-drag.y)*Math.PI/rect.height
   }else{
     toX=(e.clientX-rect.left)/rect.width*2-1
     toY=(e.clientY-rect.top)/rect.height*2-1
-    if(drag){x=toX;y=toY}
   }
   // A deliberate stroke must also work with reduced motion and on a paused frame.
   if(drag&&!playing){
-    flowTime+=.018
     render()
   }
 }
@@ -336,24 +328,18 @@ studio.addEventListener('pointerdown',e=>{
   if(pass===3)return
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,yaw,pitch}
   studio.setPointerCapture(e.pointerId)
-  down=pass!==1&&!procedural()
   move(e)
-  if(playing&&down){
-    flowTime+=.025
-    render()
-  }
 })
 function endStroke(e){
   if(!drag||e.pointerId!==drag.id)return
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
   const swipe=e.type==='pointerup'&&e.pointerType==='touch'&&!inspecting()&&$('#exit').hidden&&e.timeStamp-drag.t<610&&
     Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.65
-  if((index===2||index===0||index===3)&&e.type==='pointerup'&&Math.hypot(dx,dy)<7){
+  if(e.type==='pointerup'&&Math.hypot(dx,dy)<7){
     const r=studio.getBoundingClientRect()
     tap={time,x:(e.clientX-r.left)/r.width,y:1-(e.clientY-r.top)/r.height}
   }
   drag=null
-  down=false
   if(swipe)show(index-Math.sign(dx))
   else if(!playing)render()
 }

@@ -1,4 +1,4 @@
-import {createSpace} from './space.js?v=6'
+import {createSpace} from './space.js?v=8'
 import {grid,inputs,surfaces} from './geometry.js'
 
 const scene=`

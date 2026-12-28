@@ -57,7 +57,23 @@ async function inspect(browser,[width,height,deviceScaleFactor,hasTouch]){
      const canvas=document.querySelector('#film')
      return [Math.round(delta[9]*10)/10,canvas.width,canvas.height]
    })
-   if(i>=5||width<400)await capture(name+'-lab')
+   await capture(name+'-lab')
+   if(hasTouch){
+     const session=await p.context().newCDPSession(p)
+     const gesture=(type,x)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:height*.32}]:[]})
+     await gesture('touchStart',width*.58)
+     await gesture('touchMove',width*.73)
+     await gesture('touchEnd')
+     await session.detach()
+   }else{
+     await p.mouse.move(width*.58,height*.32)
+     await p.mouse.down()
+     await p.mouse.move(width*.73,height*.32)
+     await p.mouse.up()
+   }
+   await p.waitForTimeout(150)
+   await capture(name+'-orbit')
+   await activate(p.locator('#restore'))
    const slider=p.locator('#amount')
    const r=await slider.boundingBox()
    if(r.y<0||r.y+r.height>height+1)home.push('slider offscreen')
@@ -65,7 +81,7 @@ async function inspect(browser,[width,height,deviceScaleFactor,hasTouch]){
    if(await slider.inputValue()==='65')home.push('slider did not respond')
    await activate(p.locator('#switchMode'))
    await activate(p.locator('[data-pass="3"]'))
-   if(i>=5&&width<400)await capture(name+'-split')
+   if(width<400)await capture(name+'-split')
    await activate(p.locator('#back'))
    report.push({name,home,timing})
    if(home.length)errors.push([profile,name,home])

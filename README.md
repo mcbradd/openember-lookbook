@@ -4,7 +4,7 @@
 
 **Explore scene** opens four live controls. Drag across the image to orbit the 3D studies or move light through the rain. Reset clears the interaction and returns to the first frame.
 
-**Breakdown** opens the render passes. On the remaining camera-based shot, compare the original **Plate** with **Final**, inspect the projected triangles in **Mesh**, or isolate the light and particle overlay in **Effects**. **Split** keeps both sides at the same time. In Flux, split compares the unbloomed render and the finished knot. Devices without WebGL 2 get three saved frames per scene.
+**Breakdown** lets you compare lighting and geometry. In **Split**, both sides share one clock. **Mesh** shows the actual triangles. Eclipse has a ray diagnostic instead. Devices without WebGL 2 get three saved frames per scene.
 
 ## New procedural studies
 
@@ -13,7 +13,7 @@
 
 See the [scene audit](SCENE-AUDIT.md) for the strengths, limitations and next technical goals of all seven studies.
 
-## Original studies and second edition
+## Original studies
 
 The first release at [65cd37a](https://github.com/mcbradd/openember-lookbook/commit/65cd37a3616681a69f7eb6ed1349ebc6977a7128) used a shared point-sprite shader on four still images. A bright filled Explore button made it look selected before the controls opened. Both choices now share one button style.
 
@@ -27,18 +27,23 @@ The first release at [65cd37a](https://github.com/mcbradd/openember-lookbook/com
 
 ### How the renderer works
 
-Monolith still uses shallow textured meshes. The other six studies can be orbited. Redline renders its mirrored camera at half resolution. The road shader perturbs that view with noise and impact ripples. In `ashfall.js`, the pressure shell, visor, seals, hoses and life support pack are separate surfaces. View and reflection rays trace the same volcanic height field and plume. In `undertow.js`, a single deformation field moves the body, fins and eyes. The lamp and caustics sample positions in the same space. `geometry.js` shares the visible triangles between shaded and mesh views.
+All seven studies use WebGL 2. The original images remain available for historical reference. The scene modules load on demand and receive one simulation clock. No study requires a full-frame photograph or a projected subject texture.
 
-- `worlds.js` renders the environment. The clouds integrate density and light along a short ray through 3D noise. The lava crossfades two offset samples along an authored downhill path. Technique references include [Guerrilla’s volumetric cloud presentation](https://www.guerrilla-games.com/read/the-real-time-volumetric-cloudscapes-of-horizon-zero-dawn) and [Valve’s flow animation slides](https://www.gamedevs.org/uploads/water-flow-in-portal2.pdf#page=24).
-- `surfaces.js` and `actors.js` build and animate the meshes. The visor and eye sample a rendered environment texture. The visor falls back to the wider landscape beyond the visible frame. The robe uses a traveling wave with a fixed shoulder.
-- `composite.js` samples the current scene for the lake and combines lighting with the interactive flow field. The water, lava and cloth are shader approximations. The screen-space reflections are limited to the authored camera.
-- `weather.js` gives each study its own motion. Mid-depth embers slide around a convex helmet proxy. Rain contacts are sampled from the car profile and road. Each impacting drop and its three ballistic children share an impact time and location. This avoids reading pixels back from the GPU during playback.
+- **Ashfall** traces the same volcanic terrain and plume from the camera and the curved visor. The pressure shell, bolts, hoses and air pack are separate surfaces. The lava crossfades two advected noise samples. Technique references include [Guerrilla’s cloud presentation](https://www.guerrilla-games.com/read/the-real-time-volumetric-cloudscapes-of-horizon-zero-dawn) and [Valve’s flow animation slides](https://www.gamedevs.org/uploads/water-flow-in-portal2.pdf#page=24).
+- **Undertow** uses one deformation field for the body, eyes and fins. The lamp and caustics use world positions. Tap to trigger a luminous wave and blink.
+- **Flux** picks the nearest visible section of the braid in a small depth pass. Tap to send two pulses around the closed curve.
+- **Redline** shares body profiles between its geometry and rain contacts. Each impact can emit four ballistic droplets. Tap to flash the headlights.
+- **Monolith** intersects a tilted portal with a second terrain, forest and stream. Leaves, stone shards and the robe respond to wind. Tap to discharge lightning. Both this lake and Redline’s asphalt use a mirrored camera at half resolution on each axis.
+- **Eclipse** traces multiple intersections with the plasma. Tap to send a flare toward the inner edge.
+- **Bloom** grows surfaces around a common center. Tap to ripple the petals and release pollen.
 
 ### Browser checks
 
 Serve the checkout with `python -m http.server 8241 --bind 127.0.0.1`. With Chrome and the Playwright Node package available, run `node tests/scenes.cjs`. Set the `SITE` environment variable to the published URL including the trailing slash to check Pages. The optional local `--capture` flag refreshes the thumbnails and saved passes.
 
 Run `node tests/viewports.cjs` under the same conditions to exercise seven viewport profiles. Screenshots and frame interval samples go to `.git/qa/views` by default. Set `EVIDENCE` to choose a different location. The tests simulate layouts and touch on the host GPU.
+
+Run `node tests/compat.cjs` with Playwright Firefox and WebKit installed to check cross-engine startup, reduced motion, controls and saved frames.
 
 Use the arrows or thumbnails to change scenes. A short horizontal swipe on the opening view also changes scenes. In Explore, dragging works on the scene itself. Sliders keep their own gestures and longer dialogs scroll separately. Left and right arrow keys change the scene or adjust a focused slider. Space on the stage toggles motion. Escape closes an overlay.
 
@@ -48,6 +53,6 @@ For the fixed edit, open **About → Watch original reel**. The MP4 preserves th
 
 Bradd's headshot and three production images come from his [public creative leadership portfolio](https://github.com/mcbradd/creative-leadership/tree/eb1b1a399314770cc1ce10cd9f4716acb66231c8/public/media). The production links credit his individual contributions to team projects. Rights in each game and its images remain with their respective holders.
 
-These seven studies were created with AI assistance for this portfolio. OpenAI image generation produced the original plates and four additional environment textures. Codex assisted with design, implementation and editing. Ashfall, Undertow, Flux, Redline, Eclipse and Bloom are entirely procedural. Sound generated the instrumental score. The reel captures the browser renderer with a scripted performance and adds typeset titles. The interactive trails and orbit are available in Explore. The shipped gameplay credits are separate from these studies.
+These seven studies were created with AI assistance for this portfolio. OpenAI image generation produced the original plates and four additional environment textures. Codex assisted with design, implementation and editing. The seven current studies are procedural. Sound generated the instrumental score. The reel captures the browser renderer with a scripted performance and adds typeset titles. The interactive trails and orbit are available in Explore. The shipped gameplay credits are separate from these studies.
 
 Manrope and Barlow Condensed use the SIL Open Font License. License files are included alongside the fonts.

@@ -2,6 +2,8 @@
 
 Baseline [4e7f9d3](https://github.com/mcbradd/openember-lookbook/commit/4e7f9d38b3a93448d5240f724d1b460d18be707f) introduced motion on four projected subjects. The visual test for each conversion is to freeze time, change viewpoint, then verify depth, materials and contact from the new angle. A still preview is appropriate only as a loading or compatibility fallback.
 
+Descriptions and improvement lists below refer to the baseline. Current build notes document the implementation and remaining approximations.
+
 ## Original studies
 
 ### Ashfall
@@ -41,7 +43,7 @@ The roofline defines a flat projection of the car. Contacts sample a 2D profile,
 - Share body sections between the geometry and collision queries. Emit impact crowns along the contact normal. Continue the same water down the glass and release it at the gutter.
 - Let a neon power cut propagate to clear coat, wet road and drifting steam. Check side and front views at slow speed and verify drops never burst in empty air.
 
-**Current build** · Orbit the prototype and inspect the fenders, wing, dashboard canopy and rims. The body and drop contacts share the same longitudinal sections. Rain emits four ballistic children per impact. A half-resolution reflected camera supplies the road. Runoff uses a shader and does not track individual water volumes. The garage uses ray intersections, and the skyline uses three procedural distance bands.
+**Current build** · Orbit the prototype and inspect the fenders, wing, canopy and rims. The body and drop contacts share the same longitudinal sections. Rain emits four ballistic children per impact. A half-resolution reflected camera supplies the road. Runoff uses a shader and does not track individual water volumes. The garage uses ray intersections, and the skyline uses three procedural distance bands.
 
 ### Monolith
 
@@ -50,6 +52,8 @@ The aperture, shards and cloak use projected fragments. The paradise behind the 
 - Build an eroded ring of individual fractured stones. Place a second rendered world behind its aperture so a sidestep reveals different trees, cliffs and waterfall layers.
 - Render a reflected camera into the lake. Use wake and rain displacement to refract the same geometry. Release leaves into a spiral field whose gust also bends the robe.
 - Couple cloud discharge to cliffs, fog and water. Freeze time and inspect the rim, figure and reflection from the side. Check which objects should disappear behind each stone.
+
+**Current build** · The ring now consists of 33 individually displaced stones and a moving inner rim. Turn around it to inspect the portal depth and the reflected view. A second height field generates the valley, trees, waterfalls and stream. The scarf and robe use traveling waves. The lake uses analytic ripples and a mirrored camera. Tap to trigger a discharge.
 
 ## Additional studies
 

@@ -1,9 +1,9 @@
-import {createSpace} from './space.js?v=7'
+import {createSpace} from './space.js?v=8'
 import {grid,inputs,surfaces} from './geometry.js'
 
 const street=`
-vec2 center(){return mix(vec2(.636-.103*smoothstep(.2,1.5,abs(orbit.x)),.44),vec2(.51,.664),tall());}
-float lens(){return mix(min(2.25,aspect()*1.29),1.43,tall());}
+vec2 center(){return mix(vec2(.636-.103*smoothstep(.2,1.5,abs(orbit.x)),.44),vec2(.54,.664),tall());}
+float lens(){return mix(min(2.25,aspect()*1.29),1.286,tall());}
 vec3 target(){return vec3(0.,.61,0.);}
 vec3 camera(){
  float a=.672+orbit.x+.037*sin(time*.33)-.051*pointer.x;
