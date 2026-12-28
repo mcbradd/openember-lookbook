@@ -378,13 +378,22 @@ async function allowedAutoplay(){
   }finally{await browser.close()}
 }
 
-async function nativePlayback(browser){
-  const {page,errors,hit}=await open(browser,800,550)
-  await page.addInitScript(()=>{
-    window.AudioContext=window.webkitAudioContext=undefined
+async function nativePlayback(browser,iphone=false){
+  const {page,errors,hit}=await open(browser,iphone?390:800,iphone?844:550,iphone)
+  await page.addInitScript(iphone=>{
+    if(iphone)Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'})
+    else window.AudioContext=window.webkitAudioContext=undefined
     const AudioElement=window.Audio
-    window.Audio=function(url){return window.native=new AudioElement(url)}
-  })
+    window.Audio=function(url){
+      const el=window.native=new AudioElement(url)
+      const play=el.play.bind(el)
+      el.play=()=>{
+        if(el.muted)throw new Error('Started muted')
+        return play()
+      }
+      return el
+    }
+  },iphone)
   await page.goto(site+'?shot=redline')
   await page.waitForSelector('#studio.cinema.ready')
   assert.equal(await page.evaluate(()=>window.native),undefined)
@@ -395,6 +404,7 @@ async function nativePlayback(browser){
   await seek(168)
   await hit('#roll')
   await page.waitForFunction(()=>window.native&&!native.muted&&trace.time>7.1)
+  assert.equal(await page.evaluate(()=>trace.starts.length),0)
   assert(Math.abs(await page.evaluate(()=>native.currentTime-trace.time))<.1)
   await hit('#roll')
   assert(await page.evaluate(()=>native.paused))
@@ -407,6 +417,12 @@ async function nativePlayback(browser){
   await page.waitForFunction(t=>trace.time>t,before)
   await hit('#sound')
   await page.waitForFunction(()=>!native.paused&&!native.muted)
+  if(iphone){
+    await page.evaluate(()=>native.pause())
+    await page.waitForSelector('#roll[aria-label="Play shot"]')
+    await hit('#roll')
+    await page.waitForFunction(()=>!native.paused&&!native.muted)
+  }
   await hit('#exit')
   assert(await page.evaluate(()=>native.paused))
   assert.deepEqual(errors,[])
@@ -466,6 +482,7 @@ async function delayedLoad(browser){
     await blockedAutoplay(browser)
     await allowedAutoplay()
     await nativePlayback(browser)
+    await nativePlayback(browser,true)
     await delayedLoad(browser)
     report.sound=await sound(browser)
     fs.writeFileSync(path.join(out,'redline-playback.json'),JSON.stringify(report,null,2))

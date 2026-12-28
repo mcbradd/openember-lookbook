@@ -64,6 +64,10 @@ const steering=$('#steering'),rate=$('#rate'),comparison=$('#comparison')
 let cinema=false,wasPlaying=false
 const seek=$('#seek'), sound=$('#sound')
 const fps=24, mixDuration=481333/32000
+// iOS can silence Web Audio with the ringer even while its clock runs.
+// Use the native media path, including on iPads with a desktop user agent.
+const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||
+  (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
 let elapsed=0, origin=0, audio, mix, source, media, audioTicket=0, audible=true, muted=false, holdFrame=false
 let tap,yaw=0,pitch=0,drag,previousFocus
 const directing=()=>lab.classList.contains('live')
@@ -301,6 +305,11 @@ function stopSource(){
 function advanceShot(){
   if(holdFrame)return
   if(media&&source===media&&media.error)retrySound()
+  if(media&&source===media&&media.paused&&!media.ended){
+    playing=false
+    stopSource()
+    return
+  }
   const duration=shotDuration()
   elapsed=Math.max(elapsed,clock()-origin)
   if(shots[index].loop&&elapsed>=duration){
@@ -366,7 +375,7 @@ async function startSound(hold=false,automatic=false){
     holdFrame=hold
     sound.setAttribute('aria-busy','true')
     sound.textContent='Loading…'
-    if(!media&&(!audio||audio.state==='closed')){
+    if(!appleMobile&&!media&&(!audio||audio.state==='closed')){
       const Context=window.AudioContext||window.webkitAudioContext
       try{audio=new Context({sampleRate:32000})}
       catch{
@@ -400,10 +409,11 @@ async function startSound(hold=false,automatic=false){
       })
       ready=Promise.all([resume,pending])
     }else{
-      // Start in the gesture, then align the muted element once playback is ready.
+      // Safari needs audible play() in the tap itself. Unmuting later can
+      // lose the gesture and cause the browser to pause the element.
       media??=new Audio('./redline.wav?v=1')
-      media.muted=!automatic
-      if(media.readyState)media.currentTime=elapsed
+      media.muted=false
+      if(media.readyState||elapsed)media.currentTime=elapsed
       ready=media.play()
     }
     const timeout=new Promise((_,reject)=>{
@@ -417,8 +427,8 @@ async function startSound(hold=false,automatic=false){
     if(!playing)return startShot(true)
     holdFrame=false
     if(media){
+      if(media.paused||media.muted)throw new Error('Media playback interrupted')
       if(Math.abs(media.currentTime-elapsed)>1/32000)media.currentTime=elapsed
-      media.muted=false
       source=media
       origin=0
     }else playMix(result[1])
