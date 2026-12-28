@@ -76,7 +76,7 @@ Keep exhibit time, directed time and device time distinct. In `site.js`, `loop` 
 
 **Redline has a different endpoint contract.** The source has 361 images at 24 fps. Image 360 begins at 15 s and holds through the final 1/24 s. The supplied stereo interval has 481,333 samples per channel at 32 kHz. Copying those counts into a 15-second loop would extend it. See [playback and sound](REDLINE-SPEC.md#playback-and-sound).
 
-For audio, decode the declared interval and discard codec padding. In `site.js`, `loadMix` checks the sample count, channels and rate. `playMix` starts a new source at the elapsed offset. `clock` uses the estimated output timestamp when available. Stop the old source and invalidate pending starts on seek, pause, exit and scene change. Test muted startup, opt-in sound, retry after load failure, a hidden tab and a seek during decode. Compare actual cues against motion. A browser timestamp estimates output timing. Measure speaker-to-screen latency separately if it matters.
+For audio, decode the declared interval and discard codec padding. In `site.js`, `loadMix` checks the sample count, channels and rate. `playMix` starts a new source at the elapsed offset. `clock` uses the estimated output timestamp when available. Stop the old source and invalidate pending starts on seek, pause, exit and scene change. Test sound on by default, blocked autoplay, mute persistence, retry after load failure, a hidden tab and a seek during decode. Compare actual cues against motion. A browser timestamp estimates output timing. Measure speaker-to-screen latency separately if it matters.
 
 ### Check a moving vehicle in its own axes
 

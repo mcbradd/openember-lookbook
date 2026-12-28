@@ -64,7 +64,7 @@ const steering=$('#steering'),rate=$('#rate'),comparison=$('#comparison')
 let cinema=false,wasPlaying=false
 const seek=$('#seek'), sound=$('#sound')
 const fps=24, mixDuration=481333/32000
-let elapsed=0, origin=0, audio, mix, source, media, audioTicket=0, audible=false, holdFrame=false
+let elapsed=0, origin=0, audio, mix, source, media, audioTicket=0, audible=true, muted=false, holdFrame=false
 let tap,yaw=0,pitch=0,drag,previousFocus
 const directing=()=>lab.classList.contains('live')
 const passButtons=$$('.passes button')
@@ -212,7 +212,7 @@ async function show(i,update=true,launch=false){
     if(!await stage.select(index)||ticket!==token)return
     ready=true
     $('#sequence').hidden=!shot.frames
-    if(launch&&shot.frames)startShot(!motion.matches)
+    if(launch&&shot.frames)startShot(!motion.matches,true)
     render()
     wake()
   }catch(e){
@@ -326,8 +326,8 @@ function setSound(on){
   audible=on
   sound.setAttribute('aria-pressed',on)
   sound.removeAttribute('aria-busy')
-  sound.textContent=on?'Sound on':'Sound off'
-  sound.title=on?'Mute shot':'Enable sound'
+  sound.textContent=on?'Sound on':muted?'Sound off':'Play sound'
+  sound.title=on?'Mute shot':muted?'Enable sound':'Browser blocked autoplay. Play sound.'
 }
 async function loadMix(){
   const response=await fetch('./redline.wav?v=1')
@@ -354,9 +354,9 @@ function retrySound(){
   sound.textContent='Retry sound'
   sound.title='Sound unavailable. Try again.'
 }
-async function startSound(hold=false){
+async function startSound(hold=false,automatic=false){
   const ticket=++audioTicket
-  let timer,pending
+  let timer,opening,pending
   try{
     if(audio?.state==='running'&&mix?.duration){
       playMix(mix)
@@ -378,6 +378,22 @@ async function startSound(hold=false){
     let ready
     if(audio){
       const resume=audio.resume()
+      // A blocked resume can remain pending until the next gesture.
+      if(automatic){
+        holdFrame=true
+        const allowed=await Promise.race([resume.then(()=>true),new Promise(resolve=>setTimeout(()=>resolve(false),120))])
+        if(ticket!==audioTicket)return
+        if(!allowed||audio.state!=='running'){
+          holdFrame=false
+          return setSound(false)
+        }
+        // Keep the opening cue on a fast load, but let slow downloads catch up.
+        opening=setTimeout(()=>{
+          if(ticket!==audioTicket)return
+          holdFrame=false
+          origin=clock()-elapsed
+        },600)
+      }
       pending=mix??=loadMix().catch(error=>{
         if(mix===pending)mix=null
         throw error
@@ -386,7 +402,7 @@ async function startSound(hold=false){
     }else{
       // Start in the gesture, then align the muted element once playback is ready.
       media??=new Audio('./redline.wav?v=1')
-      media.muted=true
+      media.muted=!automatic
       if(media.readyState)media.currentTime=elapsed
       ready=media.play()
     }
@@ -407,18 +423,24 @@ async function startSound(hold=false){
       origin=0
     }else playMix(result[1])
     setSound(true)
-  }catch{
+  }catch(error){
     if(mix===pending&&ticket===audioTicket)mix=null
     if(ticket!==audioTicket)return
+    if(automatic&&error.name==='NotAllowedError'){
+      stopSource()
+      return setSound(false)
+    }
     retrySound()
   }finally{
     clearTimeout(timer)
+    clearTimeout(opening)
   }
 }
 sound.onclick=()=>{
   if(playing)advanceShot()
   stopSource()
-  setSound(!audible)
+  muted=audible
+  setSound(!muted)
   if(audible){
     if(time>=shots[index].frames/fps)return startShot(true)
     const paused=!playing
@@ -429,7 +451,7 @@ sound.onclick=()=>{
   }
   updateShot()
 }
-function startShot(play){
+function startShot(play,automatic=false){
   if(!ready||!shots[index].frames)return
   if(!cinema)wasPlaying=playing
   stopSource()
@@ -446,7 +468,10 @@ function startShot(play){
   origin=clock()
   last=0
   playing=play
-  if(play&&audible)startSound(true)
+  if(index===3){
+    setSound(!muted)
+    if(play&&!muted)startSound(!automatic,automatic)
+  }
   sizeStage()
   syncPlay()
   render()
@@ -454,7 +479,6 @@ function startShot(play){
 function endShot(){
   stopSource()
   media=null
-  setSound(false)
   cinema=false
   studio.classList.remove('cinema','immersive')
   $('#exit').hidden=$('#transport').hidden=true
@@ -471,7 +495,10 @@ $('#roll').onclick=()=>{
   if(elapsed>=shotDuration())return startShot(true)
   origin=clock()-elapsed
   playing=true
-  if(audible)startSound()
+  if(index===3&&!muted){
+    setSound(true)
+    startSound(true)
+  }
   syncPlay()
 }
 seek.oninput=()=>{

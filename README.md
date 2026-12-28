@@ -8,7 +8,7 @@
 
 [Play the Ashfall camera shot](https://mcbradd.github.io/openember-lookbook/?shot=ashfall). The ten-second WebGL sequence moves from the reflected lava field past the hose fittings to the eruption behind the astronaut. Pause to inspect the suit, drag to offset the camera and use the slider to seek in 1/24-second increments. Replay clears the camera offset. Reduced motion starts on a still frame.
 
-[Play the Redline camera shot](https://mcbradd.github.io/openember-lookbook/?shot=redline). Follow a 15-second drift from the garage to the open apron. Choose **Sound off** to play with the supplied mix. Choose **Sound on** to mute while the shot continues. Pause seven seconds in and orbit the car inside the tire smoke, then step forward to the high view of the tracks. The [reconstruction plan and evaluation procedure](REDLINE-SPEC.md) document the remaining differences from the source. The shot still misses the 5% target.
+[Play the Redline camera shot](https://mcbradd.github.io/openember-lookbook/?shot=redline). Follow a 15-second drift from the garage to the open apron. The supplied mix plays by default. Choose **Sound on** to mute while the shot continues. If your browser blocks autoplay, choose **Play sound** to hear the mix. Pause seven seconds in and orbit the car inside the tire smoke, then step forward to the high view of the tracks. The [reconstruction plan and evaluation procedure](REDLINE-SPEC.md) document the remaining differences from the source. The shot still misses the 5% target.
 
 **Explore scene** opens four live controls. Drag across the image to orbit the 3D studies or move light through the rain. Reset clears the interaction and returns to the first frame.
 
