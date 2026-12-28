@@ -2,6 +2,8 @@
 
 [Explore the interactive portfolio](https://mcbradd.github.io/openember-lookbook/)
 
+[Play the Ashfall camera shot](https://mcbradd.github.io/openember-lookbook/?shot=ashfall). The ten-second WebGL sequence moves from the reflected lava field past the hose fittings to the eruption behind the astronaut. Pause to inspect the suit, drag to offset the camera and use the slider to seek in 1/24-second increments. Replay clears the camera offset. Reduced motion starts on a still frame.
+
 **Explore scene** opens four live controls. Drag across the image to orbit the 3D studies or move light through the rain. Reset clears the interaction and returns to the first frame.
 
 **Breakdown** lets you compare lighting and geometry. In **Split**, both sides share one clock. **Mesh** shows the actual triangles. Eclipse has a ray diagnostic instead. Devices without WebGL 2 get three saved frames per scene.
@@ -40,6 +42,8 @@ All seven studies use WebGL 2. The original images remain available for historic
 ### Browser checks
 
 Serve the checkout with `python -m http.server 8241 --bind 127.0.0.1`. With Chrome and the Playwright Node package available, run `node tests/scenes.cjs`. Set the `SITE` environment variable to the published URL including the trailing slash to check Pages. The optional local `--capture` flag refreshes the thumbnails and saved passes.
+
+Run `node tests/ashfall.cjs` to check the camera shot, reduced motion, frame stepping, drag, replay, exit and opening from the hero.
 
 Run `node tests/viewports.cjs` under the same conditions to exercise seven viewport profiles. Screenshots and frame interval samples go to `.git/qa/views` by default. Set `EVIDENCE` to choose a different location. The tests simulate layouts and touch on the host GPU.
 

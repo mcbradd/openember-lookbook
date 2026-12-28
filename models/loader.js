@@ -1,7 +1,7 @@
 // Quantized indexed surfaces for beauty. Expand the index stream only for
 // inspection, where each triangle needs distinct barycentric coordinates.
 export async function loadMesh(gl,name){
-  const response=await fetch(new URL(name+'.mesh?v=1',import.meta.url))
+  const response=await fetch(new URL(name+'.mesh?v='+(name==='pressure'?2:1),import.meta.url))
   if(!response.ok)throw Error(name+' mesh unavailable')
   const bytes=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
   const [count,triangles]=new Uint32Array(bytes,0,2)
@@ -61,10 +61,21 @@ flat out int part;
 vec3 orient(vec3 p,float weight);
 vec4 project(vec3 p);
 void main(){
+ #ifdef PRESSURE
+ raw=xyz/2048.;
+ #else
  raw=xyz/8192.;
+ #endif
  part=int(finish)%16;
  int joint=int(finish)/16;
  float weight=joint==0?0.:joint==1?1.:smoothstep(-1.126,-.235,raw.y);
+ #ifdef PRESSURE
+ if(joint>=3){
+   vec3 pivot=vec3(sign(raw.x)*1.55,-1.55,0.);
+   weight=-1.;
+   pos=orient(raw-pivot,weight)+pivot;
+ }else
+ #endif
  pos=orient(raw,weight);
  norm=orient(direction,weight);
  ao=contact;

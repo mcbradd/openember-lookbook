@@ -55,6 +55,8 @@ let time=0, last=0, raf=0, pass=0, token=0, quality=1, timings=[], budget
 let x=0, y=0, toX=0, toY=0
 const intensity=$('#intensity'), lab=$('#lab'), video=$('video')
 const steering=$('#steering'),rate=$('#rate'),comparison=$('#comparison')
+let cinema=false,wasPlaying=false
+const seek=$('#seek')
 let tap,yaw=0,pitch=0,drag,previousFocus
 const directing=()=>lab.classList.contains('live')
 const passButtons=$$('.passes button')
@@ -63,12 +65,13 @@ const shotFromHash=()=>Math.max(0,names.indexOf(location.hash.slice(1).toLowerCa
 const thumbs=$$('#strip button')
 const imagePath=()=>{
   const saved='-pass'+pass
-  return names[index]+saved+'.webp?v=10'
+  return names[index]+saved+'.webp?v=11'
 }
 const inspecting=()=>!lab.hidden
 
 function sizeStage(){
-  const w=studio.clientWidth, h=studio.clientHeight
+  const area=cinema?$('#stage'):studio
+  const w=area.clientWidth,h=area.clientHeight
   const portrait=Math.min(1,Math.max(0,(1-w/h)*2))
   const shift=portrait*[0,.092,0,.136,.092,.07,.07][index]
   const span=Math.min(1,.46+w/h*.51)-shift*1.96
@@ -85,7 +88,7 @@ function sizeStage(){
 function render(){
   if(!ready||!stage)return
   stage.draw(time,x,y,pass,Number(intensity.value)*.01,{
-    tap,yaw,pitch,amount:amount.valueAsNumber/100,steering:steering.valueAsNumber/100,split:comparison.valueAsNumber/100
+    tap,yaw,pitch,shot:cinema?time:-1,amount:amount.valueAsNumber/100,steering:steering.valueAsNumber/100,split:comparison.valueAsNumber/100
   })
   studio.classList.add('ready')
 }
@@ -98,6 +101,10 @@ function loop(now){
   last=now
   const delta=Math.min(elapsed,100)*.001*rate.valueAsNumber/100
   time+=delta
+  if(cinema){
+    if(time>=10){time=10;playing=false}
+    updateShot()
+  }
   const k=1-Math.exp(-.009*elapsed)
   x+=(toX-x)*k
   y+=(toY-y)*k
@@ -125,6 +132,7 @@ function syncPlay(){
   $('#toggle').setAttribute('aria-label',label)
   $('#toggle').title=label
   $('#toggle').hidden=fallback
+  if(cinema)updateShot()
   if(playing)wake()
 }
 function selectPass(n){
@@ -138,6 +146,8 @@ function selectPass(n){
 }
 function handleFallback(){
   ready=false
+  if(cinema)endShot()
+  $('#sequence').hidden=true
   fallback=true
   stage=null
   if(pass===3||pass===4)selectPass(0)
@@ -150,7 +160,9 @@ function handleFallback(){
 }
 async function show(i,update=true){
   const ticket=++token
+  if(cinema)endShot()
   index=(i+shots.length)%shots.length
+  $('#sequence').hidden=true
   const shot=shots[index], name=names[index]
   ready=false
   resetControls()
@@ -181,11 +193,15 @@ async function show(i,update=true){
   sizeStage()
   if(fallback)return
   try{
-    const {createStage}=await import('./stage.js?v=10')
+    const {createStage}=await import('./stage.js?v=11')
     if(ticket!==token)return
     if(!stage)stage=createStage(canvas)
     if(!await stage.select(index)||ticket!==token)return
     ready=true
+    $('#sequence').hidden=index!==0
+    if(index===0&&!update&&new URLSearchParams(location.search).get('shot')==='ashfall'){
+      startShot(!motion.matches)
+    }
     render()
     wake()
   }catch(e){
@@ -233,6 +249,7 @@ function inspect(open,live=false){
   focus.focus({preventScroll:true})
 }
 function immersive(on,request=true){
+  if(!on&&cinema){endShot();return}
   studio.classList.toggle('immersive',on)
   $('#exit').hidden=!on
   $(on?'#exit':'#full').focus({preventScroll:true})
@@ -243,6 +260,51 @@ function immersive(on,request=true){
 document.addEventListener('fullscreenchange',()=>{
   if(!document.fullscreenElement)immersive(false,false)
 })
+function updateShot(){
+  seek.value=Math.round(time*24)
+  $('#counter').textContent=time.toFixed(2)+' s'
+  $('#roll').setAttribute('aria-label',playing?'Pause shot':'Play shot')
+  $('#roll use').setAttribute('href',playing?'#pause':'#start')
+}
+function startShot(play){
+  if(!ready||index!==0)return
+  if(!cinema)wasPlaying=playing
+  cinema=true
+  studio.classList.add('cinema')
+  immersive(true,false)
+  $('#transport').hidden=false
+  $('#roll').focus({preventScroll:true})
+  resetControls()
+  last=0
+  playing=play
+  sizeStage()
+  syncPlay()
+  render()
+}
+function endShot(){
+  cinema=false
+  studio.classList.remove('cinema','immersive')
+  $('#exit').hidden=$('#transport').hidden=true
+  playing=wasPlaying
+  resetControls()
+  sizeStage()
+  syncPlay()
+  render()
+  $('#sequence').focus({preventScroll:true})
+}
+$('#sequence').onclick=$('#again').onclick=()=>startShot(true)
+$('#roll').onclick=()=>{
+  if(!playing&&time>=10)return startShot(true)
+  playing=!playing
+  syncPlay()
+}
+seek.oninput=()=>{
+  playing=false
+  time=seek.valueAsNumber/24
+  tap=null
+  syncPlay()
+  render()
+}
 $('#full').onclick=()=>immersive(true)
 $('#exit').onclick=()=>immersive(false)
 $('#toggle').onclick=()=>{playing=!playing;syncPlay()}
@@ -307,7 +369,7 @@ studio.addEventListener('wheel',e=>{
 studio.addEventListener('dragstart',e=>e.preventDefault())
 function move(e){
   if(!e.isPrimary||e.target.closest('button,a,input,dialog,.processing,.labLinks')||$('dialog[open]'))return
-  if(!drag&&!playing)return
+  if(!drag&&(!playing||cinema))return
   if(inspecting()&&!drag&&index!==0&&index!==1&&index!==3)return
   const rect=studio.getBoundingClientRect()
   if(drag){
@@ -350,13 +412,19 @@ document.addEventListener('keydown',e=>{
     if(inspecting())inspect(false)
     else if(!$('#exit').hidden)immersive(false)
   }
+  if(cinema&&e.key.startsWith('Arrow')){
+    e.preventDefault()
+    seek.value=seek.valueAsNumber+(['ArrowRight','ArrowUp'].includes(e.key)?1:-1)
+    seek.oninput()
+    return
+  }
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
     e.preventDefault()
     show(index+(e.key==='ArrowRight'?1:-1))
   }
   if(e.code==='Space'&&!e.target.closest('button,a,input')&&!$('#toggle').hidden){
     e.preventDefault()
-    if(!e.repeat)$('#toggle').click()
+    if(!e.repeat)$(cinema?'#roll':'#toggle').click()
   }
 })
 

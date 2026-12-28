@@ -16,11 +16,11 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="barlow.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site.css?v=4">
+  <link rel="stylesheet" href="site.css?v=5">
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"ProfilePage","mainEntity":{"@type":"Person","name":"Bradd McBrearty","jobTitle":"Technical Art Director","url":"https://mcbradd.github.io/openember-lookbook/","sameAs":["https://bradd.artstation.com/resume","https://www.linkedin.com/in/braddmcbrearty/"]}}
   </script>
-  <script type="module" src="site.js?v=10"></script>
+  <script type="module" src="site.js?v=11"></script>
 </head>
 <body>
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -40,7 +40,7 @@
 
   <main id="studio" aria-label="Interactive VFX portfolio">
     <div id="stage">
-      <img id="poster" fetchpriority="high" src="ashfall-pass0.webp?v=10" alt="A volcanic eruption reflected in an astronaut's visor.">
+      <img id="poster" fetchpriority="high" src="ashfall-pass0.webp?v=11" alt="A volcanic eruption reflected in an astronaut's visor.">
       <canvas id="film" aria-hidden="true"></canvas>
     </div>
     <div id="shade"></div>
@@ -63,7 +63,7 @@
 
     <section id="hero" aria-labelledby="title">
       <div id="intro" aria-live="polite" aria-atomic="true">
-        <p class="tag">Real-time VFX</p>
+        <p class="tag">Real-time VFX <button id="sequence" hidden><svg><use href="#start"/></svg>Play 10s shot</button></p>
         <h1 id="title">Ashfall</h1>
         <p id="technique">Volumetric smoke &amp; molten rock</p>
       </div>
@@ -80,7 +80,7 @@
         <span class="count"><b id="current">01</b><i>/</i>07</span>
       </div>
       <nav id="strip" aria-label="Select a shot">
-        <button aria-label="01 Ashfall" aria-current="true"><img alt="" src="ashfall-sm.webp?v=10"></button>
+        <button aria-label="01 Ashfall" aria-current="true"><img alt="" src="ashfall-sm.webp?v=11"></button>
         <button aria-label="02 Undertow"><img alt="" src="undertow-sm.webp?v=4"></button>
         <button aria-label="03 Flux"><img alt="" src="flux-sm.webp?v=8"></button>
         <button aria-label="04 Redline"><img alt="" src="redline-sm.webp?v=8"></button>
@@ -150,6 +150,12 @@
         </div>
       </div>
     </section>
+    <div id="transport" hidden role="group" aria-label="Ashfall camera playback">
+      <button id="roll" aria-label="Pause shot"><svg><use href="#pause"/></svg></button>
+      <input type="range" id="seek" min="0" max="240" value="0" aria-label="Shot frame">
+      <output id="counter" for="seek">0.00 s</output>
+      <button id="again">Replay</button>
+    </div>
     <button hidden id="exit" class="circle" aria-label="Leave immersive view"><svg><use href="#close"/></svg></button>
 
     <noscript>

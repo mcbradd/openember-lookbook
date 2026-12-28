@@ -1,0 +1,56 @@
+// Exercise the directed shot independently of the live exhibit controls.
+const { chromium }=require('playwright')
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const url=process.env.SITE||'http://127.0.0.1:8241/'
+const out=process.env.EVIDENCE||'.git/qa/ashfall'
+fs.mkdirSync(out,{recursive:true})
+;(async()=>{
+ const browser=await chromium.launch({channel:'chrome'})
+ try{
+   for(const [width,height] of [[1920,1080],[1366,768],[820,1180],[390,844],[844,390],[320,568]]){
+     const touch=width<=844
+     const page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch,deviceScaleFactor:touch?2:1,reducedMotion:'reduce'})
+     const errors=[]
+     page.on('pageerror',e=>errors.push(e.message))
+     page.setDefaultTimeout(15000)
+     const snap=name=>page.screenshot({path:out+'/'+width+'-'+name+'.jpg',quality:93,scale:'css'})
+     const hit=sel=>touch?page.tap(sel):page.click(sel)
+     await page.goto(url+'?shot=ashfall')
+     await page.waitForSelector('#studio.cinema.ready')
+     assert.equal(await page.getAttribute('#roll','aria-label'),'Play shot')
+     await snap('start')
+     await hit('#roll')
+     await page.waitForFunction(()=>Number(document.querySelector('#seek').value)>2)
+     await hit('#roll')
+     await page.focus('#seek')
+     await page.keyboard.press('End')
+     assert.equal(await page.textContent('#counter'),'10.00 s')
+     await snap('end')
+     await page.keyboard.press('ArrowLeft')
+     assert.equal(await page.inputValue('#seek'),'239')
+     await page.locator('#seek').evaluate(e=>{e.value=87;e.dispatchEvent(new Event('input'))})
+     await snap('back')
+     const rect=await page.locator('#film').boundingBox()
+     assert(rect.y>=-1&&rect.y+rect.height<=height+1&&rect.x>=-1&&rect.width<=width+1)
+     const before=await page.screenshot()
+     await page.mouse.move(width*.46,height*.5)
+     await page.mouse.down()
+     await page.mouse.move(width*.62,height*.5,{steps:4})
+     await page.mouse.up()
+     assert(!(await page.screenshot()).equals(before))
+     await hit('#again')
+     assert(Number(await page.inputValue('#seek'))<45)
+     await hit('#exit')
+     await snap('home')
+     await hit('#sequence')
+     await page.waitForSelector('#studio.cinema')
+     await page.keyboard.press('Escape')
+     assert(await page.isVisible('#explore'))
+     assert.equal(await page.evaluate(()=>document.querySelector('#film').getContext('webgl2').getError()),0)
+     assert.deepEqual(errors,[])
+     console.log(width,height,rect)
+     await page.close()
+   }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

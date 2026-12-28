@@ -433,3 +433,32 @@ dialog p + p {margin-top:14px}
   #strip button {width:min(6vw,calc((89vw - 226px)/7))}
   .count {display:none}
 }
+
+#sequence {min-height:32px;font:700 12px Manrope,sans-serif;letter-spacing:0;text-transform:none;color:var(--ink);background:#1210109e;border:1px solid #ffffff73;border-radius:20px;padding:0 13px;gap:6px}
+#sequence svg {width:13px;height:13px;color:var(--fire);fill:currentColor}
+#sequence:hover,#transport button:hover {color:var(--fire)}
+#transport:not([hidden]) {display:flex;align-items:center;position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(520px,94vw);padding:0 14px 0 4px;gap:10px;background:#0a0909d9;border:1px solid #ffffff38;border-radius:30px;backdrop-filter:blur(12px)}
+#transport button {height:44px;font-size:13px}
+#transport #roll {width:42px}
+#transport input {flex:1;min-width:36px;accent-color:var(--fire);touch-action:none}
+#transport output {font:13px monospace;width:7ch;text-align:right}
+#studio.cinema #stage {height:auto;width:min(100vw,227.273dvh);aspect-ratio:25/11;margin:auto}
+#studio.cinema #poster {display:none}
+#studio.cinema #film {transition:none}
+@media(orientation:portrait){
+  #studio.cinema #stage {aspect-ratio:1/1}
+}
+@media(max-height:450px){
+  .tag:has(#sequence:not([hidden])) {height:18px}
+  #sequence {min-height:26px;font-size:11px}
+  #transport {bottom:5px}
+  #transport button {height:34px}
+}
+@media(max-height:440px) and (orientation:landscape) {
+  #hero .tag:has(#sequence:not([hidden])) {display:flex}
+}
+@media(max-height:360px) and (orientation:landscape) {
+  #hero .tag:has(#sequence:not([hidden])) {position:absolute;left:0;bottom:100%;font-size:0;gap:0}
+  #hero .tag:has(#sequence:not([hidden]))::before {display:none}
+}
+#transport :focus-visible {outline-offset:0;border-radius:24px}

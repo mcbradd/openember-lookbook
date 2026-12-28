@@ -1,6 +1,6 @@
 """Build inspectable surface meshes. Run from the checkout root with NumPy,
 SciPy and embreex. One model unit is a shell radius on the suit, a metre on
-the prototype. Packed vertices use 1/8192-unit positions and signed normals.
+the prototype. Packed positions use scaled signed shorts and normals use signed bytes.
 """
 import math
 from pathlib import Path
@@ -134,16 +134,16 @@ def contact(v,n,f,samples):
             acc[side]+=np.maximum(0,scalar*(side*2.-1.))*occ
     return np.clip(acc.max(0)*4./samples,.0,1.)
 
-def export(name,samples=40):
+def export(name,samples=40,scale=1.):
     v=np.vstack([p for p,n,f,m in chunks])
     n=np.vstack([n for p,n,f,m in chunks])
     m=np.concatenate([np.full(len(p),m,dtype='u1') for p,n,f,m in chunks])
     starts=np.cumsum([0]+[len(p) for p,n,f,m in chunks])
     f=np.vstack([ch[2]+off for off,ch in zip(starts,chunks)])
-    assert np.max(np.abs(v))<3.999
+    assert np.max(np.abs(v))*scale<3.999
     ao=contact(v,n,f,samples)
     attr=np.zeros(len(v),dtype=[('p','<i2',3),('n','i1',3),('m','u1'),('ao','u1'),('pad','u1')])
-    attr['p']=np.round(v*8192)
+    attr['p']=np.round(v*8192*scale)
     attr['n']=np.round(n*127)
     attr['m']=m
     attr['ao']=np.round(255*ao)
