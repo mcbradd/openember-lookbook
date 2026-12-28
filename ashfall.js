@@ -1,6 +1,6 @@
-import {suitPasses,lightProjection,finishes} from './models/finishes.js?v=2'
+import {suitPasses,lightProjection,finishes} from './models/finishes.js?v=3'
 import {createSpace} from './space.js?v=10'
-import {hardware,metalInputs,loadMesh} from './models/loader.js?v=6'
+import {hardware,metalInputs,loadMesh} from './models/loader.js?v=7'
 
 const scene=`
 uniform vec4 framing;
@@ -335,6 +335,8 @@ void main(){
    float rough=.51;
    if(enamel){
      base=part==4?vec3(.396,.047,.011):vec3(.418,.372,.316);
+     if(part==4&&raw.z>.28&&abs(raw.x)<1.45&&raw.y< -1.8)
+       base=vec3(.206,.062,.027);
      rough=.365;
    }else if(part==3||part==11||part==14||part==8){
      base=part==8?vec3(.585,.315,.105):part==11?vec3(.75,.758,.742):

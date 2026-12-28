@@ -177,9 +177,9 @@ vec3 transfers(float footprint){
      code=stamp(side-vec2(-.235,.305),vec2(.168,.078),2.,footprint);
    else if(raw.x<-.83&&raw.y>-.422&&raw.y<-.17)
      code=stamp(side-vec2(.235,.305),vec2(.168,.078),4.,footprint);
-   else if(raw.z>.912&&raw.y< -1.63){
-     if(raw.x<0.)code=stamp(vec2(raw.x+.655,-raw.y-1.933),vec2(.33,.119),6.,footprint);
-     else code=stamp(vec2(raw.x-.655,-raw.y-1.933),vec2(.334,.139),4.,footprint);
+   else if(raw.z>.765&&raw.y< -1.63){
+     if(raw.x<0.)code=stamp(vec2(raw.x+.815,-raw.y-1.856),vec2(.231,.083),6.,footprint);
+     else code=stamp(vec2(raw.x-.815,-raw.y-1.856),vec2(.231,.093),4.,footprint);
    }
  }else if(part==4&&raw.z< -1.5&&raw.y< -1.6)
    code=stamp(vec2(-raw.x,-raw.y-2.094),vec2(.268,.113),7.,footprint);

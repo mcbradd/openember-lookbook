@@ -302,6 +302,13 @@ lathe([0,0,0],[0,1,0],[(-1.39,.974),(-1.159,.976),(-.967,.82),(-.938,.853),(-.89
       [fabric,enamel,steel,enamel,steel,graphite,steel,rubber,steel],92)
 shell([(-1.395,.813,-.21,-1.286,.331,.203),(-.856,.727,-.29,-1.027,.352,.192),
        (-.642,.585,-.286,-.867,.28,.206)],enamel)
+# Bellows close the shallow V between the ring and the chest carrier.
+a=lin(-1.13,1.13,65)
+def neck_fold(t,r):
+    y=-.908-t*(.204+.286*cos(a)**3)
+    return np.stack([(.88+.16*t+r)*sin(a),y,(.834+.33*t+r)*cos(a)],axis=-1)
+grid([neck_fold(t,.024*cos(19*t)) for t in lin(0.,1.,34)],fabric)
+tube(neck_fold(.818,.048),.039,enamel,10)
 # Neck interlock, filter and guide rails follow the slope of the nape.
 lathe([0,0,0],[0,1,0],[(-.979,.822),(-.928,.914),(-.899,.914),(-.891,.89),
       (-.819,.863),(-.801,.829)],[graphite,alloy,rubber,graphite,steel],76)
@@ -330,8 +337,8 @@ def sleeve(knots,m,side=0,fold=.015,div=86):
     grid(rows,m,True)
     cap(rows[0],m)
     cap(rows[-1],m)
-sleeve([(-.98,0,0,.91,.72),(-1.462,0,0,1.45,.882),(-2.209,0,0,1.428,.936),
-        (-3.642,0,0,1.189,.827),(-4.712,0,0,1.169,.768),(-5.46,0,0,1.235,.754),
+sleeve([(-.98,0,0,.91,.72),(-1.462,0,0,1.45,.882),(-2.209,0,0,1.268,.896),
+        (-3.13,0,0,1.172,.829),(-3.91,0,0,1.135,.764),(-4.712,0,0,1.175,.768),(-5.46,0,0,1.235,.754),
         (-5.94,0,0,.866,.615)],rubber)
 # Curved armour split into fitted polygonal plates. The faceted bevels
 # and recessed dark carrier under each plate are actual geometry.
@@ -340,18 +347,24 @@ def armour(points,s,z,d,m,curve=.21,bevel=.023):
         p[:,2]-=np.sign(z)*curve*p[:,0]**2
         return p
     panel([(-s*np.sign(z)*x,-y) for x,y in points],[0,0,np.sign(z)],[0,0,z],d,bevel,m,mount)
-# Ribbed textile over the abdomen, with curved darts into the belt.
-rows=[]
-a=lin(-.862,.862,58)
-for v in lin(0.,1.,58):
-    r=.991-.032*v+.013*sin(25*v+4*sin(3*a+v))+.006*cos(56*v+6*a)
-    rows.append(np.stack([1.191*sin(a),-3.073-1.798*v+.127*v*(1.-cos(a*3)),
-                          r*cos(a)],axis=-1))
-grid(rows,canvas)
+# The bias-cut front bib narrows under tension at the waist. Compression
+# folds terminate at the sewn edges rather than continuing around the ribs.
+def bib(u,v):
+    a=u*(1.027-.331*v)
+    y=-2.979-1.772*v+.107*u*u
+    fold=.013*sin(21*v+2.7*u+.9*sin(4*u))+.009*sin(36*v-2*u*u)
+    depth=.965-.094*v+fold*(1.-u*u)
+    return np.stack([(1.217-.061*v)*sin(a),y,depth*cos(a)],axis=-1)
+v=lin(0,1,65)
+grid([bib(lin(-1,1,73),t) for t in v],canvas)
 for s in (-1,1):
-    for u in [.611,.724,.831]:
-        tube(vec(rows)[:,round((s*u+.862)/1.724*57),:]+[0,0,.009],
-             .016 if u>.8 else .011,webbing,7)
+    for u,r,m in [(1.,.022,webbing),(.965,.012,brass),(.907,.006,fabric)]:
+        tube(bib(s*u,v),r,m,8)
+    # Side gusset folds angle up towards the underside of the filter.
+    for j in range(4):
+        a=lin(1.064,1.97,23)
+        y=-3.482-.14*j-.16*sin(2.8*(a-1.06)+.43*j)
+        tube(np.stack([s*1.144*sin(a),y,.806*cos(a)],axis=-1),.024,fabric,8)
 
 # Life support pack with sloped shoulders, recessed red locking lever.
 shell([(-4.11,.843,-.578,-1.056,.201,.112),(-3.732,1.003,-.543,-1.255,.183,.214),
@@ -394,66 +407,84 @@ for side in [-1,1]:
     lathe([s*1.084,-1.863,-1.122],axis,[(-.198,.32),(.079,.317),(.128,.294),(.142,.271),(.142,.225),
           (.112,.196),(.118,.158),(.133,.154),(.133,.102),(.103,.082),(.102,0.)],
           [enamel,steel,graphite,rubber,steel,graphite,steel,rubber,steel,rubber],48)
-    # The ceramic chest shield curves over the ribs. A convex second
-    # skin shares this surface, so the channel gap stays even on a turn.
+    # A cut-away rubber cuirass backs the individual ceramic facets.
+    # Keep the outer armhole clear above the filter.
     def chest(x,y,z):
-        rise=.097*np.exp(-((y+2.164)/.661)**2)
-        slope=.214*np.maximum(-y-2.67,0.)+.168*np.maximum(y+1.84,0.)
-        return np.stack([s*x,y,1.033+rise-slope-.209*x*x-.044*x**4+z],axis=-1)
-
-    outline=[(.016,-1.145),(.834,-1.153),(1.227,-1.331),(1.448,-1.822),
-             (1.376,-2.493),(1.414,-2.889),(1.205,-3.124),(.843,-3.172),
-             (.487,-3.58),(.083,-3.647)]
-    pressing(outline,chest,.09,graphite,.022,.077,.146)
-    pressing([(.033,-1.178),(.741,-1.167),(1.182,-1.36),(1.401,-1.784),
-              (1.324,-2.419),(1.127,-2.983),(.47,-3.516),(.083,-3.587)],
-             chest,.145,enamel,.028,.095,.133)
-    # Lap the lateral facets over the lower carrier. The pressed crease
-    # points at the rail and leaves a short recess for the safety stripe.
-    pressing([(.51,-2.563),(1.217,-2.028),(1.313,-2.187),(1.171,-2.418),
-              (.684,-2.836)],chest,.184,pauldron,.021,.036,.099)
-    # A ceramic gorget, keyed clavicle plates and a stripe recessed
-    # between the upper breastplate and the lower rib guard.
-    pressing([(.003,-1.177),(.812,-1.168),(.714,-1.392),(.241,-1.763),(.003,-1.764)],
-             chest,.22,enamel,.02,.064,.094)
-    pressing([(.326,-1.941),(.784,-1.355),(1.26,-1.499),(1.351,-1.774),
-              (.894,-2.094),(.308,-2.304)],chest,.204,enamel,.025,.079,.09,.026)
-    pressing([(.253,-2.356),(1.386,-1.796),(1.341,-1.936),(1.209,-2.018),
-              (.413,-2.567),(.367,-3.193),(.311,-3.212)],chest,.183,oxide,.014,.069,.116)
-    pressing([(.291,-2.432),(.57,-2.599),(.714,-3.156),(.435,-3.535),(.237,-3.602)],
-             chest,.202,enamel,.018,.05,.103)
-    pressing([(.887,-1.175),(1.231,-1.341),(1.377,-1.698),(1.013,-1.929),
-              (.854,-1.69)],chest,.228,enamel,.025,.067,.115)
-    # Detachable filter housings. Inside the lip the mesh and individual
-    # vanes both follow the curved housing, including at the lateral edge.
-    throat=[(.615,-2.822),(1.171,-2.252),(1.371,-2.548),(1.367,-2.911),(1.141,-3.168),(.664,-3.004)]
-    for k,z,m,b in [(1.08,.202,graphite,.021),(1.,.238,enamel,.031),(.767,.253,steel,.014)]:
-        pressing([(1.+k*(x-1.),-2.786+k*(y+2.786)) for x,y in throat],
-                 chest,z,m,b,.079,.107,.026 if m==steel else 0.,vents if m==steel else None)
+        rise=.095*np.exp(-((y+2.136)/.71)**2)
+        slope=.217*np.maximum(-y-2.62,0.)+.18*np.maximum(y+1.76,0.)
+        wrap=.13*x+.36*np.maximum(x-.67,0.)+.67*np.maximum(x-1.09,0.)
+        return np.stack([s*x,y,1.035+rise-slope-wrap+z],axis=-1)
+    shell=[(.0,-1.318),(.82,-1.096),(1.205,-1.308),(1.369,-1.804),
+           (1.245,-2.231),(1.391,-2.812),(1.208,-3.074),(.85,-3.026),
+           (.435,-3.403),(.0,-3.446)]
+    pressing(shell,chest,.084,graphite,.017,.043,.101)
+    # A continuous gorget under both straps. The lower corners enter the
+    # same sockets as the diagonal ridges of the breastplate.
+    if s==1:
+        def collar(x,y,z):
+            return chest(abs(x),y,z)*np.stack([np.sign(x),np.ones_like(x),np.ones_like(x)],axis=-1)
+        pressing([(-.837,-1.121),(-.46,-1.289),(0,-1.321),(.46,-1.289),(.837,-1.121),
+                  (.738,-1.449),(.351,-1.792),(-.351,-1.792),(-.738,-1.449)],
+                 collar,.207,enamel,.017,.042,.073)
+        pressing([(-.613,-1.289),(0,-1.371),(.613,-1.289),(.309,-1.652),(-.309,-1.652)],
+                 collar,.224,pauldron,.012,.038,.087)
+    # The diagonal fold is a break in the surface normal. On the medial
+    # face the raised ridge meets the upper corners of the control rail.
+    def wing(x,y,h):
+        ridge=.985*x-.516*(y+1.69)-.759
+        return chest(x,y,h+.091-.314*abs(ridge))
+    pressing([(.321,-1.835),(.75,-1.38),(1.052,-1.265),(1.29,-1.414),
+              (1.386,-1.788),(1.21,-2.003),(.541,-2.26),(.298,-2.203)],
+             wing,.179,enamel,.016,.045,.058)
+    pressing([(.961,-1.235),(1.212,-1.259),(1.415,-1.582),(1.379,-1.783),
+              (1.265,-1.87),(1.127,-1.592)],chest,.212,pauldron,.016,.039,.082)
+    # Recessed oxblood gasket in the crease between upper and lower plates.
+    pressing([(.473,-2.182),(1.319,-1.859),(1.173,-2.093),(.703,-2.416),
+              (.578,-2.41)],chest,.124,oxide,.012,.041,.076)
+    def keel(x,y,h):
+        return chest(x,y,h+.081-.393*abs(x-.482-.155*(y+2.82)))
+    pressing([(.292,-2.168),(.578,-2.296),(.744,-2.559),(.608,-3.052),
+              (.312,-3.408),(.195,-3.431)],keel,.157,enamel,.016,.034,.064)
+    pressing([(.589,-2.402),(1.198,-2.056),(1.278,-2.26),(.853,-2.929),
+              (.474,-3.258)],chest,.154,pauldron,.017,.035,.081)
+    # Filter cassettes sit in a deep black boot. Their inner edge follows
+    # the keel, the intake slots rake down toward the lateral seam.
+    throat=[(.659,-2.751),(1.13,-2.285),(1.377,-2.589),(1.332,-3.008),
+            (1.213,-3.114),(.698,-2.937)]
+    for k,z,m,b in [(1.093,.211,graphite,.02),(1.,.251,enamel,.023),(.716,.267,titanium,.012)]:
+        pressing([(1.052+k*(x-1.052),-2.754+k*(y+2.754)) for x,y in throat],
+                 chest,z,m,b,.061,.076,.033 if m==titanium else 0.,vents if m==titanium else None)
     for i in range(6):
-        x=.846+.061*i
-        y=-2.827+i*.033
-        a=.054+.013*i
-        line=chest(x+lin(-a,a,6)*.41,y+lin(-a,a,6),.265)
-        tube(line,.021,titanium,8)
-    for x,y,d in [(.414,-2.093,.21),(.478,-1.429,.223),(.925,-1.554,.228),
-                  (.387,-3.341,.205),(.743,-2.895,.244),(1.265,-2.811,.246)]:
-        fastener(chest(vec(x),vec(y),d),[s*.53*x,.1,1],.02)
+        x=.894+.051*i
+        y=-2.791+i*.019
+        a=.063+.014*i
+        tube(chest(x+lin(-a,a,7)*.41,y+lin(-a,a,7),.265),.012,steel,8)
+    for x,y in [(.49,-2.023),(1.131,-1.532)]:
+        fastener(wing(vec(x),vec(y),.179),[s*.53*x,.1,1],.018)
+    fastener(keel(vec(.371),vec(-3.21),.158),[s*.22,-.25,1],.019)
+    # Recessed return behind the raised medial blade.
+    tube(keel(lin(.555,.36,19),lin(-2.494,-3.186,19),.161),.006,steel,7)
+    # Capture the shoulder strap anchor in a diagonal recessed joint.
+    tube(wing(lin(.832,.447,30),lin(-1.571,-2.197,30),.187),.007,alloy,7)
     # Tensioned harness with a leather edge, keeper and raised cam buckle.
-    belt=spline([[s*.663,-1.774,1.161],[s*.749,-1.486,1.041],[s*.871,-1.08,.739],
+    belt=spline([[s*.794,-1.626,1.237],[s*.884,-1.397,1.07],[s*.983,-1.044,.686],
                  [s*.992,-.868,.09],[s*.969,-.936,-.663],[s*.815,-1.399,-1.286]],84)
     normal=unit(np.cross([1,0,0],np.gradient(belt,axis=0)))
-    grid([belt+[q,0.,0.]+normal*.022*cos(q*10.) for q in lin(-.141,.141,13)],webbing)
-    for x in [-.134,.134]:
-        tube(belt+[x,0,0],.016,rubber,8)
-        tube(belt+[x*.76,0.,0.]+.012*normal,.005,canvas,6)
+    # Lay the strap on the sloped clavicle. The outer edge sits lower.
+    crossfall=.59*np.clip((belt[:,2]-.56)*2.21,0.,1.)
+    def tape(q):
+        return belt+[q,0.,0.]-normal*(s*q*crossfall[:,None])
+    grid([tape(q)+normal*.022*cos(q*10.) for q in lin(-.172,.172,15)],webbing)
+    for x in [-.17,.17]:
+        tube(tape(x),.016,rubber,8)
+        tube(tape(x*.76)+.012*normal,.005,canvas,6)
     for i in [2,9,17,41,58,73]:
-        n=normal[i]
+        n=unit(normal[i]+[s*crossfall[i],0,0])
         c=belt[i]+n*.033
         # Pass the webbing beneath a channel-section clamp.
-        for dx in [-.158,.158]:
-            box(c+[dx,0.,0.],[.046,.139,.094],.011,titanium,n)
-        box(c+n*.045,[.351,.072,.048],.012,alloy if i in [9,58] else graphite,n)
+        for dx in [-.187,.187]:
+            box(tape(dx)[i]+n*.033,[.046,.139,.094],.011,titanium,n)
+        box(c+n*.045,[.428,.084,.053],.012,alloy if i in [9,58] else graphite,n)
         if i in [9,58]:
             box(c+n*.071,[.235,.036,.016],.004,rubber,n)
             for dx in [-.14,.14]:fastener(c+n*.067+[dx,0,0],n,.012)
@@ -531,11 +562,21 @@ for side in [-1,1]:
         u=lin(-.56,.56,19)
         tube(kneecap(u,-7.478-.093*i+.082*u*u,.11),.019,graphite,7)
     attach(3)
-    sleeve([(-1.173,1.387,0,.221,.292),(-1.678,1.559,.013,.407,.54),(-2.557,1.632,.031,.375,.493),
+    sleeve([(-1.173,1.387,0,.221,.292),(-1.678,1.559,.013,.407,.54),(-2.557,1.632,.031,.347,.452),
             (-3.436,1.746,.017,.421,.397),(-4.095,1.855,.121,.392,.412),
             (-5.293,1.916,.331,.3,.312)],rubber,s,.012)
-    sleeve([(-2.326,1.647,.041,.373,.484),(-2.693,1.687,.048,.423,.522),
-            (-3.18,1.764,.046,.412,.475)],9,s,.022,44)
+    # Padded upper sleeve. The inboard end is lower than the outer
+    # fasteners, so the flexible pleats fan out under a raised arm.
+    a=lin(0,tau,64,endpoint=False)
+    def bicep(a,t,h):
+        y=-2.27-.762*t+.207*cos(a)+.026*sin(2*a+3*t)
+        r=.437+.024*sin(t*math.pi)+h
+        return np.stack([s*(1.669+.078*t+r*cos(a)),y,.047+(r+.083)*sin(a)],axis=-1)
+    grid([bicep(a,t,h) for t,h in [(-.074,-.086),(-.048,.008),(-.023,.018),(0,0)]
+          +[(t,.012*cos(25.133*t)-.012*np.exp(-((t-.5)/.07)**2)) for t in lin(.001,.992,46)]
+          +[(1.,0),(1.019,.016),(1.051,.007),(1.088,-.097)]],canvas,True)
+    for t in [.04,.964]:
+        tube(bicep(lin(0,tau,60),t,.016),.011,webbing,7)
 
     # Two separate shells: an arched floating saddle and chamfered
     # deltoid plate. Shape the saddle's cutaway around the side joint.
@@ -544,10 +585,10 @@ for side in [-1,1]:
         b=v*1.304
         end=u**3
         notch=np.exp(-((v-.084)/.525)**6)
-        x=.942+1.276*sin(a)-(.103+.248*u)*(1.-cos(b))
+        x=1.016+(1.181+.018*np.clip(-v*2,0,1))*sin(a)-(.103+.248*u)*(1.-cos(b))
         y=-.91-(.781*(1.-cos(a))+.422*(1.-cos(b)))
-        y+=.163*notch*end-.093*v*end-.136*np.maximum(u-.48,0.)
-        z=(.548+.173*sin(a))*sin(b)-.012
+        y+=.154*notch*end+.049*u*np.clip(-v*1.84,0,1)+.046*u-.079*v*end-.152*np.maximum(u-.48,0.)-.126*np.maximum(v,0.)*u
+        z=(.502+.167*sin(a)+.048*np.clip(-v*2,0,1))*sin(b)-.012
         return np.stack(np.broadcast_arrays(s*(x+h*sin(a)*cos(b)),y+h*cos(a)*cos(b),z+h*sin(b)),axis=-1)
 
     us=lin(.0,1.,26)
@@ -579,8 +620,8 @@ for side in [-1,1]:
         y=v-.099*u*u+.125*np.maximum(-v-1.64,0.)
         z=.027+(.041+radius)*sin(angle)
         return np.stack([s*x,y,z],axis=-1)
-    edges=[(-.881,-1.555),(-.14,-1.351),(.864,-1.572),(.987,-1.75),(.84,-1.982),
-           (.492,-1.943),(-.293,-2.091),(-.827,-2.071),(-.981,-1.704)]
+    edges=[(-.881,-1.555),(-.14,-1.351),(.864,-1.572),(1.107,-1.79),(.896,-2.172),
+           (.484,-2.295),(-.293,-2.199),(-.827,-2.071),(-.981,-1.704)]
     pressing(edges,guard,.072,enamel,.02,.116,.095,.037,pauldron)
     for q in [-1,1]:
         p=guard(vec([q*.789]),vec([-1.714]),vec([.066]))[0]
@@ -598,7 +639,7 @@ for side in [-1,1]:
                          .046+(.538+h)*sin(u)],axis=-1)
     def lower(u,v,h):
         t=(-v-3.64)/1.59
-        return np.stack([s*(1.81+.132*t+(.423-.083*t+h)*cos(u)),v,
+        return np.stack([s*(1.81+.132*t+(.401-.061*t+h)*cos(u)),v,
                          .077+.256*t+(.452-.106*t+h)*sin(u)],axis=-1)
     def binding(surface,y,w):
         a=lin(0,tau,49,endpoint=False)
@@ -606,24 +647,20 @@ for side in [-1,1]:
               [(-w,-.059),(-w,.004),(.93*w,.004),(w,-.059)]],webbing,True,True)
         for off in (-.79,.79):
             tube(surface(lin(0,tau,50),np.full(50,y+w*off),.005),.006,canvas,6)
-    for y in [-2.432,-3.086]:
-        binding(upper,y,.058)
-    pressing([(-1.26,-2.309),(1.23,-2.323),(1.442,-2.541),(1.395,-2.969),(.519,-3.211),
-              (-.815,-3.06),(-1.261,-2.74)],upper,.083,enamel,.019,.091,.177,.048,pauldron)
-    for y in (-2.508,-2.917):
-        for u in [-.994,1.145]:
-            fastener(upper(vec([u]),vec([y]),.054)[0],[s*cos(u),0,sin(u)],.024)
-    for j in range(3):
-        u=lin(-.514,.761,21)
-        tube(upper(u,-2.592-.099*j-.08*u,.058),.022,steel,8)
+    pressing([(-1.26,-2.29),(.317,-2.029),(.997,-2.224),(1.043,-2.739),
+              (.725,-3.001),(-.815,-2.969),(-1.261,-2.74)],
+             upper,.103,enamel,.022,.071,.112,.041,pauldron)
+    for u,y in [(-.79,-2.317),(.746,-2.333),(.642,-2.84)]:
+        fastener(upper(vec([u]),vec([y]),.079)[0],[s*cos(u),0,sin(u)],.026)
+    tube(upper(lin(.771,.706,15),lin(-2.385,-2.77,15),.085),.012,alloy,8)
 
     # Sealed elbow concertina, with concentric bearing on the outboard side.
     joint=[s*1.758,-3.415,.031]
     lathe(joint,[0,1,.044],[(-.339,.341),(-.254,.41),(.241,.41),(.328,.388)],rubber,44)
-    for y in lin(-.195,.195,5):
+    for y in lin(-.164,.164,3):
         lathe(joint,[0,1,.044],[(y+a,r) for a,r in
-              [(-.049,.402),(-.025,.456),(.018,.457),(.048,.406)]],
-              [rubber,titanium if abs(y)>.18 else graphite,rubber],44)
+              [(-.083,.402),(-.029,.443),(.032,.444),(.081,.406)]],
+              [rubber,fabric,rubber],44)
     lathe(joint,[s,0,0],[(.335,.252),(.444,.264),(.482,.233),(.482,.182),
           (.479,.164),(.516,.141),(.516,.108),(.508,.105),(.508,.001)],
           [rubber,steel,enamel,rubber,graphite,alloy,brass,steel],40)
@@ -638,8 +675,6 @@ for side in [-1,1]:
     lathe(joint,[s,0,0],[(.506,.214),(.554,.206),(.577,.184),(.577,.133),(.581,.125),
           (.601,.073),(.601,.0)],[rubber,alloy,enamel,steel,graphite,steel],36)
     fastener([s*2.362,-3.415,.031],[s,0,0],.051)
-    for y in (-3.824,-4.765):
-        binding(lower,y,.089)
     pressing([(-.91,-3.588),(.846,-3.633),(1.676,-3.927),(1.839,-4.955),
               (1.067,-5.206),(-1.281,-5.109),(-1.712,-4.893),(-1.571,-3.864)],
              lower,.087,enamel,.022,.129,.19,.049,pauldron)
@@ -652,24 +687,17 @@ for side in [-1,1]:
     lathe([s*1.932,-5.212,.339],[0,1,-.133],[(-.189,.293),(-.163,.36),(-.118,.38),
           (-.072,.385),(-.062,.378),(.062,.382),(.077,.425),(.135,.425),(.164,.387)],
           [rubber,steel,alloy,rubber,oxide,steel,enamel,steel],52)
-    # Mechanical pressure gauge and a guarded three-key controller.
-    face=unit(vec([0,.117,1]))
-    center=vec([s*1.887,-4.458,.679])
-    box(center,[.501,.803,.241],.071,titanium,face)
-    box(center+.099*face,[.452,.729,.157],.059,enamel,face)
-    if s<0:
-        origin=center+face*.163
-        lathe(origin,face,[(0,.26),(.062,.246),(.082,.227),(.082,.201),(.069,.183),
-              (.074,.18),(.074,.001)],[graphite,steel,alloy,brass,rubber,vents],48)
-        for a in lin(-2.34,2.34,15):
-            box(origin+vec([.152*sin(a),.152*cos(a),-.018*cos(a)])+.079*face,
-                [.014,.037,.009],.002,oxide if a>1.6 else enamel,face,-a)
-        box(origin+vec([.035,.046,-.005])+.088*face,[.014,.186,.016],.004,indicator,face,-.644)
-    else:
-        box(center+.179*face,[.319,.547,.071],.032,graphite,face)
-        for j in [-1,0,1]:
-            box(center+.223*face+vec([0,.158*j,-.0185*j]),[.219,.094,.04],.016,
-                [oxide,steel,alloy][j+1],face)
+    binding(lower,-3.827,.107)
+    # Load straps cross the forearm liner. The ceramic splint is on the
+    # outside of the arm so the wrist can flex towards the palm.
+    for y in (-4.078,-4.764):
+        binding(lambda u,v,h:lower(u,v,h+.091),y,.089)
+    pressing([(-.21,-3.652),(.639,-3.671),(.902,-3.985),(.804,-5.047),
+              (.273,-5.134),(-.246,-5.013)],lower,.142,enamel,.016,.064,.087)
+    for y in (-4.078,-4.764):
+        mount=basis_mount(lower(vec([1.051]),vec([y]),.098)[0],[s*.497,.082,.867])
+        pressing([(-.107,-.102),(.107,-.102),(.107,.102),(-.107,.102)],
+                 mount,.047,alloy,.009,.023,.046,.024,webbing)
     attach(8)
     # Glove. Curl every digit from its own knuckle. Offset the opposed
     # thumb toward the palm and vary phalanx lengths across the hand.
@@ -696,9 +724,10 @@ attach(0)
 # lock use distinct profiles, depths and hinge axes.
 def rail(x,y,z):
     return np.stack([x,y,1.214+z-.189*(y+2.164)**2],axis=-1)
+rail_start=len(chunks)
 pressing([(-.353,-1.826),(.353,-1.826),(.278,-2.432),(.226,-3.45),(.163,-3.618),
           (-.163,-3.618),(-.226,-3.45),(-.278,-2.432)],rail,.164,titanium,.028,.071,.096,.049,graphite)
-for j,(y,w) in enumerate([(-2.092,.248),(-2.626,.192),(-3.306,.139)]):
+for j,(y,w) in enumerate([(-2.092,.243),(-2.626,.195),(-3.306,.149)]):
     z=1.396-.189*(y+2.164)**2
     normal=unit(vec([0,.378*(y+2.164),1.]))
     mount=basis_mount([0,y,z],normal)
@@ -716,7 +745,11 @@ for y in [-2.367,-2.914,-3.013]:
     for x in [-.201,.201]:
         box([x,y,z-.029],[.054,.137,.131],.012,graphite)
 
+for p,n,f,m in chunks[rail_start:]:
+    p[:,1]+=.132+.046*np.maximum(-p[:,1]-2.,0.)
+    p[:,2]+=.062*np.clip((p[:,1]+2.8)*1.21,0.,1.)+.048*np.exp(-((p[:,1]+2.092)/.338)**2)
 # Padded waist belt, stitched piping and two-stage buckle.
+belt_start=len(chunks)
 a=lin(0,tau,72,endpoint=False)
 def waist(u,v,h):
     return np.stack([(1.242+h)*sin(u),v-.091*cos(u*2),(.952+h)*cos(u)],axis=-1)
@@ -737,6 +770,8 @@ for w,h,z,m in [(.411,.485,1.061,steel),(.347,.412,1.121,graphite),(.293,.29,1.1
 box([0,-4.879,1.233],[.237,.079,.057],.013,oxide)
 for x in [-.083,.083]:
     fastener([x,-5.006,1.226],[0,0,1],.023)
+for p,n,f,m in chunks[belt_start:]:
+    p[:,1]+=.262
 # Reinforced pressure bladder below the hard plates, elbow gaiters,
 # shoulder retainers and services on the rear panel.
 for s in (-1,1):
@@ -752,19 +787,14 @@ for s in (-1,1):
     box([s*.62,.344,-.925],[.428,.045,.038],.01,graphite,(s*.644,0,-.764))
     attach(3)
     sleeve([(-1.29,1.504,0,.225,.36),(-1.714,1.572,0,.432,.596),
-            (-2.189,1.672,.021,.377,.515),(-2.42,1.665,.014,.377,.5)],5,s,.012,36)
+            (-2.189,1.672,.021,.349,.456),(-2.42,1.665,.014,.329,.424)],5,s,.012,36)
     attach(5)
-    sleeve([(-3.69,1.80,.027,.375,.383),(-4.373,1.861,.23,.378,.414),
+    sleeve([(-3.69,1.80,.027,.341,.35),(-4.373,1.861,.23,.363,.397),
             (-5.099,1.95,.286,.342,.33)],9,s,.008,35)
 
 attach(0)
-# Sewn seam binding at the waist. Keep the belt proud of the padded layers.
-for s in [-1,1]:
-    for i in range(4):
-        y=-3.805-i*.178
-        box([s*1.109,y,.28],[.376,.079,.055],.013,fabric,(s,.08,.41))
-
-
+# Shorten the gap between the bottom of the rail and the waist.
+# Move all belt hardware as a unit; preserve the overlap over the hips.
 # Small angled vent blades either side of the collar.
 for s in [-1,1]:
     for i in range(3):
@@ -778,7 +808,7 @@ for p,n,f,m in chunks:
     if m//16 in (3,4,5,8):
         # The load-bearing arm hangs closer to the ribs. Keep its cuff,
         # pivot and sleeve on the same line of action.
-        spread=np.where(p[:,0]>0,.268,.359)
+        spread=np.where(p[:,0]>0,.153,.359)
         p[:,0]+=np.sign(p[:,0])*spread*np.clip((-p[:,1]-1.52)*.252,0,1)
     # Offset the high pack behind the ear line. The yoke and breathing
     # pipes follow the same displacement all the way to their sockets.
@@ -788,7 +818,7 @@ for p,n,f,m in chunks:
         # Tuck the breastplate under the shoulder straps. The slope
         # increases towards the clavicle but leaves the lower rail proud.
         clavicle=np.clip((p[:,2]-.29)*1.31,0.,1.)*np.exp(-((p[:,1]+1.354)/.549)**2)
-        p[:,2]-=amount*(.139+.126*aft)+.098*clavicle
+        p[:,2]-=amount*(.139+.126*aft)+.302*clavicle
         p[:,1]+=aft*amount*.128
     if m//16==1 and m%16!=glass:
         # Cant the lower jaw inboard from the temple at the gasket.

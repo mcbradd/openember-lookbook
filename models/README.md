@@ -13,7 +13,7 @@ The packing pass is optional for local edits. It reorders triangles for vertex r
 
 Each source defines sections, mounting surfaces and materials. The exporter samples short-range visibility in both hemispheres with Embree. Its baked accessibility values supply contact shading. The suit uses 1/2048-unit position steps so the arms and legs fit the signed 16-bit range. The default for smaller models is 1/8192. Each 12-byte vertex also carries a normal, material, joint, accessibility and a byte for edge wear. A 32-bit triangle list shares vertices. The loader expands the index buffer only on the first wireframe inspection.
 
-The suit's origin is the helmet pivot. Positive Z faces out through the glass. The ear hubs share the X axis. The collar remains on the torso and a weighted pipe follows the head. The animated suit extends below the waist for the final pullback and the portrait crop. It contains 493,001 triangles and occupies 2,789,575 bytes on disk.
+The suit's origin is the helmet pivot. Positive Z faces out through the glass. The ear hubs share the X axis. The collar remains on the torso and a weighted pipe follows the head. The animated suit extends below the waist for the final pullback and the portrait crop. It contains 531,414 triangles and occupies 2,938,530 bytes on disk.
 
 ## Review against the original art
 
@@ -27,7 +27,7 @@ The pressure shader applies local rotations from hand to elbow to shoulder. The 
 
 ## Industrial suit
 
-The curved panels in `formed.py` use a rounded perimeter, stepped rim, optional inset and a subdivided face. Each mount in `pressure.py` bends the entire profile over the same surface used to place the fittings. Follow the shoulder stripe over the saddle, past the rolled edge onto the separate deltoid shield. At 3.7 seconds the corrugations give way to smooth steel ferrules where the two hoses enter the pack. At 7.2 seconds the fabric folds and harness clamps are visible above the chest intakes. The gauge, controller and service markings are design details added to the suit.
+The curved panels in `formed.py` use a rounded perimeter, stepped rim, optional inset and a subdivided face. Each mount in `pressure.py` bends the entire profile over the same surface used to place the fittings. Follow the shoulder stripe over the saddle, past the rolled edge onto the separate deltoid shield. At 3.7 seconds the corrugations give way to smooth steel ferrules where the two hoses enter the pack. At 7.2 seconds the fabric folds and harness clamps are visible above the chest intakes. The forearm carries an outboard splint with two textile straps. The earlier wrist instruments have been removed. A continuous gorget bridges the two breastplate wings. A tapered canvas bib joins the rib panels to the belt.
 
 The exporter estimates edge exposure by comparing the normals that meet at a position. In `ashfall.js`, exposure biases paint loss, while contact shading biases dirt in recesses. Weave, scratches and metal grain use coordinates from before deformation and fade at distance. The glass traces the landscape. Metals use an approximate sky and ground reflection with separate highlights for the key, rim and eruption.
 
