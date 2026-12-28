@@ -1,0 +1,387 @@
+const $ = selector => document.querySelector(selector)
+const $$ = selector => [...document.querySelectorAll(selector)]
+const studio=$('#studio'), canvas=$('#film'), poster=$('#poster')
+const shots=[
+  {
+    name:'Ashfall', focus:63, technique:'Procedural smoke & ember particles',
+    alt:"A volcanic eruption reflected in an astronaut’s visor.",
+    detail:'A moving 3D noise field shapes the smoke behind the helmet. Warm highlights in the still drive the flicker on the visor. The sparks rise at different speeds and drift with the wind.',
+    action:'Move across the visor to steer the light and scatter the sparks.'
+  },{
+    name:'Undertow', focus:54, technique:'Underwater caustics & light shafts',
+    alt:'A tiny diver swims below a luminous, winged sea creature.',
+    detail:'Rays fan out from a single point above the water. A second wave field draws narrow bands of light across the creature. The brighter the skin, the stronger the reflection.',
+    action:'Move across the water to shift the shafts of light.'
+  },{
+    name:'Flux', focus:65, technique:'3D filaments & particle bloom',
+    alt:'Ribbons of electric blue and magenta light twist through a cloud of sparks.',
+    detail:'A mathematical knot carries up to 320 strands and 108,000 sparks. A solid core hides the far strands as they turn. Five resolutions of the same frame create the glow.',
+    action:'Move across the knot to rotate it in 3D.'
+  },{
+    name:'Redline', focus:46, technique:'Rain streaks & wet reflections',
+    alt:'A scarlet prototype car sits under red neon in the rain.',
+    detail:'Four thousand rain streaks cross the frame at different speeds. A moving highlight traces the paint while a separate pattern breaks the neon reflections into ripples.',
+    action:'Move across the bodywork to add a local red light.'
+  },{
+    name:'Monolith', focus:69, technique:'Atmospheric dust & water glints',
+    alt:'A traveler faces an enormous stone ring hovering over a salt lake.',
+    detail:'Two layers of windblown dust soften the horizon. A faster field scatters the sunlight across the lake while bright motes drift through the foreground.',
+    action:'Move across the lake to shift the warm light.'
+  }
+]
+const directions=[
+  ['Paint with fire','Drag through the smoke to light a trail of embers.','Wind'],
+  ['Stir the water','Drag to send a luminous wake through the water.','Sun angle'],
+  ['Orbit the knot','Drag to turn the sculpture. Tighten the loops with the shape control.','Shape'],
+  ['Light the rain','Drag a light through the spray. Change the angle of the rain.','Rain angle'],
+  ['Sculpt the dust','Drag to lift the dust and watch the wind carry it away.','Wind']
+]
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+let playing=!motion.matches, index=0, stage, ready=false, fallback=false
+let time=0, last=0, raf=0, pass=0, token=0, quality=1, timings=[], budget
+let x=0, y=0, toX=0, toY=0
+const intensity=$('#intensity'), lab=$('#lab'), video=$('video')
+const steering=$('#steering'),rate=$('#rate'),comparison=$('#comparison')
+let down=false,flowTime=0,yaw=0,pitch=0,drag,previousFocus
+const directing=()=>lab.classList.contains('live')
+const passButtons=$$('.passes button')
+const names=shots.map(shot=>shot.name.toLowerCase())
+const shotFromHash=()=>Math.max(0,names.indexOf(location.hash.slice(1).toLowerCase()))
+const thumbs=$$('#strip button')
+const imagePath=()=> ''+names[index]+(fallback&&pass!==1?'-pass'+pass:pass===1&&index===2?'-pass1':'')+'.webp'
+const inspecting=()=>!lab.hidden
+
+function sizeStage(){
+  const w=studio.clientWidth, h=studio.clientHeight
+  const portrait=Math.min(1,Math.max(0,(1-w/h)*2))
+  const shift=portrait*[0,.092,0,.136,.092][index]
+  const span=Math.min(1,.46+w/h*.51)-shift*1.96
+  poster.style.height=(span*100)+'%'
+  poster.style.top=(shift*100)+'%'
+  poster.style.maskImage=shift>0?'linear-gradient(transparent,black 15%,black 78%,transparent)':''
+  const scale=Math.min(devicePixelRatio||1,2,Math.sqrt(budget*quality/(w*h)),4096/w,4096/h)
+  const width=Math.round(w*scale), height=Math.round(h*scale)
+  if(canvas.width!==width||canvas.height!==height){
+    canvas.width=width
+    canvas.height=height
+  }
+}
+function render(){
+  if(!ready||!stage)return
+  stage.draw(time,x,y,pass,Number(intensity.value)*.01,{
+    down,flowTime,yaw,pitch,steering:steering.valueAsNumber/100,split:comparison.valueAsNumber/100
+  })
+  studio.classList.add('ready')
+}
+function loop(now){
+  raf=0
+  if(!playing||!ready||document.hidden||$('dialog[open]')||pass===1&&index!==2){last=0;return}
+  const elapsed=last?now-last:0
+  // Cap the work on fast-refresh displays and ignore hidden-tab gaps.
+  if(elapsed&&elapsed<15){raf=requestAnimationFrame(loop);return}
+  last=now
+  const delta=Math.min(elapsed,100)*.001*rate.valueAsNumber/100
+  time+=delta
+  flowTime+=delta
+  const k=1-Math.exp(-.009*elapsed)
+  x+=(toX-x)*k
+  y+=(toY-y)*k
+  if(elapsed>0)timings.push(elapsed)
+  if(timings.length===32){
+    const median=timings.sort((a,b)=>a-b)[16]
+    const next=median>37?Math.max(.32,quality*.70):median<21?Math.min(1,quality*1.12):quality
+    timings=[]
+    if(next!==quality){quality=next;sizeStage()}
+  }
+  render()
+  raf=requestAnimationFrame(loop)
+}
+function wake(){
+  if(!raf&&ready){last=0;raf=requestAnimationFrame(loop)}
+}
+function syncPlay(){
+  const isPlate=pass===1&&index!==2
+  $('#prompt').textContent=fallback?'Still preview. Compare the source, effects and finished frame.'
+    :isPlate?'The original still, before real-time lighting and particles.'
+    :playing?shots[index].action:'Motion paused. Compare the passes or open Explore scene to edit this frame.'
+  if(directing())$('#prompt').textContent=directions[index][1]
+  if(pass===3)$('#prompt').textContent=index===2?'Drag the divider. Left shows the raw render, right adds bloom.':'Drag the divider. Left shows the source plate, right adds the live effects.'
+  const label=playing?'Pause motion':'Resume motion'
+  $('#toggle use').setAttribute('href',playing?'#pause':'#start')
+  $('#toggle').setAttribute('aria-label',label)
+  $('#toggle').title=label
+  $('#toggle').hidden=fallback||pass===1&&index!==2
+  if(playing)wake()
+}
+function selectPass(n){
+  pass=n
+  $('#divider').hidden=n!==3
+  for(const button of passButtons)button.setAttribute('aria-pressed',Number(button.dataset.pass)===n)
+  intensity.disabled=pass===1
+  if(fallback)poster.src=imagePath()
+  syncPlay()
+  render()
+}
+function handleFallback(){
+  ready=false
+  fallback=true
+  stage=null
+  if(pass===3)selectPass(0)
+  studio.classList.add('inactive')
+  if(directing())setLabMode(false)
+  studio.classList.remove('ready')
+  poster.src=imagePath()
+  $('.energy').hidden=true
+  syncPlay()
+}
+async function show(i,update=true){
+  const ticket=++token
+  index=(i+shots.length)%shots.length
+  const shot=shots[index], name=names[index]
+  ready=false
+  resetControls()
+  quality=1
+  budget=matchMedia('(pointer:coarse)').matches?1370000:2620000
+  timings=[]
+  studio.classList.remove('ready')
+  pass=0
+  poster.src=imagePath()
+  poster.alt=shot.alt
+  studio.style.setProperty('--focus',shot.focus+'%')
+  $('#title').textContent=$('#breakTitle').textContent=shot.name
+  $('#technique').textContent=shot.technique
+  $('#current').textContent=String(index+1).padStart(2,'0')
+  updateNotes()
+  $('#description').textContent=shot.detail
+  passButtons[0].textContent=index===2?'Strands':'Plate'
+  passButtons[1].textContent=index===2?'Sparks':'Effects'
+  thumbs.forEach((button,j)=>j===index?button.setAttribute('aria-current','true'):button.removeAttribute('aria-current'))
+  selectPass(0)
+  if(update&&location.hash!=='#'+name){
+    try{history.replaceState(null,'','#'+name)}catch{} // Some embedded viewers restrict history changes.
+  }
+  if(!motion.matches&&update){
+    $('#intro').animate([{opacity:.25,transform:'translateY(10px)'},{opacity:1,transform:'translateY(0)'}],{duration:360,easing:'cubic-bezier(.18,.78,.16,1)'})
+  }
+  sizeStage()
+  if(fallback)return
+  try{
+    const {createStage}=await import('./stage.js')
+    if(ticket!==token)return
+    if(!stage)stage=createStage(canvas)
+    if(!await stage.select(index)||ticket!==token)return
+    ready=true
+    render()
+    wake()
+  }catch(e){
+    if(ticket===token){console.warn('Using the still edition.',e);handleFallback()}
+  }
+}
+
+function updateNotes(){
+  $('#steerName').textContent=directions[index][2]
+  $('#credit').textContent=directing()?directions[index][0]:index===2?'Procedural 3D · WebGL 2':'AI-generated plate + WebGL 2'
+}
+function resetControls(){
+  time=flowTime=yaw=pitch=x=y=toX=toY=0
+  down=false
+  drag=null
+  intensity.value=65
+  rate.value=100
+  steering.value=comparison.value=50
+  updateReadouts()
+}
+function updateReadouts(){
+  $('#value').textContent=intensity.value+'%'
+  $('#rateValue').textContent=rate.valueAsNumber/100+'×'
+  $('#steerValue').textContent=steering.value+'%'
+  $('#divider').style.setProperty('--split',comparison.value+'%')
+  comparison.setAttribute('aria-valuetext',comparison.value+'% before')
+}
+function setLabMode(live){
+  lab.classList.toggle('live',live)
+  $('#switchMode span').textContent=live?'Breakdown':'Explore scene'
+  $('#switchMode use').setAttribute('href',live?'#layers':'#adjust')
+  $('#back').setAttribute('aria-label',live?'Close scene controls':'Close breakdown')
+  updateNotes()
+  selectPass(0)
+}
+function inspect(open,live=false){
+  if(open)previousFocus=live?$('#explore'):$('#inspect')
+  lab.hidden=!open
+  studio.classList.toggle('inspecting',open)
+  setLabMode(open&&live&&!fallback)
+  const focus=open?$('#back'):fallback?$('#inspect'):previousFocus
+  focus.focus({preventScroll:true})
+}
+function immersive(on,request=true){
+  studio.classList.toggle('immersive',on)
+  $('#exit').hidden=!on
+  $(on?'#exit':'#full').focus({preventScroll:true})
+  if(!request)return
+  if(on)studio.requestFullscreen?.().catch(()=>{})
+  else if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+}
+document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement)immersive(false,false)
+})
+$('#full').onclick=()=>immersive(true)
+$('#exit').onclick=()=>immersive(false)
+$('#toggle').onclick=()=>{playing=!playing;syncPlay()}
+motion.addEventListener('change',e=>{playing=!e.matches;syncPlay()})
+$('#inspect').onclick=()=>inspect(true)
+$('#explore').onclick=()=>inspect(true,true)
+$('#switchMode').onclick=()=>setLabMode(!directing())
+$('#stepBack').onclick=()=>show(index-1)
+$('#stepForward').onclick=()=>show(index+1)
+$('#restore').onclick=()=>{
+  resetControls()
+  stage?.reset()
+  render()
+}
+$('#back').onclick=()=>inspect(false)
+for(const button of passButtons)button.onclick=()=>selectPass(Number(button.dataset.pass))
+for(const control of [intensity,steering,rate,comparison]){
+  control.oninput=()=>{updateReadouts();render()}
+  // Native mobile ranges can abandon a diagonal stroke. Capture the pointer
+  // until release, including above/below the track. Keep native keyboard input.
+  let active
+  function slide(e){
+    if(e.pointerId!==active||control.disabled)return
+    const rect=control.getBoundingClientRect()
+    const inset=control===comparison?0:8
+    const fraction=Math.max(0,Math.min(1,(e.clientX-rect.left-inset)/(rect.width-2*inset)))
+    const before=control.value
+    control.valueAsNumber=Number(control.min)+fraction*(control.max-control.min)
+    if(control.value!==before)control.dispatchEvent(new Event('input',{bubbles:true}))
+  }
+  control.addEventListener('touchstart',e=>{
+    if(e.cancelable&&e.touches.length===1)e.preventDefault()
+  },{passive:false})
+  control.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0||control.disabled)return
+    e.preventDefault()
+    active=e.pointerId
+    control.setPointerCapture(active)
+    control.focus({preventScroll:true})
+    slide(e)
+  }
+  control.onpointermove=slide
+  control.onlostpointercapture=e=>{if(e.pointerId===active)active=undefined}
+}
+thumbs.forEach((button,i)=>button.onclick=()=>show(i))
+$('#prev').onclick=()=>show(index-1)
+$('#next').onclick=()=>show(index+1)
+window.addEventListener('hashchange',()=>show(shotFromHash(),false))
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()})
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();token++;handleFallback()})
+canvas.addEventListener('webglcontextrestored',()=>{
+  fallback=false
+  studio.classList.remove('inactive')
+  $('.energy').hidden=false
+  show(index,false)
+})
+new ResizeObserver(()=>{sizeStage();render()}).observe(studio)
+// Keep trackpad gestures on the artwork, even inside a scrolling embed.
+// Leave browser zoom and native scrolling in the sibling dialogs untouched.
+studio.addEventListener('wheel',e=>{
+  if(e.cancelable&&!e.ctrlKey&&!e.metaKey)e.preventDefault()
+},{passive:false})
+studio.addEventListener('dragstart',e=>e.preventDefault())
+function move(e){
+  if(!e.isPrimary||e.target.closest('button,a,input,dialog,.processing,.labLinks')||$('dialog[open]'))return
+  if(!drag&&!playing)return
+  if(index===2&&inspecting()&&!drag)return
+  const rect=studio.getBoundingClientRect()
+  if(index===2&&drag){
+    yaw=drag.yaw+(e.clientX-drag.x)*Math.PI*2/rect.width
+    pitch=drag.pitch+(e.clientY-drag.y)*Math.PI/rect.height
+  }else{
+    toX=(e.clientX-rect.left)/rect.width*2-1
+    toY=(e.clientY-rect.top)/rect.height*2-1
+    if(drag){x=toX;y=toY}
+  }
+  // A deliberate stroke must also work with reduced motion and on a paused frame.
+  if(drag&&!playing){
+    flowTime+=.018
+    render()
+  }
+}
+studio.addEventListener('pointermove',move)
+studio.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary||e.button!==0||e.target.closest('a,button,input,.processing,.labLinks'))return
+  if(pass===3)return
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,yaw,pitch}
+  studio.setPointerCapture(e.pointerId)
+  down=pass!==1&&index!==2
+  move(e)
+  if(playing&&down){
+    flowTime+=.025
+    render()
+  }
+})
+function endStroke(e){
+  if(!drag||e.pointerId!==drag.id)return
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+  const swipe=e.type==='pointerup'&&e.pointerType==='touch'&&!inspecting()&&$('#exit').hidden&&e.timeStamp-drag.t<610&&
+    Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.65
+  drag=null
+  down=false
+  if(swipe)show(index-Math.sign(dx))
+  else if(!playing)render()
+}
+for(const type of ['pointerup','pointercancel','lostpointercapture'])studio.addEventListener(type,endStroke)
+document.addEventListener('keydown',e=>{
+  if($('dialog[open]')||e.target.matches('input')&&e.key!=='Escape'||e.ctrlKey||e.metaKey||e.altKey)return
+  if(e.key==='Escape'){
+    if(inspecting())inspect(false)
+    else if(!$('#exit').hidden)immersive(false)
+  }
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+    e.preventDefault()
+    show(index+(e.key==='ArrowRight'?1:-1))
+  }
+  if(e.code==='Space'&&!e.target.closest('button,a,input')&&!$('#toggle').hidden){
+    e.preventDefault()
+    if(!e.repeat)$('#toggle').click()
+  }
+})
+
+for(const dialog of $$('dialog')){
+  const close=$('#dismiss').content.firstElementChild.cloneNode(true)
+  close.onclick=()=>dialog.close()
+  dialog.prepend(close)
+  dialog.addEventListener('click',e=>{
+    const r=dialog.getBoundingClientRect()
+    if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close()
+  })
+  dialog.addEventListener('close',()=>{
+    if(dialog.id==='reel')video.pause()
+    $('#status').textContent=''
+    wake()
+  })
+}
+for(const button of $$('[data-open]'))button.onclick=()=>{
+  const dialog=$('#'+button.dataset.open)
+  $('dialog[open]')?.close()
+  dialog.showModal()
+  dialog.scrollTop=0
+  if(dialog.id==='reel'){
+    video.currentTime=0
+    video.play().catch(()=>{}) // Native controls stay visible if playback is restricted.
+  }
+}
+$('#copyEmail').onclick=async()=>{
+  const email=$('.email a')
+  try {
+    await navigator.clipboard.writeText(email.textContent)
+    $('#status').textContent='Email copied'
+  }catch{
+    const range=document.createRange()
+    range.selectNodeContents(email)
+    getSelection().removeAllRanges()
+    getSelection().addRange(range)
+    $('#status').textContent='Email selected for copying'
+  }
+}
+show(shotFromHash(),false)
