@@ -173,6 +173,8 @@ Round ten keeps the existing assignments and adds one shutter study. No running 
 | Independent evaluation | `gpt-6.3-astra` | High | Challenge the combined fit, including angle assumptions, rim exposure, guide visibility and paint. Leave validation frames closed. |
 | Shutter study | `gpt-6.2-sol` | Medium | Investigate separated motion samples at the wheel and front mounts. The trial stopped without a usable artifact. It contributed no runtime code or conclusion on feasibility. |
 
+For release 10b the same `gpt-6.3-astra` Max integration lead owns startup profiling, program compilation, scene switching, regression coverage, documentation and deployment. The `gpt-6.3-astra` Ultra coordinator independently audits the candidate and public playback. No model or effort changed.
+
 ### Integration sequence
 
 1. Freeze the source split, shot clock, units, landmarks, component IDs and pass numbers. Capture the previous release. Write reference observations independently of the renderer.
@@ -182,7 +184,7 @@ Round ten keeps the existing assignments and adds one shutter study. No running 
 
 ## Shared runtime
 
-`stage.select(3)` must still load lazily in the existing WebGL 2 context. Preserve `createRedline(gl, field)` returning `(time, x, y, pass, energy, controls)`. Use `controls.shot >= 0` for the directed shot in seconds, including zero. Absent or negative values select the freely orbitable exhibit. With no input, the directed camera must exactly reproduce the fitted projection at 800 × 352 and 1600 × 704. The exhibit starts from `redlineMotion(0)` with `motion.directed=false`, responsive framing, parked vehicle, live rain and a moving reflected key. Explore uses the same pose and running clock. User yaw and pitch offset the eye around the pivot. Prevent the eye passing through asphalt. Clamp only interactive offsets, never the calibrated frame.
+`stage.select(3)` must still load lazily in the existing WebGL 2 context. From 10b onward, `await createRedline(gl, field)` returns the draw function `(time, x, y, pass, energy, controls)`. Use `controls.shot >= 0` for the directed shot in seconds, including zero. Absent or negative values select the freely orbitable exhibit. With no input, the directed camera must exactly reproduce the fitted projection at 800 × 352 and 1600 × 704. The exhibit starts from `redlineMotion(0)` with `motion.directed=false`, responsive framing, parked vehicle, live rain and a moving reflected key. Explore uses the same pose and running clock. User yaw and pitch offset the eye around the pivot. Prevent the eye passing through asphalt. Clamp only interactive offsets, never the calibrated frame.
 
 - Right-handed coordinates in meters. Asphalt is `y=0`. The car points along +Z, with +X nearest the opening camera. Positive yaw turns +Z toward +X. Use radians. A positive wheel spin rotates +Y toward +Z around X. Use one consistent local-to-world transform for meshes, emitters, tire paths, shadow and lamp endpoints.
 - `redlineMotion(t)` returns `{car, yaw, camera, target, lens, center, steer, spin, wheelSpin, slip, lamp, brake, pan, tilt, bank, shotTime, directed, track}`. Camera, target and chassis positions are world triples. The normalized center has two entries and wheel spin has four. Lens is in frame heights. `project(motion, world)` returns top-left reference pixels. `carToWorld(motion, local)` returns a world position. Keep spin and yaw continuous across complete turns. `wheelSpin` follows IDs 14–17. `spin` is rear mean only. Keep front tires planted during the initial rear burnout. `slip`, `lamp` and `brake` run from zero to one. The base LED strips remain visible at zero.
@@ -343,6 +345,7 @@ node tests/redline-force.mjs
 node tests/redline-clearance.mjs
 node tests/redline-construction.cjs
 node tests/redline-catch.cjs
+node tests/redline-startup.cjs
 python tests/redline.py --self-test
 $env:EVIDENCE = Join-Path (Resolve-Path .git/qa) ('redline-' + [guid]::NewGuid())
 node tests/redline-playback.cjs
@@ -778,5 +781,30 @@ The ninth and tenth automated comparisons use the same regions. At frame 240 the
 | Frame 312, streak brightness | 3.72% | 1.82% |
 
 The independent reviewer cleared an incremental release. The ledge at frame 324, transparent foreground mist at 192 and the direction of the front wheel in the close pass remain visible concerns. No threshold or steering-sign requirement changed. These results do not authorize opening the blind set.
+
+#### Tenth release on Pages
+
+[Release 0c3f807](https://github.com/mcbradd/openember-lookbook/commit/0c3f8070c92993c123e2675d9847e0580ae1228d) matched all 21 public URLs, 1,333 capture hashes and 31 sampled player views. Warm Chrome playback with audio on the RTX 4090 at 1904 × 838 presented all 361 indices. The 95th percentile interval was 18.1 ms and the longest was 18.7 ms. The public review adds the signed observations below. The final column excludes binary judgments.
+
+| Category | Failed observations | Median | 95th percentile | Largest numerical error |
+| --- | --- | --- | --- | --- |
+| Models | 1 of 157 | 2.375% | 4.530% | 4.790% canopy left edge on row 130 at frame 96 |
+| Effects | 1 of 348 | 0.000% | 3.541% | 4.878% smoke top at frame 24 |
+| Sound | 0 of 927 | 0.000% | 0.000% | 0.720% estimated A/V offset at frame 138 |
+| Physics | 1 of 68 | 2.048% | 4.618% | 4.762% wheel 15 contact row at frame 156 |
+| Camera control | 0 of 227 | 0.250% | 3.476% | 4.965% visible height at frame 276 |
+| Lighting | 359 of 652 | 5.571% | 14.874% | 21.640% neon red channel at frame 336 |
+
+The reviewer flagged the shoulder above the tires at 324, the rear wing crossing the engine spine, smoke transparency at 192, the steering discrepancy at 285 and the short reflection at 264. The hood passed all four channel checks at 348 but missed all eight at 0 and 360.
+
+#### Startup correction in 10b
+
+All twelve local functional jobs passed on the tenth release. The public mobile job exceeded the ten-second ready limit at 820 × 1180. The other six layouts passed. A separate cold run reached ready in 10.18 s with scripts received in 384 ms. A trace of the first render attributed 9.92 s to waiting on nine successive WebGL links, including 4.02 s for the road and 3.49 s for the car. These are Chrome touch profiles on the desktop GPU.
+
+Submit all nine programs before checking link status or looking up uniforms. Follow [MDN’s parallel shader compilation guidance](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices#prefer_khr_parallel_shader_compile) to poll completion without holding the main thread when the extension is present. Otherwise check the batch synchronously. A pending build can be shared by several selections. Only the newest selection can activate a scene. A failed link discards its programs and allows a retry. Mark the scene ready after drawing it. Preserve all shader sources, shot parameters, asset versions for unchanged files and the existing ten-second deadline.
+
+`node tests/redline-startup.cjs` starts a fresh Chrome process for each path. It interrupts Redline with Ashfall, confirms the old draw still produces the same image after both Redline requests finish, checks for duplicate links and retries an injected link failure. Compare beauty frames 0, 192 and 288 and component IDs at 324 with the extension masked. Check the full capture set separately. This work only addresses startup.
+
+The local prototype reached its first draw in 5.48 s at 820 × 1180 and 5.25 s at 390 × 844. Startup varied between runs. One instrumented browser with script overrides still exceeded the selector deadline even though it drew after 9.87 s. The frozen local stage test took 5.13 s with the interrupted selection and 5.32 s in the fallback process. The two paths produced identical samples. Independently, all 1,333 capture files, pose records and draw counts matched the published tenth release. The automated visual results were unchanged. All 926 sound checks passed with a peak estimated timing error of 0.727% at frame 279.
 
 The implementation contracts are executable and the live candidate demonstrates the full shot. Multiple checks share the same pixels, view or physical cause. Their counts cannot establish a probability of success. Visible disagreement in the body, smoke, reflections and other lighting prevents a credible claim of 95% confidence in meeting every tolerance in one pass. The release remains a work in progress until the independently verified live result clears every category. The blind set remains sealed.

@@ -3,7 +3,7 @@ const scenes=[
   async()=> (await import('./ashfall.js?v=21')).createAshfall,
   async()=> (await import('./undertow.js?v=21')).createUndertow,
   async()=> (await import('./flux.js?v=21')).createFlux,
-  async()=> (await import('./redline.js?v=27')).createRedline,
+  async()=> (await import('./redline.js?v=28')).createRedline,
   async()=> (await import('./monolith.js?v=21')).createMonolith,
   async()=> (await import('./eclipse.js?v=21')).createEclipse,
   async()=> (await import('./bloom.js?v=21')).createBloom
@@ -22,14 +22,20 @@ export function createStage(canvas){
   }
   gl.texImage3D(gl.TEXTURE_3D,0,gl.R8,64,64,64,0,gl.RED,gl.UNSIGNED_BYTE,data)
   gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
-  const studies=[]
+  const studies=[],pending=[]
   let shot=-1,request=0
   async function select(index){
     const ticket=++request
     if(!studies[index]){
-      const create=await scenes[index]()
-      if(ticket!==request)return false
-      studies[index]=await create(gl,field)
+      // A return visit can share a compile without reviving its old selection.
+      if(!pending[index]){
+        const create=await scenes[index]()
+        if(ticket!==request)return false
+        pending[index]=Promise.resolve(create(gl,field))
+          .then(study=>{studies[index]=study})
+          .finally(()=>{pending[index]=null})
+      }
+      await pending[index]
       if(ticket!==request)return false
     }
     shot=index

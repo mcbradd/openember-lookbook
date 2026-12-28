@@ -42,7 +42,58 @@ const screen=`void main(){
  gl_Position=vec4(v*2.-1.,1.,1.);
 }`
 
-export function createSpace(gl,field,layers){
+function compile(gl,vertex,fragment){
+  const p=gl.createProgram()
+  for(const [kind,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+    const shader=gl.createShader(kind)
+    gl.shaderSource(shader,source)
+    gl.compileShader(shader)
+    gl.attachShader(p,shader)
+    gl.deleteShader(shader)
+  }
+  return {p,u:{}}
+}
+
+function uniforms(gl,{p,u}){
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))
+    throw Error(gl.getProgramInfoLog(p)+gl.getAttachedShaders(p).map(s=>gl.getShaderInfoLog(s)).join(' '))
+  const count=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS)
+  for(let i=0;i<count;i++){
+    const {name}=gl.getActiveUniform(p,i)
+    u[name]=gl.getUniformLocation(p,name)
+  }
+}
+
+// Redline can link its layers and exposure together. A link check or
+// uniform lookup before the last submission would serialize that work.
+export function createProgramBatch(gl){
+  const ext=gl.getExtension('KHR_parallel_shader_compile')
+  const programs=[]
+  function add(vertex,fragment){
+    const item=compile(gl,vertex,fragment)
+    programs.push(item)
+    return item
+  }
+  async function finish(){
+    try{
+      for(const {p} of programs)gl.linkProgram(p)
+      if(ext){
+        gl.flush()
+        while(programs.some(({p})=>!gl.getProgramParameter(p,ext.COMPLETION_STATUS_KHR))){
+          if(gl.isContextLost())throw Error('WebGL context lost')
+          await new Promise(resolve=>setTimeout(resolve,16))
+        }
+      }
+      for(const item of programs)uniforms(gl,item)
+    }catch(error){
+      for(const {p} of programs)gl.deleteProgram(p)
+      throw error
+    }
+  }
+  return {add,finish}
+}
+
+export function createSpace(gl,field,layers,batch){
   // An optional half-resolution reflected camera for horizontal surfaces.
   const reflect=layers.some(layer=>layer.reflect)
   const buffer=reflect?gl.createFramebuffer():null
@@ -50,23 +101,13 @@ export function createSpace(gl,field,layers){
   const mirror=reflect?gl.createTexture():null
   let mw=0,mh=0
   const programs=layers.map(({vertex=screen,fragment,draw,reflect})=>{
-    const p=gl.createProgram()
-    for(const [kind,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
-      const shader=gl.createShader(kind)
-      gl.shaderSource(shader,common+(kind===gl.FRAGMENT_SHADER?compare:'')+source)
-      gl.compileShader(shader)
-      gl.attachShader(p,shader)
-      gl.deleteShader(shader)
+    const vs=common+vertex,fs=common+compare+fragment
+    const item=batch?batch.add(vs,fs):compile(gl,vs,fs)
+    if(!batch){
+      gl.linkProgram(item.p)
+      uniforms(gl,item)
     }
-    gl.linkProgram(p)
-    if(!gl.getProgramParameter(p,gl.LINK_STATUS))
-      throw Error(gl.getProgramInfoLog(p)+gl.getAttachedShaders(p).map(s=>gl.getShaderInfoLog(s)).join(' '))
-    const u={}
-    for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){
-      const {name}=gl.getActiveUniform(p,i)
-      u[name]=gl.getUniformLocation(p,name)
-    }
-    return {p,u,draw,reflect}
+    return {...item,draw,reflect}
   })
   return (time,x,y,pass,energy,{tap,amount=.65,steering=.5,yaw=0,pitch=0,split=.5,framing,neck})=>{
     const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight

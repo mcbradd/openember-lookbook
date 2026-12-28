@@ -41,19 +41,8 @@ void main(){
  pixel=vec4(c,1.);
 }`
 
-export function createExposure(gl){
- const pipeline=gl.createProgram()
- for(const [kind,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
-   const shader=gl.createShader(kind)
-   gl.shaderSource(shader,source)
-   gl.compileShader(shader)
-   gl.attachShader(pipeline,shader)
-   gl.deleteShader(shader)
- }
- gl.linkProgram(pipeline)
- if(!gl.getProgramParameter(pipeline,gl.LINK_STATUS))
-   throw Error(gl.getProgramInfoLog(pipeline)+gl.getAttachedShaders(pipeline).map(s=>gl.getShaderInfoLog(s)).join(' '))
- const accumulate=gl.getUniformLocation(pipeline,'accumulate')
+export function createExposure(gl,batch){
+ const {p:pipeline,u}=batch.add(vertex,fragment)
  const source=gl.createTexture(),sum=gl.createTexture(),buffer=gl.createFramebuffer()
  const extension=gl.getExtension('WEBGL_debug_renderer_info')
  const renderer=extension?gl.getParameter(extension.UNMASKED_RENDERER_WEBGL):''
@@ -114,7 +103,7 @@ export function createExposure(gl){
      gl.useProgram(pipeline)
      if(count===1)break
      gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
-     gl.uniform1i(accumulate,1)
+     gl.uniform1i(u.accumulate,1)
      if(i){
        gl.enable(gl.BLEND)
        gl.blendColor(0,0,0,1/(i+1))
@@ -131,7 +120,7 @@ export function createExposure(gl){
    }
    gl.generateMipmap(gl.TEXTURE_2D)
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
-   gl.uniform1i(accumulate,0)
+   gl.uniform1i(u.accumulate,0)
    gl.drawArrays(gl.TRIANGLES,0,3)
    gl.bindTexture(gl.TEXTURE_2D,null)
  }

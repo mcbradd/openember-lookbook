@@ -1,9 +1,9 @@
 import {rainSurface} from './redline-rain.js?v=1'
-import {createSpace} from './space.js?v=8'
+import {createSpace,createProgramBatch} from './space.js?v=11'
 import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=8'
 import {carLayer, roofContacts} from './redline-car.js?v=11'
 import {fxLayers} from './redline-fx.js?v=10'
-import {createExposure} from './redline-post.js?v=2'
+import {createExposure} from './redline-post.js?v=3'
 
 // World coordinates are metres. The garage and the motorway are deliberately
 // oblique to each other. All cameras, including the one below the road, use
@@ -958,7 +958,7 @@ const rubber={vertex:rubberVertex,fragment:rubberFragment,draw(gl,small,pass,u,m
  gl.depthMask(true)
 }}
 
-export function createRedline(gl,field){
+export async function createRedline(gl,field){
  const car=carLayer(gl,motionGLSL,fixtures)
  const effects=fxLayers(gl,motionGLSL,fixtures,roofContacts(512),car)
  let motion
@@ -969,8 +969,10 @@ export function createRedline(gl,field){
      else gl.drawArrays(gl.TRIANGLES,0,3)
    }
  }))
- const render=createSpace(gl,field,layers)
- const expose=createExposure(gl)
+ const batch=createProgramBatch(gl)
+ const render=createSpace(gl,field,layers,batch)
+ const expose=createExposure(gl,batch)
+ await batch.finish()
  return (time,x,y,pass,energy,controls={})=>{
    const {shot=-1,tap}=controls
    const directed=shot>=0

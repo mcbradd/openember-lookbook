@@ -33,7 +33,7 @@ fs.mkdirSync(out,{recursive:true})
   })
   await page.goto((process.env.SITE||'http://127.0.0.1:8241/')+'site.css')
   await page.evaluate(async()=>{
-    const {createStage}=await import('./stage.js?v=27')
+    const {createStage}=await import('./stage.js?v=28')
    window.target=document.createElement('canvas')
    target.width=1600;target.height=704
    window.stage=createStage(target)
