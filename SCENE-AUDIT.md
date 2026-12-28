@@ -1,0 +1,58 @@
+# 3D portfolio audit
+
+Baseline [4e7f9d3](https://github.com/mcbradd/openember-lookbook/commit/4e7f9d38b3a93448d5240f724d1b460d18be707f) introduced motion on four projected subjects. The visual test for each conversion is to freeze time, change viewpoint, then verify depth, materials and contact from the new angle. A still preview is appropriate only as a loading or compatibility fallback.
+
+## Original studies
+
+### Ashfall
+
+The helmet has a strong silhouette. At the baseline, its entire visible side comes from one horizontal profile loft. The volcano and rocks occupy a background texture, and the visor’s view is limited by that texture. The apparent spark collision uses an ellipse.
+
+- Build a pressure shell, raised gasket, bolted visor, layered ear seal, articulating neck and ribbed life-support hoses. Expose the underside when the head turns. Keep fasteners attached in the wire view.
+- Carve molten channels into a height field. Tie the light on the surrounding basalt to the same advected heat value as the flowing crust. Send hot fragments from the crater into a wind-sheared plume.
+- Look across the visor at a shallow angle. Move the camera and check that the reflected crater slides across the glass while scratches remain fixed to the surface. Scatter and cool embers against the moving shell.
+
+### Undertow
+
+Eight thin strips move independently, but the far fin and mouth inherit the original perspective. The diver is part of a texture. Caustic lines follow screen coordinates. The eye can blink, yet there is no eyeball behind the lids.
+
+- Give the creature a continuous body, ribbed throat, flexible wings and tapered tentacles with a traveling phase lag. Use a light-emitting lateral line to make the animation legible in silhouette.
+- Couple a spherical cornea to an actual underwater environment. Test the near and far eyes from opposite sides. Cast a diver's lamp across the belly as the animal passes.
+- Animate jellyfish bell volume, recovery and wake in world space. Shift the sun and watch the caustics slide across the animal, swimmer and seabed at different depths.
+
+### Flux
+
+The knot already has a 3D centerline, an opaque swept core, perspective, per-strand motion, depth-tested ribbons and bloom. The strongest improvement is direct cause and effect during an orbit.
+
+- Inject a traveling pulse at the nearest strand. Show its two wavefronts meeting around the closed path and lighting adjacent trails.
+- Inspect the opaque braid and trail ribbons separately. Rotate across a crossing and check that the rear bundle stays hidden. Compare trajectories with bloom disabled at identical time and shape.
+
+### Redline
+
+The roofline defines a flat projection of the car. Contacts sample a 2D profile, and the road and building lights are painted into the surrounding image. The wet highlights do not expose the full curvature.
+
+- Model closed wheel arches, separate tires, splitter, diffuser, canopy and wing. Break the building into a real garage, luminaires, pillars, elevated roadway and distant skyline. Sweep a light across the fenders and inspect panel gaps.
+- Share body sections between the geometry and collision queries. Emit impact crowns along the contact normal. Continue the same water down the glass and release it at the gutter.
+- Let a neon power cut propagate to clear coat, wet road and drifting steam. Check side and front views at slow speed and verify drops never burst in empty air.
+
+### Monolith
+
+The aperture, shards and cloak use projected fragments. The paradise behind the ring is a still. Water reflects screen pixels, which cannot reveal objects outside the frame.
+
+- Build an eroded ring of individual fractured stones. Place a second rendered world behind its aperture so a sidestep reveals different trees, cliffs and waterfall layers.
+- Render a reflected camera into the lake. Use wake and rain displacement to refract the same geometry. Release leaves into a spiral field whose gust also bends the robe.
+- Couple cloud discharge to cliffs, fog and water. Freeze time and inspect the rim, figure and reflection from the side. Check which objects should disappear behind each stone.
+
+## Additional studies
+
+### Eclipse
+
+This scene traces a 3D curved ray through an equatorial plasma disc. A second crossing can expose the far side. The trajectory is an artistic force model. Compare straight and curved rays and view the crossing diagnostic. A future extension could place a disintegrating satellite through the tidal field and trace its fragments along the same rays.
+
+### Bloom
+
+The blossom uses live parametric geometry for petals, sepals, stamens, pollen-bearing tips and the center. View-dependent lighting and dew follow the surfaces. Compare clay with the final materials while changing the opening angle. An extension could transfer water between petals as they open and bend the stamens at each impact.
+
+## Evidence
+
+Run the browser checks in the [README](README.md). Pixel differences are regression indicators. Inspect the resulting artwork, silhouettes and motion separately. A viewport and DPR profile can show clipping or layout errors. Only a run on identified hardware measures that device’s rendering performance.

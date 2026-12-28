@@ -6,7 +6,14 @@
 
 **Breakdown** opens the render passes. On the four camera-based shots, compare the original **Plate** with **Final**, inspect the projected triangles in **Mesh**, or isolate the light and particle overlay in **Effects**. **Split** keeps both sides at the same time. In Flux, split compares the unbloomed render and the finished knot. Devices without WebGL 2 get three saved frames per scene.
 
-## Scene audit and second edition
+## New procedural studies
+
+- [Eclipse](https://mcbradd.github.io/openember-lookbook/#eclipse) traces paths through a rotating plasma disc. Orbit, change inclination and vary the strength of the central force. Compare **Straight** and **Final** to see lensing. **Rays** shows closest approach and disc crossings. The force law is a visual approximation.
+- [Bloom](https://mcbradd.github.io/openember-lookbook/#bloom) generates petals, sepals, stamens and pollen from parametric surfaces and projected 3D points. Use **Unfurl** and rotate the light. **Clay** and **Mesh** expose the changing form.
+
+See the [scene audit](SCENE-AUDIT.md) for the strengths, limitations and next technical goals of all seven studies.
+
+## Original studies and second edition
 
 The first release at [65cd37a](https://github.com/mcbradd/openember-lookbook/commit/65cd37a3616681a69f7eb6ed1349ebc6977a7128) used a shared point-sprite shader on four still images. A bright filled Explore button made it look selected before the controls opened. Both choices now share one button style.
 
@@ -31,14 +38,16 @@ The four camera-based scenes use shallow textured meshes built for the shot. The
 
 Serve the checkout with `python -m http.server 8241 --bind 127.0.0.1`. With Chrome and the Playwright Node package available, run `node tests/scenes.cjs`. Set the `SITE` environment variable to the published URL including the trailing slash to check Pages. The optional local `--capture` flag refreshes the thumbnails and saved passes.
 
+Run `node tests/viewports.cjs` under the same conditions to exercise seven viewport profiles. Screenshots and frame interval samples go to `.git/qa/views` by default. Set `EVIDENCE` to choose a different location. The tests simulate layouts and touch on the host GPU.
+
 Use the arrows or thumbnails to change scenes. A short horizontal swipe on the opening view also changes scenes. In Explore, dragging works on the scene itself. Sliders keep their own gestures and longer dialogs scroll separately. Left and right arrow keys change the scene or adjust a focused slider. Space on the stage toggles motion. Escape closes an overlay.
 
-For the fixed edit, open **About → Watch original reel**. The MP4 preserves the first edition of the studies. The interactive scenes, thumbnails and WebGL fallback frames show the second edition.
+For the fixed edit, open **About → Watch original reel**. The MP4 preserves the first edition of the studies. The interactive scenes, thumbnails and WebGL fallback frames include the later work.
 
 ## Provenance
 
 Bradd's headshot and three production images come from his [public creative leadership portfolio](https://github.com/mcbradd/creative-leadership/tree/eb1b1a399314770cc1ce10cd9f4716acb66231c8/public/media). The production links credit his individual contributions to team projects. Rights in each game and its images remain with their respective holders.
 
-These five new studies were created with AI assistance for this portfolio. OpenAI image generation produced the original plates and four additional environment textures. Codex assisted with design, implementation and editing. Flux is entirely procedural. Sound generated the instrumental score. The reel captures the browser renderer with a scripted performance and adds typeset titles. The interactive trails and orbit are available in Explore. The shipped gameplay credits are separate from these studies.
+These seven studies were created with AI assistance for this portfolio. OpenAI image generation produced the original plates and four additional environment textures. Codex assisted with design, implementation and editing. Flux, Eclipse and Bloom are entirely procedural. Sound generated the instrumental score. The reel captures the browser renderer with a scripted performance and adds typeset titles. The interactive trails and orbit are available in Explore. The shipped gameplay credits are separate from these studies.
 
 Manrope and Barlow Condensed use the SIL Open Font License. License files are included alongside the fonts.
