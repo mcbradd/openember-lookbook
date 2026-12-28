@@ -245,6 +245,7 @@ async function sound(browser){
   assert.deepEqual(errors,[])
   await Promise.all(reads)
   assert(Object.keys(assets).some(name=>name.split('?')[0]==='redline-post.js'),'Missing exposure module digest')
+  assert(Object.keys(assets).some(name=>name.split('?')[0]==='redline-rain.js'),'Missing rain module digest')
   await page.close()
   return {assets,decoded,tail,full,estimatedOffsetMs:{count:offsets.length,maximum}}
 }

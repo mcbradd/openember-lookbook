@@ -74,7 +74,7 @@ async function run(){
     })
     await Promise.all(pending)
     const assets=manifest.assets
-    for(const name of ['site.js','stage.js','redline.js','redline-car.js','redline-motion.js','redline-fx.js','redline-post.js','space.js','redline.wav']){
+    for(const name of ['site.js','stage.js','redline.js','redline-car.js','redline-motion.js','redline-fx.js','redline-post.js','redline-rain.js','space.js','redline.wav']){
       if(!Object.keys(assets).some(url=>url.split('?')[0]===name))throw Error('Missing '+name)
     }
     manifest.build=hash(JSON.stringify(Object.entries(assets).sort()))

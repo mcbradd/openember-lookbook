@@ -47,12 +47,15 @@ async function run(){
       const sidewalls={}
       for(const frame of [132,324]){
         const ids=read(5,0,0,.65,frame/24)
-        const counts=[0,0]
+        const counts=[0,0],sumX=[0,0]
         for(let i=0;i<ids.length;i+=4){
           const wheel=ids[i+2]-14
-          if(ids[i]===1&&ids[i+1]===3&&(wheel===0||wheel===1))counts[wheel]++
+          if(ids[i]!==1||ids[i+1]!==3||(wheel!==0&&wheel!==1))continue
+          counts[wheel]++
+          sumX[wheel]+=(i/4)%canvas.width
         }
-        sidewalls[frame]=counts
+        // Sort the visible tires by their actual screen positions.
+        sidewalls[frame]=sumX[0]/counts[0]<sumX[1]/counts[1]?counts:counts.reverse()
       }
       const reset=read(5)
       if(!reset.every((v,i)=>v===parked[i]))throw Error('Projection leaked into diagnostic view')
@@ -65,6 +68,8 @@ async function run(){
     assert(report.wetChange>100,'Dry and wet paint appear identical')
     for(const [frame,counts] of Object.entries(report.sidewalls))
       assert(counts.every(n=>n>400),'Nose hides a front tire at frame '+frame)
+    const [left,right]=report.sidewalls[324]
+    assert(left>right,'The left tire should show more rubber on the return at frame 324')
   }finally{await browser.close()}
 }
 run().catch(error=>{console.error(error);process.exitCode=1})

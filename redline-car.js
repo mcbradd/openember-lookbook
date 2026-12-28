@@ -62,8 +62,8 @@ const front=[2.640,2.642,2.639,2.631,2.595,2.551,2.513,2.491,2.459,2.424,2.389,2
 const nose=curve(beam.map((x,i)=>[x,sections.at(-1)[i+1],front[i]]))
 const led=t=>{
   const bend=fade(.05,.837,t)*(1.-fade(.901,1.,t))
-  return [mix(.44,1.015,t),mix(.322,.385,t)-.002*bend,
-    mix(2.521,2.303,t)-.008*sin(PI*t)-.0055*pow(1-t,4)+.016*bend]
+  return [mix(.442,1.014,t),mix(.323,.383,t)-.002*bend,
+    mix(2.521,2.303,t)-.008*sin(PI*t)+.004*pow(1-t,4)+.016*bend]
 }
 const rearLED=t=>[mix(.303,1.019,t),mix(.773,.717,t)+.014*sin(PI*t)-.039*pow(t,20),mix(-2.458,-2.353,t)-.024*sin(PI*t)]
 const width=z=>1.14-.193*fade(1.16,.62,abs(z))
@@ -149,13 +149,13 @@ function assemble(){
   // Cut the pocket behind each lamp return into the indexed panels.
   // Split triangles on the pocket planes and keep the outside polygons.
   function rebate(a,b,c){
-    const planes=[[0,sign,.914],[2,1,2.229],[2,-1,-2.393],
-      [1,1,.372-rideDrop,.116],[1,-1,rideDrop-.409,-.064],
-      [1,1,.396-rideDrop,.41],[1,-1,rideDrop-.398,.42]]
+    const planes=[[0,sign,.914],[2,1,2.139],[2,-1,-2.383],
+      [1,1,.358-rideDrop,.118],[1,-1,rideDrop-.402,-.185],
+      [1,1,.365-rideDrop,.37],[1,-1,rideDrop-.412,.41]]
     const at=(i,j)=>data[i*stride+j]
     let poly=[a,b,c]
     for(const [axis,scale,bound,slope=0] of planes){
-      const distance=i=>at(i,axis)*scale-bound+slope*(at(i,2)-(abs(slope)>.3?2.221:2.31))
+      const distance=i=>at(i,axis)*scale-bound+slope*(at(i,2)-(abs(slope)>.3?2.14:2.31))
       const inside=[],outside=[]
       let last=poly.at(-1),d=distance(last)
       for(const i of poly){
@@ -519,11 +519,15 @@ function assemble(){
     rail(10,12,36,u=>{const [x,y,z]=led(u);return [x,y+.001,z+.011]},.0145)
     rail(7,12,36,u=>{const [x,y,z]=led(u);return [x,y,z+.024]},.0085)
     // The return sits under the upper lip, with a black inner casing.
-    const wrap=u=>[1.015-.048*u,.385+.015*u,2.327-.09*u]
-    rail(7,12,12,wrap,.0089,[0,1,0])
-    patch(6,12,6,1,(u,v)=>[.901,.368+.042*v,2.23+.128*u],.31)
-    patch(1,12,6,1,(u,v)=>[.912+.091*u,.367+.045*v,2.230+.006*sin(v*PI)],.83)
-    for(const y of [.373,.406])patch(1,12,7,1,(u,v)=>[.913+(.091-.004*u)*v,y+.006*(.5-u),2.230+.126*u],.59)
+    const wrap=u=>[1.014-.091*u,.383+.013*sin(PI*u)-.003*u,2.327-.168*u]
+    rail(7,12,24,wrap,.009,[0,1,0])
+    patch(7,12,12,10,(u,v)=>[1.014+.0098*sin(v*PI)*cos(u*TAU),.383+.0098*cos(v*PI),2.327+.0098*sin(v*PI)*sin(u*TAU)])
+    patch(6,12,12,1,(u,v)=>[.902,.353+(.059-.026*fade(.72,1,u))*v,2.14+.205*u],.27)
+    patch(1,12,6,1,(u,v)=>[.912+.094*u,.366+.059*v,2.14+.006*sin(v*PI)],.83)
+    for(const y of [.371,.413])patch(1,12,16,3,(u,v)=>{
+      const x=.912+(.098-.008*u)*v,h=y<.4?.038*v*fade(.603,.396,u):0
+      return [x,y+h,2.14+.216*u]
+    },.59)
     rail(1,5,45,u=>{
       const p=lower(.911*u)
       return [p[0],p[1]+.002,p[2]+.001]
@@ -1028,23 +1032,48 @@ ${constructionGLSL}
 vec2 overhead(vec3 r){return autoWorld.xz+r.xz*((5.6-autoWorld.y)/max(.075,r.y));}
 // Use a continuous, convex normal across the laminated windscreen and the
 // crown. Finite fixtures share the paint's world-space ceiling datum.
-vec3 canopyLight(vec3 p,vec3 V){
+// The pit gantry has a long outer rail, a diagonal return and a rounded
+// end frame. Reflect these surfaces with the same normal field on either
+// side of the seal. The glass and paint have different roughness.
+float gantry(vec3 p,vec3 V,bool glass){
  float q=p.x/.563;
  float slant=.555*(p.z+.15);
  vec3 enamel=normalize(carBasis()*vec3(.69*q/(sqrt(max(.06,1.-q*q))),1.,slant));
  vec3 R=reflect(-V,enamel);
  vec2 H=overhead(R);
- float rail=H.x+3.46-.049*H.y;
- float coverage=smoothstep(-9.5,-5.,H.y)*(1.-smoothstep(4.8,7.6,H.y));
+ vec3 eyeDir=normalize(camera()-car);
+ float rake=dot(eyeDir,carBasis()[0]);
+ float edge=smoothstep(.071,.397,rake);
+ float overheadLight=smoothstep(.099,.153,eyeDir.y)*smoothstep(.771,.902,eyeDir.x);
+ float outer=H.x+3.771;
+ float diagonal=H.x+2.04-.381*H.y;
+ float forward=smoothstep(.625,.902,dot(eyeDir,carBasis()[2]));
+ if(!glass){
+   outer-=1.294*smoothstep(1.376,1.633,p.z);
+   diagonal-=.285*smoothstep(1.323,1.606,p.z);
+ }
+ float d=mix(H.x+3.46-.049*H.y,mix(diagonal,outer,edge),forward);
+ vec2 corner=abs(vec2(H.x+.133*(H.y-4.85)+.134*smoothstep(4.45,6.23,H.y),H.y)-vec2(1.951,4.857))-vec2(2.69,2.36);
+ float frame=length(max(vec2(0.),corner))-.727;
+ float w=glass?.049:.064;
+ float rail=stripe(d,w)+.026*stripe(d,w*2.49);
+ float beam=mix(rail,stripe(frame,.063)+.024*stripe(frame,.15),overheadLight*forward);
+ float end=smoothstep(-8.61,-3.71,H.y)*(1.-smoothstep(8.26,9.61,H.y));
+ return beam*end*smoothstep(.09,.23,R.y)*mix(.26,1.,forward);
+}
+vec3 canopyLight(vec3 p,vec3 V){
+ float q=p.x/.563;
+ float slant=.555*(p.z+.15);
+ vec3 enamel=normalize(carBasis()*vec3(.69*q/(sqrt(max(.06,1.-q*q))),1.,slant));
+ vec3 R=reflect(-V,enamel);
  float edge=pow(1.-sat(dot(enamel,V)),6.);
- float crown=smoothstep(.14,.692,abs(q));
- float primary=stripe(rail,.044)+.009*stripe(rail,.136);
+ float crown=smoothstep(.32,.72,abs(q));
  float secondary=stripe(R.x+.738+.131*R.z,.0029);
  float arc=stripe(abs(q)-.752+.012*(p.z+.14)*(p.z+.14)+.013*R.y,.006);
- float shimmer=.71+.49*n(p*56.)+.39*n(p*35.);
- float strip=primary*coverage*(3.16-3.076*crown)+.099*secondary;
+ float shimmer=.76+.48*n(p*56.)+.29*n(p*35.);
+ float strip=gantry(p,V,true)*(5.1-4.48*crown)+.091*secondary;
  return vec3(.92,.95,1.)*(shimmer*strip*smoothstep(.045,.22,R.y)+.041*edge+
-       3.7*arc*smoothstep(.16,.67,abs(q))*smoothstep(.63,.89,p.y)*(1.-smoothstep(.76,1.09,p.z))*smoothstep(.69,.945,R.y));
+       1.63*arc*smoothstep(.16,.67,abs(q))*smoothstep(.63,.89,p.y)*(1.-smoothstep(.76,1.09,p.z))*smoothstep(.69,.945,R.y));
 }
 // The droplets use local coordinates. Wind and gravity move the streaks
 // while the specular response follows the light and the viewing ray.
@@ -1240,6 +1269,13 @@ vec3 automotive(vec3 p,vec3 N,vec3 V,float ao,float water){
  color*=.36+.64*smoothstep(.083,.339,p.y);
  color.gb*=mix(.66,.245,fender)+mix(.34,.755,fender)*smoothstep(.006,.153,color.g);
  color.r*=1.+.28*smoothstep(.66,.86,x)*smoothstep(.36,.69,p.y);
+ float frontGlass=smoothstep(.62,.861,dot(V,carBasis()[2]));
+ float cowl=smoothstep(1.21,1.43,p.z)*(1.-smoothstep(1.93,2.093,p.z))*flag(p.x,0.,.275,.123);
+ float pilot=gantry(p,V,false);
+ float high=smoothstep(.071,.129,V.y)*smoothstep(.771,.912,V.x);
+ pilot*=1.-high*smoothstep(1.457,1.719,p.z);
+ pilot*=1.-.85*high*smoothstep(-.13,.245,p.x);
+ color+=vec3(2.3,2.22,2.31)*pilot*cowl*frontGlass*(.59+.98*grain);
  return color*ao;
 }
 

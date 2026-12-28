@@ -1,7 +1,7 @@
 import {rainSurface} from './redline-rain.js?v=1'
 import {createSpace} from './space.js?v=8'
-import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=3'
-import {carLayer, roofContacts} from './redline-car.js?v=5'
+import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=4'
+import {carLayer, roofContacts} from './redline-car.js?v=6'
 import {fxLayers} from './redline-fx.js?v=5'
 import {createExposure} from './redline-post.js?v=2'
 
