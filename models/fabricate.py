@@ -134,7 +134,19 @@ def contact(v,n,f,samples):
             acc[side]+=np.maximum(0,scalar*(side*2.-1.))*occ
     return np.clip(acc.max(0)*4./samples,.0,1.)
 
-def export(name,samples=40,scale=1.):
+def rim_exposure(n,packed):
+    """Estimate the dihedral break across split normals at a shared position.
+    Use squared cosine so opposite windings of adjacent sheets are equivalent.
+    """
+    _,ix=np.unique(packed,axis=0,return_inverse=True)
+    ix=ix.ravel()
+    moments=np.zeros((ix.max()+1,3,3))
+    np.add.at(moments,ix,n[:,:,None]*n[:,None,:])
+    mean=moments/np.bincount(ix)[:,None,None]
+    agreement=np.einsum('ni,nij,nj->n',n,mean[ix],n)
+    return np.clip(3.3*(1.-agreement)-.04,0,1)
+
+def export(name,samples=40,scale=1.,bake_wear=False):
     v=np.vstack([p for p,n,f,m in chunks])
     n=np.vstack([n for p,n,f,m in chunks])
     m=np.concatenate([np.full(len(p),m,dtype='u1') for p,n,f,m in chunks])
@@ -147,6 +159,8 @@ def export(name,samples=40,scale=1.):
     attr['n']=np.round(n*127)
     attr['m']=m
     attr['ao']=np.round(255*ao)
+    if bake_wear:
+        attr['pad']=np.round(rim_exposure(n,attr['p'])*255)
     vertices,back=np.unique(attr,return_inverse=True)
     indices=back.reshape(-1)[f]
     valid=(indices[:,0]!=indices[:,1])&(indices[:,1]!=indices[:,2])&(indices[:,2]!=indices[:,0])

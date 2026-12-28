@@ -1,7 +1,7 @@
 // Quantized indexed surfaces for beauty. Expand the index stream only for
 // inspection, where each triangle needs distinct barycentric coordinates.
 export async function loadMesh(gl,name){
-  const response=await fetch(new URL(name+'.mesh?v='+(name==='pressure'?2:1),import.meta.url))
+  const response=await fetch(new URL(name+'.mesh?v='+(name==='pressure'?3:1),import.meta.url))
   if(!response.ok)throw Error(name+' mesh unavailable')
   const bytes=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
   const [count,triangles]=new Uint32Array(bytes,0,2)
@@ -13,7 +13,8 @@ export async function loadMesh(gl,name){
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
     gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW)
     for(const [i,size,type,normalized,start] of [
-      [0,3,gl.SHORT,false,0],[1,3,gl.BYTE,true,6],[2,1,gl.UNSIGNED_BYTE,false,9],[3,1,gl.UNSIGNED_BYTE,true,10]
+      [0,3,gl.SHORT,false,0],[1,3,gl.BYTE,true,6],[2,1,gl.UNSIGNED_BYTE,false,9],[3,1,gl.UNSIGNED_BYTE,true,10],
+      [4,1,gl.UNSIGNED_BYTE,true,11]
     ]){
       gl.enableVertexAttribArray(i)
       gl.vertexAttribPointer(i,size,type,normalized,12,start)
@@ -55,6 +56,11 @@ layout(location=0) in vec3 xyz;
 layout(location=1) in vec3 direction;
 layout(location=2) in float finish;
 layout(location=3) in float contact;
+#ifdef PRESSURE
+layout(location=4) in float exposed;
+out float wearMask;
+uniform bool castShadow;
+#endif
 out vec3 pos,raw,norm,edge;
 out float ao;
 flat out int part;
@@ -62,6 +68,7 @@ vec3 orient(vec3 p,float weight);
 vec4 project(vec3 p);
 void main(){
  #ifdef PRESSURE
+ wearMask=exposed;
  raw=xyz/2048.;
  #else
  raw=xyz/8192.;
@@ -81,6 +88,10 @@ void main(){
  ao=contact;
  int k=gl_VertexID%3;
  edge=vec3(k==0,k==1,k==2);
+ #ifdef PRESSURE
+ if(castShadow)gl_Position=vec4(lightSpace(pos),1.);
+ else
+ #endif
  gl_Position=project(pos);
 }`
 export const metalInputs=`

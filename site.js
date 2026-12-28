@@ -5,7 +5,7 @@ const shots=[
   {
     name:'Ashfall', focus:59, technique:'Volumetric smoke & molten rock',
     alt:"A volcanic eruption reflected in an astronaut’s visor.",
-    detail:'The shell, seals and hose joints are modeled separately. Rays from the curved glass trace the same terrain and rising plume as the camera.',
+    detail:'Watch the light cross chipped enamel, brushed steel and ribbed rubber. The visor reflects the same terrain and rising plume as the camera.',
     action:'Tap to ignite the crater. Drag to look around the helmet.'
   },{
     name:'Undertow', focus:54, technique:'Bioluminescence & creature animation',
@@ -65,7 +65,7 @@ const shotFromHash=()=>Math.max(0,names.indexOf(location.hash.slice(1).toLowerCa
 const thumbs=$$('#strip button')
 const imagePath=()=>{
   const saved='-pass'+pass
-  return names[index]+saved+'.webp?v=11'
+  return names[index]+saved+'.webp?v=12'
 }
 const inspecting=()=>!lab.hidden
 
@@ -193,7 +193,7 @@ async function show(i,update=true){
   sizeStage()
   if(fallback)return
   try{
-    const {createStage}=await import('./stage.js?v=11')
+    const {createStage}=await import('./stage.js?v=12')
     if(ticket!==token)return
     if(!stage)stage=createStage(canvas)
     if(!await stage.select(index)||ticket!==token)return

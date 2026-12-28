@@ -1,5 +1,6 @@
+import {suitPasses,lightProjection,finishes} from './models/finishes.js?v=1'
 import {createSpace} from './space.js?v=9'
-import {hardware,metalInputs,loadMesh} from './models/loader.js?v=2'
+import {hardware,metalInputs,loadMesh} from './models/loader.js?v=3'
 
 const scene=`
 uniform vec4 framing;
@@ -179,14 +180,14 @@ void main(){
  pixel=vec4(film(c),1.);
 }`
 
-const suit=scene+`\n#define PRESSURE\n`+hardware+`
+const suit=scene+lightProjection+`\n#define PRESSURE\n`+hardware+`
 vec3 orient(vec3 p,float weight){
  if(weight<0.){p.yz=turn(.024*sin(time*1.77))*p.yz;return p;}
  p.yz=turn((.129+.125*exp(-sq(time*.39))-.088*pointer.y+.023*sin(1.65*time))*weight)*p.yz;
  p.xz=turn((.009+.118*pointer.x+.053*sin(.92*time))*weight)*p.xz;
  return p;
 }`
-const material=land+metalInputs+`
+const material=land+metalInputs+finishes+`
 out vec4 pixel;
 void main(){
  vec3 V=normalize(camera()-pos);
@@ -195,65 +196,133 @@ void main(){
  vec3 R=reflect(-V,N);
  vec3 L=lightDir();
  float key=sat(dot(N,L));
- float f=pow(1.-sat(dot(N,V)),3.);
- float grit=cloud(raw*24.);
- float grain=n(raw*489.);
- float flakes=cloud(raw*105.);
- float scar=abs(n(raw*vec3(13.,231.,63.)+n(raw*19.)*.46)-.5);
- float cuts=exp(-sq(scar*21.))*smoothstep(.47,.83,grit);
- float chip=smoothstep(.685,.806,.61*flakes+.35*grit+.172*grain+.22*cuts);
- float occlusion=pow(ao,1.34);
- float spec=pow(sat(dot(R,L)),65.);
+ // Fine scratches die away below a pixel. All dirt and fabric coordinates
+ // are bound to the undeformed mesh, including the deforming hose section.
+ vec3 dpdx=dFdx(pos),dpdy=dFdy(pos);
+ float footprint=max(.0001,max(length(dpdx),length(dpdy)));
+ float detail=1.-smoothstep(.002,.014,footprint);
+ float nv=sat(dot(N,V));
+ float aoTerm=pow(ao,1.55);
+ float grit=cloud(raw*18.4);
+ float dirt=cloud(raw*4.2+.54*grit);
+ float grain=n(raw*366.);
+ float flakes=cloud(raw*89.);
+ float gash=abs(n(raw*vec3(15.,162.,63.)+n(raw*11.)*.56)-.5);
+ float cuts=exp(-sq(gash*27.))*smoothstep(.48,.77,grit)*detail;
+ float abrasion=smoothstep(.745,.845,.39*flakes+.346*grit+.089*grain+.185*dirt+.145*wearMask+cuts*.29);
+ float f=pow(1.-nv,3.);
+ float occlusion=aoTerm;
+ vec3 keyDir=lamp();
+ float shade=pass==4?1.:visibility(pos,N);
  vec3 c;
  if(part==1){
    vec3 terrain=landscape(pos,normalize(R+vec3(0.,.028,0.)));
-   float wear=cuts*.36+chip*.47;
-   float strip=exp(-sq((R.y-.37)*35.));
-   c=terrain*vec3(1.24,.847,.223)*(.639+.67*f);
-   c+=vec3(.64,.22,.051)*(.004+.098*f+wear*.139+.005*grain);
-   c+=vec3(1.,.69,.36)*(spec*.13+strip*.017);
-   c+=vec3(1.,.426,.029)*smoothstep(-.013,.32,R.y)*exp(-sq((R.y-.194)*3.1))*(.173+.137*grit);
-   c+=vec3(1.,.471,.053)*(.015+.8*pow(sat(dot(R,normalize(vec3(.057,.065,1.)))),1750.));
+   float polish=pow(sat(dot(R,normalize(vec3(.11,.56,.71)))),68.);
+   float wear=cuts*.41+abrasion*.11;
+   c=terrain*vec3(1.22,.747,.218)*(.602+.68*f);
+   c+=vec3(1.,.442,.059)*smoothstep(-.013,.32,R.y)*exp(-sq((R.y-.193)*3.1))*(.143+.121*grit);
+   c+=vec3(.71,.246,.067)*(.004+.122*f+wear*(.24+polish*2.)+.003*grain);
+   c+=vec3(1.,.52,.106)*(pow(sat(dot(R,L)),91.)*.105+.72*pow(sat(dot(R,normalize(vec3(.057,.065,1.)))),1430.));
+   c+=vec3(1.,.671,.317)*(.121*polish+pow(sat(dot(R,keyDir)),566.)*.73);
    c*=.32+.68*ao;
  }else{
-   vec3 bone=vec3(.322,.256,.211);
-   vec3 black=vec3(.013,.013,.014);
-   vec3 steel=vec3(.147,.12,.101);
-   vec3 base=part==0?bone:part==2?black:part==3?steel:part==4?vec3(.263,.051,.017):
-             part==9?vec3(.235,.171,.141):part==5?vec3(.058,.054,.049):part==6?vec3(.036,.031,.029):part==8?vec3(.41,.246,.114):black;
-   float rough=part==3?.28:part==2?.72:.47;
-   if(part==7){
-     vec2 uv=raw.zy*69.;
+   bool enamel=part==0||part==4||part==15;
+   bool cloth=part==5||part==9||part==13;
+   bool hose=part==10;
+   bool elastomer=part==2||hose;
+   float metal=0.;
+   vec3 base=vec3(.041,.043,.048);
+   float rough=.51;
+   if(enamel){
+     base=part==4?vec3(.396,.047,.011):vec3(.418,.372,.316);
+     rough=.365;
+   }else if(part==3||part==11||part==14||part==8){
+     base=part==8?vec3(.585,.315,.105):part==11?vec3(.75,.758,.742):
+          part==14?vec3(.236,.256,.273):vec3(.416,.409,.386);
+     metal=.962;
+     rough=part==11?.209:part==14?.349:.276;
+   }else if(elastomer){
+     base=hose?vec3(.02,.024,.029):vec3(.008,.009,.009);
+     rough=hose?.469:.685;
+   }else if(cloth){
+     base=part==9?vec3(.332,.258,.169):part==13?vec3(.036,.03,.021):vec3(.052,.058,.062);
+     rough=.899;
+   }else if(part==7){
+     vec2 uv=(raw.z>.85?raw.xy:raw.zy)*67.;
      uv.x+=.5*mod(floor(uv.y),2.);
-     base=mix(steel*.73,black*.13,1.-smoothstep(.31,.42,length(fract(uv)-.5)));
+     float screen=1.-smoothstep(.311,.419,length(fract(uv)-.5));
+     base=mix(vec3(.143,.131,.109),vec3(.003),mix(.79,screen,detail));
+     metal=.599;
+   }else if(part==6){
+     metal=.58;
+     rough=.455;
    }
-   if(part==5||part==9){
-     base*=.67+.29*grit+.097*cos(543.*raw.x)*sin(349.*raw.y)+.046*cos(74.*raw.y+6.*grit);
-     rough=.96;
-   }else if(part!=2){
-     base=mix(base,steel*.39,sat(chip+.43*cuts));
-     base*=.541+.33*grit+.128*grain+.31*cloud(raw*6.7);
+   vec3 ink=transfers(footprint);
+   float paint=sat(ink.r+ink.g+ink.b);
+   base=mix(base,(vec3(.008,.009,.009)*ink.r+vec3(.74,.705,.602)*ink.g+
+        vec3(.99,.456,.017)*ink.b)/max(.001,paint),paint*(.98-.52*abrasion));
+   metal*=1.-paint;
+   float scuff=enamel?abrasion:0.;
+   float exposed=smoothstep(.21,.94,wearMask);
+   float soil=sat(.163+.616*(1.-ao)+.89*(dirt-.5)+.27*(grit-.5));
+   base*=mix(vec3(1.07,1.05,1.01),vec3(.223,.168,.116),soil);
+   // Dark primer breaks through first, then silver substrate along rims.
+   base=mix(base,vec3(.056,.04,.029),smoothstep(.04,.56,scuff));
+   float bare=smoothstep(.64,.99,scuff);
+   base=mix(base,vec3(.415,.399,.368),bare);
+   metal=mix(metal,.89,bare);
+   rough=mix(rough,.294,bare);
+   rough=clamp(rough+.224*(grit-.5)+.074*(grain-.5)*detail+.141*soil-.061*exposed,.17,.97);
+   float bump=.00062*grit+.00025*flakes+.00012*grain*detail-.00064*scuff;
+   if(cloth){
+     vec2 loom=vec2(abs(raw.x)+raw.z*.57,raw.y+.21*raw.z);
+     float threads=sin(loom.x*524.)*cos(loom.y*364.)+.5*sin(dot(loom,vec2(638.,231.)));
+     float weave=(1.-smoothstep(.003,.011,footprint))*threads;
+     base*=.933+.107*weave+.097*(grain-.5)+.073*sin(loom.x*189.)*detail;
+     bump+=.00049*weave;
    }
-   float back=sat(dot(N,normalize(vec3(.31,.84,.44))));
-   float hot=sat(dot(N,normalize(vec3(-.56,-.73,.31))));
-   float fill=sat(dot(N,normalize(vec3(-.28,.65,-.78))));
-   float pulse=.62*ignition()*sat(dot(N,normalize(vec3(-.92,-.17,-.46))))+eruption()*fill;
-   vec3 diffuse=vec3(.079,.063,.061)+vec3(.332,.299,.274)*back+vec3(.489,.402,.352)*fill;
-   diffuse+=vec3(.417,.27,.164)*key*heat()+vec3(1.12,.281,.038)*pulse;
-   diffuse+=vec3(2.38,.72,.14)*sq(key)*sat(1.-dot(V,L))*heat();
-   diffuse+=vec3(.289,.072,.021)*hot*energy*heat();
-   float neckShadow=1.-.55*smoothstep(-1.79,-.91,raw.y)*(1.-smoothstep(.34,1.23,abs(raw.x)))*(1.-smoothstep(-.945,-.82,raw.y));
-   float rim=sat(dot(N,normalize(vec3(-.48,.27,-.851))));
-   c=base*diffuse*occlusion*neckShadow*(.58+.42*smoothstep(2.,5.2,time));
-   c+=vec3(.954,.311,.064)*sq(rim)*f*(.33+.57*eruption())*ao;
-   c+=vec3(.78,.26,.034)*sq(sat(-N.x))*(.09+ignition()*.28)*f*ao;
-   float impactFlash=exp(-sq((time-9.778)*6.9));
-   c+=vec3(1.23,.307,.068)*sat(dot(N,normalize(vec3(-.69,-.12,-1.))))*(.35+.82*f)*impactFlash*ao;
-   float gloss=pow(sat(dot(R,normalize(vec3(.31,.74,.67)))),24./rough);
-   c+=(vec3(.98,.59,.23)*spec+vec3(.56,.41,.32)*gloss)*(.7-.63*rough)*ao;
-   c+=vec3(.76,.35,.127)*f*(.038+key+.106*grit)*occlusion;
-   c+=vec3(.63,.16,.013)*chip*key*.26;
-   if(pass==2)c=vec3(1.,.197,.013)*base*key*heat()*ao;
+   if(metal>.65){
+     float brush=n(raw*vec3(42.,551.,38.))-.5;
+     rough+=brush*.184*detail;
+     bump+=.000261*brush*detail;
+   }
+   // Surface gradient on the actual plane of the fragment.
+   vec3 r1=cross(dpdy,N),r2=cross(N,dpdx);
+   float det=dot(dpdx,r1);
+   vec3 gradient=dFdx(bump)*r1+dFdy(bump)*r2;
+   N=normalize(N-sign(det)*gradient/max(abs(det),.00000054));
+   R=reflect(-V,N);
+   vec3 F0=mix(vec3(cloth?.021:elastomer?.031:.044),base,metal);
+   vec3 bounce=normalize(vec3(-.38,-.618,.497));
+   vec3 rimDir=normalize(vec3(.471,.29,-.859));
+   vec3 lava=normalize(vec3(-.92,-.17,-.46));
+   float blast=ignition()+1.23*exp(-sq((time-9.778)*6.9));
+   float slope=sat(.5+.5*N.y);
+   float hemi=sat(.5+.5*R.y);
+   vec3 keyLight=vec3(1.08,.895,.787)*(.124+.876*shade);
+   vec3 sun=vec3(1.39,.493,.126)*heat();
+   vec3 rim=vec3(1.734,.646,.196)*(.64+.97*eruption());
+   vec3 embers=vec3(1.83,.487,.091)*blast;
+   vec3 env=mix(vec3(.058,.026,.016),vec3(.204,.212,.25),slope);
+   env+=vec3(.288,.057,.011)*sat(dot(N,bounce))*energy;
+   vec3 irradiance=env+keyLight*sat(dot(N,keyDir))+.47*sun*sat(dot(N,L))
+      +rim*sat(dot(N,rimDir))*.53+embers*sat(dot(N,lava));
+   vec3 diffuse=base*irradiance*(1.-metal);
+   float a=rough*rough;
+   vec3 spec=highlight(N,V,keyDir,F0,a+.084)*keyLight;
+   spec+=highlight(N,V,L,F0,a+.039)*sun;
+   spec+=highlight(N,V,rimDir,F0,a+.069)*rim;
+   spec+=highlight(N,V,lava,F0,a+.117)*embers;
+   // Broad reflected sky, dark horizon and hot fissures in the lower half.
+   float skyMask=smoothstep(.492-.27*rough,.548+.23*rough,hemi);
+   vec3 reflection=mix(vec3(.047,.022,.013),vec3(.391,.378,.392),skyMask);
+   reflection+=vec3(.522,.132,.024)*exp(-sq((R.y+.19)*5.))*heat();
+   vec3 fresnel=mix(F0,max(vec3(1.-rough),F0),pow(1.-nv,5.));
+   c=diffuse*aoTerm*.56+(spec*.591+reflection*fresnel*(1.-.46*rough))*pow(ao,1.14);
+   if(hose)c+=vec3(.069,.058,.041)*sq(1.-nv)*ao*(.45+sat(N.y));
+   if(cloth)c+=mix(vec3(.15,.107,.067),base,.43)*pow(1.-nv,2.7)*irradiance*ao;
+   if(part==12)c=vec3(.045,.673,.811)*(.973+.09*sin(3.2*time));
+   if(pass==2)c=base*ao*(sun*key+.65*embers*sat(dot(N,lava))+.46*rim*sat(dot(N,rimDir)));
  }
  if(before())c=vec3(.61,.59,.53)*(.21+.68*key+.23*f)*occlusion;
  if(pass==4)c=wire(key);
@@ -371,7 +440,7 @@ export async function createAshfall(gl,field){
    gl.depthFunc(gl.ALWAYS)
    gl.drawArrays(gl.TRIANGLES,0,3)
   }},
-  {vertex:suit,fragment:material,draw},
+  ...suitPasses(gl,draw,suit,material),
   {vertex:debris,fragment:cinder,draw(gl,small,pass){
    if(pass===1||pass===4)return
    gl.depthMask(false)
