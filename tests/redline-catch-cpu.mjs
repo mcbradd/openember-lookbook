@@ -1,5 +1,6 @@
 // Independent CPU raster. Original WebGL upload and influence checks remain separate.
 import assert from 'node:assert/strict'
+import slip from './redline-slip.cjs'
 import suite from './redline-catch-checks.cjs'
 // CPU validation of material/part channels using the renderer's triangle mesh.
 import {readFileSync} from 'node:fs'
@@ -95,8 +96,10 @@ function sample(frame){
  return {frame,spin:m.wheelSpin,steer:m.wheelSteer,car:m.car,yaw:m.yaw,before,after}
 }
 const rows=suite.frames.map(sample)
-console.log('Early front roll error (m/s)',suite.checkEarly(suite.earlyFrames.map(sample)))
+const early=suite.earlyFrames.map(sample)
+console.log('Early front roll error (m/s)',suite.checkEarly(early))
 const peak=suite.validateMotion(rows,assisted)
+Object.assign(peak,slip.checkTrace(await slip.sampleTrace(redlineMotion),[...early,...rows]))
 function fronts(rubber){
  const a=[14,15].map(id=>({id,count:0,x:0}))
  for(let i=0;i<N;i++){

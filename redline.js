@@ -1,8 +1,8 @@
 import {rainSurface} from './redline-rain.js?v=1'
 import {createSpace,createProgramBatch} from './space.js?v=11'
-import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=11'
-import {carLayer, roofContacts} from './redline-car.js?v=14'
-import {fxLayers} from './redline-fx.js?v=13'
+import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=12'
+import {carLayer, roofContacts} from './redline-car.js?v=15'
+import {fxLayers} from './redline-fx.js?v=14'
 import {createExposure} from './redline-post.js?v=5'
 
 // World coordinates are metres. The garage and the motorway are deliberately
@@ -142,6 +142,10 @@ vec3 streetView(vec3 eye,vec3 dir,vec3 back){
        c+=vec3(.0025,.0024,.0027)*slit(band(p.x,1.48),.015,.033);
        c*=.64+.58*cloud(vec3(p.x*.86,gap*7.,.2));
        if(gap<.57)c+=vec3(.0027)*slit(band(gap,.19),.024,.01);
+       float seam=slit(band(p.x,1.55),.035,.017);
+       c*=1.-.47*seam;
+       c+=vec3(.003)*slit(gap-1.37,.012,.019);
+       c*=1.-.46*slit(gap-1.59,.08,.027);
      }
      // A train crosses above the concrete parapet. The dark sill and
      // carriage roof bracket the warm band of illuminated windows.
@@ -151,6 +155,19 @@ vec3 streetView(vec3 eye,vec3 dir,vec3 back){
        c+=vec3(.014)*exp(-sq((gap+1.27)*20.));
        c+=vec3(.56,.55,.53)*slit(gap+.75,.099,.037)*slit(band(train,.295),.086,.042)*
          smoothstep(.14,.28,band(train,2.22))*(.16+1.17*hash(floor(train*3.4)));
+     }
+     // The underside extends along the crossing rather than ending
+     // on the parapet face. Intersect the lower deck and its joists.
+     if(gap>1.74&&dir.y>.001){
+       float soffit=(3.97-eye.y-.012*o.x)/(dir.y+.012*r.x);
+       vec2 under=o+soffit*r;
+       float depth=-49.-under.x-under.y;
+       if(soffit>t&&depth<6.5&&depth>0.){
+         float beam=slit(band(under.x-3.5,2.22),.09,.03);
+         c=vec3(.0021,.0019,.0024)*(1.-.58*beam);
+         c+=vec3(.004)*slit(band(depth,1.31),.032,.02);
+         c+=vec3(.013,.013,.015)*exp(-sq(band(under.x+.94,4.9)*1.21)-sq(depth*.66));
+       }
      }
      if(gap>1.74&&band(p.x-3.5,11.1)<.39+.31*exp(-sq((gap-1.74)*2.3)))c=vec3(.0017,.0016,.0023);
      vec2 bulb=vec2(band(p.x+.94,4.9),gap-1.72);
@@ -206,8 +223,11 @@ vec3 roadside(vec3 ro,vec3 ray,float end,vec3 background){
  float t=(-12.25-o.x)/v.x,z=o.y+t*v.y,y=ro.y+t*ray.y;
  if(t>0.&&t<end&&z< -4.3&&y<.91&&y>=0.){
    if(y<.16||abs(y-.43)<.068||abs(y-.81)<.09||band(z,1.32)<.069){
-   float sweep=exp(-sq((z+101.-shotTime*4.8)*.039));
+   float sweep=exp(-sq((z+94.-shotTime*5.5)*.051));
+     float rail=slit(y-.87,.022,.019)+.56*slit(y-.48,.019,.014);
      vec3 metal=vec3(.0036,.003,.0038)+vec3(.089+.91*sweep)*exp(-sq(band(y-.88,.38)*22.));
+     metal+=vec3(.58,.57,.54)*rail*(.08+.92*sweep);
+     metal*=1.-.58*slit(band(z,1.32),.045,.021);
      return mix(metal+(.119*sweep+.004*smoothstep(8.,63.,t)),background,smoothstep(46.,122.,t));
    }
  }
@@ -216,8 +236,9 @@ vec3 roadside(vec3 ro,vec3 ray,float end,vec3 background){
  y=ro.y+t*ray.y;
  if(t>0.&&t<end&&z< -9.&&y>0.){
    float post=band(z,13.);
-   if(post<.044&&y<4.85)return mix(vec3(.005),background,smoothstep(36.,78.,t));
+   if(post<.068&&y<4.85)return mix(vec3(.002),background,smoothstep(36.,92.,t));
    vec2 q=vec2(post,y-4.8);
+   background+=vec3(.062,.057,.048)*slit(post,.29,.08)*slit(y-4.86,.028,.016);
    background+=vec3(.54,.49,.39)*(exp(-sq(q.x*5.)-sq(q.y*22.))+.035*exp(-dot(q,q)*2.));
  }
  return background;
@@ -230,13 +251,12 @@ vec3 traffic(vec3 eye,vec3 dir,bool wet,float ripple,inout float cover){
  if(r.y>=-.5)return vec3(0.);
  vec3 c=vec3(0.);
  for(int i=0;i<3;i++){
-   float f=float(i);
    // Three vehicles share the motorway. The nearer driver follows a
    // gradual lane change around the end of the central barrier.
    float z=i==0?-94.+shotTime*5.5:i==1?-168.+shotTime*6.85:-218.+shotTime*7.4;
    float t=(z-o.y)/r.y;
    if(t<=0.)continue;
-   float laneOffset=i==0?3.51+4.16*smoothstep(4.5,7.62,shotTime)+2.54*smoothstep(8.49,10.05,shotTime):i==1?-.45+2.1*smoothstep(9.5,11.,shotTime):3.05;
+   float laneOffset=i==0?3.51+3.41*smoothstep(4.45,7.62,shotTime)+3.46*smoothstep(8.67,9.86,shotTime):i==1?-.45+2.1*smoothstep(9.5,11.,shotTime):3.05;
    vec2 q=vec2(o.x+t*r.x+laneOffset,eye.y+t*dir.y);
    float width=abs(q.x);
    float lampY=i==0?.346:.62;
@@ -244,7 +264,7 @@ vec3 traffic(vec3 eye,vec3 dir,bool wet,float ripple,inout float cover){
       // The bumper, wheel arches and raked glass sit ahead of the
       // background. Attenuate distant light before adding lamp scatter.
       float shoulder=1.-smoothstep(.72,1.08,width);
-      float roof=1.46-.48*smoothstep(.52,.94,width);
+      float roof=1.43-.45*smoothstep(.52,.94,width);
       float bumper=.13-.16*smoothstep(.63,.79,width);
       float panel=slit(width,.96,.14)*smoothstep(bumper-.04,bumper+.03,q.y)*
                   (1.-smoothstep(roof-.04,roof+.06,q.y));
@@ -257,7 +277,8 @@ vec3 traffic(vec3 eye,vec3 dir,bool wet,float ripple,inout float cover){
       float shadow=exp(-sq(width*.79)-sq(q.y*8.));
       cover=max(cover,max(panel*.86,max(wheel,.7*shadow)));
       vec3 body=vec3(.005,.006,.009)*(.7+.48*glass-.46*grille);
-      body+=vec3(.058,.065,.08)*gloss*(.48+.52*shoulder);
+      body+=vec3(.046,.057,.068)*gloss*(.48+.52*shoulder);
+      body+=vec3(.024,.028,.034)*slit(q.y-.74,.016,.032)*slit(width,.69,.06);
       body+=vec3(.037,.045,.051)*(arch+post);
       body+=vec3(.018,.019,.024)*slit(q.y-.2,.026,.022);
       c+=body*panel;
@@ -268,17 +289,17 @@ vec3 traffic(vec3 eye,vec3 dir,bool wet,float ripple,inout float cover){
    if(wet){
      q.y=(above+lampY)*.094;
      q.x+=.35*ripple-.009;
-     float horizon=smoothstep(.71,1.15,-above+.02);
-     float dry=smoothstep(.49,1.44,eye.y);
+     float horizon=smoothstep(.75,1.19,-above+.02);
+     float dry=smoothstep(.41,1.44,eye.y);
      horizon*=mix(.16,1.,dry);
      // On the wet shoulder the lamp also lights the raised edge of the
      // divider. A wider sheen trails the core as the drop angle increases.
      float shoulder=exp(-sq((o.x+t*r.x+laneOffset+1.56)*1.59)-sq((above+1.61)*1.49));
-     c+=vec3(.34,.33,.31)*shoulder*dry*(i==0?1.:.15);
-     c+=vec3(.152,.149,.144)*exp(-sq(width*1.26)-sq((above+1.63)*1.46))*dry;
+     c+=vec3(.39,.38,.35)*shoulder*dry*(i==0?1.:.15);
+     c+=vec3(.12,.117,.114)*exp(-sq(width*1.38)-sq((above+1.51)*1.6))*dry;
      c+=vec3(.03,.029,.026)*exp(-sq((width-.21)*1.28)-sq((above+3.22)*.79))*dry;
-     float hi=exp(-sq(q.x*5.11)-sq(q.y*1.54));
-     float halo=exp(-sq(q.x*3.38)-sq(q.y*1.6));
+     float hi=exp(-sq(q.x*5.31)-sq(q.y*1.74));
+     float halo=exp(-sq(q.x*3.52)-sq(q.y*1.73));
      c+=vec3(1.,.988,.969)*(2.87*hi+1.47*halo)*horizon*(i==0?1.:.22);
    }else{
      float hi=exp(-sq(q.x*5.1)-sq(q.y*7.2));
@@ -866,10 +887,24 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  float sparkle=clamp(.77+1.87*spreadBand+1.36*grain+1.77*ripple,.013,2.9);
  c+=vec3(.425,.043,.069)*brakeWash*mix(sparkle,1.,.13)*(1.-smoothstep(.016,.24,c.r));
  c+=wetBridge(eyePos,dir,micro);
+ // The elevated service light is above the view. The reflected ray
+ // intersects its station at a different height on each road facet.
+ vec2 station=vec2(4.8,-25.);
+ vec2 toLight=station-roadUV;
+ vec2 incoming=normalize(lane(dir.xz));
+ float along=dot(toLight,incoming);
+ float across=dot(toLight,vec2(-incoming.y,incoming.x));
+ float heightError=along*(-dir.y/max(.001,length(dir.xz)))-7.5;
+ float scatter=exp(-sq(across*1.74)-sq(heightError*.52));
+ float specular=exp(-sq(across*2.98)-sq(heightError*.99));
+ float visible=1.-shadowRay;
+ float response=clamp(.77+1.41*spreadBand+1.64*grain+1.21*ripple+1.7*pebble,.003,2.8);
+ c+=vec3(.97,.98,1.)*(.122*scatter+.234*specular)*response*
+    smoothstep(10.,22.,along)*(.28+.72*visible);
  float cover=0.;
  // The wet lane breaks into isolated glints at steeper incidence.
- float falloff=1.-smoothstep(.11,.179,-dir.y);
- float laneWet=smoothstep(11.,20.,range);
+ float falloff=1.-smoothstep(.105,.177,-dir.y);
+ float laneWet=smoothstep(10.,19.,range);
  c+=traffic(eyePos,dir,true,roughness,cover)*mix(.16,.68,micro)*falloff*laneWet;
  c+=vec3(.055,.053,.053)*paintLines(roadUV)*(.94+.72*grit)*smoothstep(.019,.042,-dir.y);
  // Low fog and its reflection are strongest against the lights in the
@@ -947,6 +982,15 @@ void main(){
    color=streetView(ro,dir,city(ro,dir));
  }
  color=roadside(ro,dir,faced?wall:ground,color);
+ // High service light over the far shoulder. Use the same station
+ // for the direct source and the broken specular return on the apron.
+ if(!faced&&dir.y>.001){
+   float t=(7.5-ro.y)/dir.y;
+   vec2 lamp=lane(ro.xz+dir.xz*t)-vec2(4.8,-25.);
+   if(t>0.){
+     color+=vec3(.92,.94,1.)*(1.9*exp(-dot(lamp,lamp)*62.)+.078*exp(-dot(lamp,lamp)*4.));
+   }
+ }
  if(!faced&&ground>31.){
    float cover=0.;
    vec3 cars=traffic(ro,dir,false,0.,cover);

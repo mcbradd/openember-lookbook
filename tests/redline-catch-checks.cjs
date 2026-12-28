@@ -1,10 +1,11 @@
 // Shared motion and image checks for the WebGL and CPU close passes.
 const assert=require('node:assert/strict')
+const {meanSlip}=require('./redline-slip.cjs')
 const frames=Array.from({length:61},(_,i)=>276+i).filter(f=>f%12!==7)
 const earlyFrames=Array.from({length:69},(_,i)=>96+i).filter(f=>(f<=124||f>=144)&&f%12!==7)
 
 // Independent 240 Hz central difference of the world hub projected along
-// its steered wheel. Unwrapped phase must cover this wheel's own distance.
+// its steered wheel. Unwrapped phase includes this wheel's own signed slip.
 function rollingError({frame,steer,yaw,before,after},j){
   const x=j===0?.982:-.982
   const hub=q=>[q.car[0]+x*Math.cos(q.yaw)+1.64*Math.sin(q.yaw),
@@ -12,7 +13,7 @@ function rollingError({frame,steer,yaw,before,after},j){
   const [p,r]=hub(before),[q,s]=hub(after),angle=yaw+steer[j]
   const along=120*((q-p)*Math.sin(angle)+(s-r)*Math.cos(angle))
   const phase=120*.348*(after.spin[j]-before.spin[j])
-  const discrepancy=Math.abs(along-phase)
+  const discrepancy=Math.abs(along+meanSlip(frame/24,j,240)-phase)
   assert(discrepancy<.005,'Paired front rolling '+j+' at '+frame)
   return discrepancy
 }

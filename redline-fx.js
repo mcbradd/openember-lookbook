@@ -1,7 +1,7 @@
 // All clocks are absolute. Instance IDs address regular birth times in the
 // chassis history, so scrubbing neither moves deposits nor advances an RNG.
 import {rainField} from './redline-rain.js?v=1'
-import {redlineDynamics,redlineMotion} from './redline-motion.js?v=11'
+import {redlineDynamics,redlineMotion} from './redline-motion.js?v=12'
 
 // The motion spline already supplies total rear heat. Split that source
 // by instantaneous wheel losses (newtons times metres per second). A
@@ -9,7 +9,7 @@ import {redlineDynamics,redlineMotion} from './redline-motion.js?v=11'
 const workHz=10,workSamples=48,workNow=workSamples-2
 const workTicks=15*workHz
 const tireWork=new Float32Array(workSamples+workTicks)
-// The two rounded side outlets each have a 0.050 mÂ² throat. Sample
+// The two rounded side outlets each have a 0.050 m^2 throat. Sample
 // discharge speed in m/s and the sprung pose on the same 10 Hz clock
 // as the tire work. These droplets stay airborne for under 0.4 s.
 const ductSamples=6,ductNow=ductSamples-2
@@ -45,6 +45,7 @@ vec2 corner(){
 // instance bounds an ellipsoid in metres. Its surface is never rendered.
 const vaporVertex=`
 flat out vec3 driftPath;
+flat out float hemisphere;
 // Four 10 Hz samples per uniform. Store 4.6 s of history and one
 // sample past the current knot to interpolate fractional birth times.
 uniform vec4 axleLoss[${workSamples/4}];
@@ -79,7 +80,7 @@ void outletMist(){
                 .348+state.w+1.091*side*sin(roll)+up*cos(roll),
                 .235*cos(pitch)-.052*sin(pitch));
  vec4 pose=history(age);
- // Quadratic drag in still air: integrate dv/dt = -vÂ²/L.
+ // Quadratic drag in still air: integrate dv/dt = -v^2/L.
  float travel=.58*log(1.+age*state.x/.58);
  float carry=(1.-exp(-6.5*age))/6.5;
  float seed=hash(917.+tick*3.+side);
@@ -386,6 +387,7 @@ void tireVapor(){
    float mature=smoothstep(.81,1.44,age);
    vec3 swept=vec3(.1124,.0433,-.1777)*sin(steering)+vec3(-.0814,.0027,-.0554)*slipstream;
    roll+=mature*(swept+vec3(.01,.05,.3617));
+   roll+=vec3(.047,.127,-.103)*coast;
    vec3 advect=roll*outer*layer;
    // At ground level the initial spray is entrained by the turn.
    vec3 plume=vec3(.4911,.0691,-1.9208)*travel+vec3(.9218,.4135,-.4557)*age;
@@ -409,6 +411,15 @@ void tireVapor(){
  bool hotStream=!bank&&!tread&&!fan&&!low&&!curl;
  if(hotStream){
    vec3 turnWake=vec3(1.53,.367,-2.01)*returnMix;
+   // Mixing carries the cooling aerosol with the apron crosswind.
+   // Integrate a smooth acceleration from the coasting speed.
+   float timeMix=max(age-1.485,0.);
+   float mixed=timeMix-.125*(1.-exp(-timeMix/.125));
+   float taper=max(age-2.03,0.);
+   mixed-=taper-.3*(1.-exp(-taper/.3));
+   vec3 breeze=vec3(-1.86,-.422,2.44)*approach*mixed;
+   transport+=breeze;
+   origin+=.133*breeze;
    origin+=turnWake;
    transport+=turnWake*.61;
    radii*=vec3(1.)+vec3(.76,.23,.81)*returnMix;
@@ -648,12 +659,70 @@ void tireVapor(){
    dye+=vec3(.022,.11,.078)*sheet;
  }
  absorb*=max(.16,1.+response.a);
+ // Cool water catches reflected light from below. Turbulent air in the
+ // near wake retains the much more directional overcast skylight.
+ float coast=smoothstep(.42,1.11,age);
+ float straight=(1.-burnout)*(1.-circle)*(1.-drift)*(1.-approach)*(1.-finale);
+ float wetborne=burnout*(1.-wet);
+ float rise=0.,span=0.,push=0.;
+ if(hotStream){
+   float speed=length(velocity.xz);
+   wetborne*=smoothstep(.16,.38,speed)*(1.-smoothstep(.63,1.33,speed));
+   float lift=approach*smoothstep(.68,1.39,age)*(1.-smoothstep(2.05,2.61,age));
+   float wake=burnout*smoothstep(.65,1.8,(turn(pose.z)*velocity.xz).y)*smoothstep(.56,.89,age);
+   float released=straight*wash*(1.-smoothstep(.48,.95,age));
+   float chill=lift*smoothstep(1.16,1.97,age);
+   rise=.019*wetborne+.049*straight*coast+.016*lift-.075*wake;
+   span=.054*wetborne+.043*straight*coast+.037*lift;
+   push=.036*wetborne+.021*straight*coast+.12*wake;
+   absorb*=1.+.063*wetborne+.065*straight+lift*(.188+.21*chill)+.19*wake-.034*released;
+   dye+=vec3(.037,.018,.018)*wetborne+vec3(.022,.023,.024)*chill-vec3(.038,.001,.001)*released;
+   hemisphere=-.061*wetborne-.274*straight*coast-.098*lift-.197*chill+.18*wake;
+ }else if(bank){
+   float peel=1.-smoothstep(160.,180.,start);
+   float spread=1.-smoothstep(1.51,2.19,age);
+   float chilled=peel*spread;
+   float cold=peel*outer*smoothstep(.68,1.64,age);
+   float turnover=(1.-peel)*(1.-finale);
+   float wall=turnover*smoothstep(1.08,1.57,age)*(1.-smoothstep(2.36,2.76,age));
+   float mixout=peel*smoothstep(1.7,2.29,age);
+   rise=.042*cold+.014*wall;
+   span=.077*chilled-.025*wall;
+   push=.083*chilled-.018*wall;
+   absorb*=1.+.217*chilled+.43*wall-.31*mixout;
+   // Exhaust clears a narrow opening in the old bank behind the guide.
+   float tunnel=exp(-sq(body.x*.59)-sq((body.z+4.48)*.56));
+   absorb*=1.-.84*tunnel*smoothstep(.69,1.13,age);
+   dye+=vec3(-.078,-.063,-.063)*cold+vec3(.013,.017,.02)*wall-vec3(.029,.018,.019)*turnover*(1.-smoothstep(.74,1.38,age));
+   hemisphere=.554*cold-.328*wall;
+ }else if(low){
+   float contact=straight*wash;
+   float water=drift*(1.-approach)+.615*approach*(1.-finale);
+   rise=-.046*contact+.041*water;
+   span=.027*contact+.081*water;
+   push=-.079*contact;
+   dye+=vec3(.036,-.008,-.009)*contact+vec3(-.024,-.019,-.013)*drift;
+   hemisphere=.314*contact+.203*water;
+ }else if(fan){
+   float pickup=wetborne*smoothstep(.17,.94,length(velocity.xz));
+   rise=.05*pickup;
+   span=.045*pickup;
+   push=-.056*pickup;
+   dye-=vec3(.015,.024,.023)*pickup;
+   hemisphere=-.21*pickup;
+ }
+ // Couple the displacement to the expanding radius in metres. Keep
+ // the initial contact on the wheel, even for a fresh low sheet.
+ float shift=push*sqrt(radii.x);
+ origin+=vec3(shift,rise*sqrt(radii.y),-1.15*shift)*smoothstep(0.,.085,age);
+ radii.y*=1.+span;
 }
 void main(){
  gl_Position=vec4(2.,2.,2.,1.);
  absorb=0.;
  transport=vec3(0.);
  driftPath=vec3(0.);
+ hemisphere=0.;
  if(directed==0)lampMist();
  else if(gl_InstanceID>=12*48+22+48)guideMist();
  else if(gl_InstanceID>=12*48+22)outletMist();
@@ -680,6 +749,7 @@ void main(){
 
 const vaporFragment=`
 flat in vec3 driftPath;
+flat in float hemisphere;
 uniform highp sampler2D opaqueDepth;
 uniform bool clipBody;
 flat in vec3 origin,radii,dye,transport;
@@ -733,6 +803,7 @@ void main(){
  // shadow variations, including near the bottom of each plume.
  float hot=smoothstep(.089,.28,dye.r-dye.g)*smoothstep(6.91,7.45,shotTime)*(1.-smoothstep(8.57,8.98,shotTime));
  shade=mix(shade,.842,hot*.74);
+ shade*=1.+hemisphere*mid.y;
  pixel=vec4(pass==6?vec3(1.):dye*shade,alpha);
 }
 `

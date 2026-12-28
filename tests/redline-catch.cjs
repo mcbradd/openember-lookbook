@@ -4,6 +4,7 @@ const assert=require('node:assert/strict')
 const {createHash}=require('node:crypto')
 const {chromium}=require('playwright')
 const site=new URL(process.env.SITE||'http://127.0.0.1:8241/')
+const {sampleTrace,checkTrace}=require('./redline-slip.cjs')
 const {frames,validateMotion,validateCatch,challenge,rimMarks,earlyFrames,checkEarly}=require('./redline-catch-checks.cjs')
 
 async function probe({indices,fault=''}){
@@ -30,10 +31,10 @@ async function probe({indices,fault=''}){
     }
   }
   const stage=createStage(canvas),gl=canvas.getContext('webgl2')
-  const names=new WeakMap(),locate=gl.getUniformLocation.bind(gl)
+  const programs=new WeakMap(),names=new WeakMap(),locate=gl.getUniformLocation.bind(gl)
   gl.getUniformLocation=(program,name)=>{
     const location=locate(program,name)
-    if(location)names.set(location,name)
+    if(location){names.set(location,name);programs.set(location,program)}
     return location
   }
   if(!await stage.select(3))throw Error('Selection failed')
@@ -52,7 +53,9 @@ async function probe({indices,fault=''}){
           data[mutation.index]=mutation.value
         }
       }
-      return original(location,data,...rest)
+      original(location,data,...rest)
+      if(key==='wheelSpin'&&names.get(location)===key)
+        seen.upload=Array.from(gl.getUniform(programs.get(location),location))
     }
   }
   function draw(frame,override){
@@ -128,7 +131,8 @@ async function probe({indices,fault=''}){
       return {car:q.car,yaw:q.yaw,spin:q.wheelSpin}
     }
     const before=sideSample(frame/24-1/240),after=sideSample(frame/24+1/240)
-    const sample={frame,spin:m.wheelSpin,steer:m.wheelSteer,car:m.car,yaw:m.yaw,before,after}
+    if(seen.upload?.length!==4)throw Error('Missing wheel spin uniform at '+frame)
+    const sample={frame,upload:seen.upload,spin:m.wheelSpin,steer:m.wheelSteer,car:m.car,yaw:m.yaw,before,after}
     if(frame<276){
       early.push(sample)
       if(frame===108||frame===156){
@@ -136,6 +140,8 @@ async function probe({indices,fault=''}){
         for(const key of ['wheelSpin','wheelSteer']){
           const value=key==='wheelSpin'?m[key][index]+.37:0
           const changed=wheelChanges(p,draw(frame,{key,index,value}),14+index)
+          if(key==='wheelSpin'&&(seen.upload[index]!==Math.fround(value)||seen.upload[index]===sample.upload[index]))
+            throw Error('Front phase mutation did not reach GPU at '+frame)
           if(!changed)throw Error('Missing early '+key+' influence at '+frame)
           earlyInfluence.push({frame,key,changed})
         }
@@ -182,7 +188,7 @@ async function probe({indices,fault=''}){
     }
     if(!draw(frame).every((v,i)=>v===p[i]))throw Error('Unstable control draw '+frame)
   }
-  return {rows,catchRows,widths,influence,assisted,rims,substitutions,early,earlyInfluence}
+  return {url,rows,catchRows,widths,influence,assisted,rims,substitutions,early,earlyInfluence}
 }
 
 function validateRims(rims){
@@ -211,7 +217,7 @@ async function run(){
       }).catch(e=>errors.push(String(e))))
     })
     await page.goto(new URL('site.css',site).href)
-    const {rows,catchRows,widths,influence,assisted,rims,early,earlyInfluence}=
+    const {url,rows,catchRows,widths,influence,assisted,rims,early,earlyInfluence}=
       await page.evaluate(probe,{indices:[...earlyFrames,...frames]})
     await Promise.all(pending)
     assert.deepEqual(errors,[])
@@ -219,6 +225,7 @@ async function run(){
       assert(Object.keys(assets).some(k=>k.split('?')[0]===name),'Missing '+name)
     const peak=validateMotion(rows,assisted)
     peak.earlyRollError=checkEarly(early)
+    Object.assign(peak,checkTrace(await page.evaluate(sampleTrace,url),[...early,...rows]))
     assert.equal(earlyInfluence.length,4)
     validateCatch(catchRows)
     const rejected=challenge(rows,catchRows,assisted)

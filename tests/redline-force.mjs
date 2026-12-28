@@ -1,5 +1,6 @@
 // Run with node tests/redline-force.mjs. Check wheel-to-road and wheel-to-shaft
 // power in SI units, independently of the spline derivatives used at runtime.
+import slipFit from './redline-slip.cjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 
@@ -105,6 +106,31 @@ assert.ok(abs(brush(.0975,1.04,.6)+.525)<1e-12)
 assert.ok(abs(brush(-.0975,1.04,.6)-.525)<1e-12)
 assert.equal(brush(.4,1.04,.6),-.6)
 assert.equal(Math.abs(brush(1,0,0)),0)
+// Compare a two-axis radial brush on a fixed set of moving contacts.
+// Hub speed is independent of the front spin command. Neither this law
+// nor its assumed 18 and 12 slopes is an observation from the film.
+let hubActive=0,hubHeldSq=0,oldHeldSq=0,hubStopped=0,frontHeat=0,frontBrake=0
+const longitudinalHeat=[0,0]
+function comparison(){
+  return {x:0,y:0,ax:0,az:0,yaw:0,a2:0,yaw2:0}
+}
+const ideal=comparison(),fitted=comparison()
+function radial(test,offset,hub,scrub,limit,thrust,corner,load,steer,x,z){
+  const speed=hypot(hub,.78),u=18*offset/speed,v=-12*scrub/speed
+  const q=hypot(u,v)
+  const k=q?limit*(1-max(0,1-q/(3*limit))**3)/q:0
+  const long=u*k-thrust/load,side=v*k-corner/load
+  if(hypot(hub,scrub)>=.8){
+    test.x+=long**2
+    test.y+=side**2
+  }
+  // Substitute both front reactions over the whole run, including rest.
+  const dx=load*(long*sin(steer)+side*cos(steer))
+  const dz=load*(long*cos(steer)-side*sin(steer))
+  test.ax+=dx
+  test.az+=dz
+  test.yaw+=z*dx-x*dz
+}
 let ratioSq=0,accelSq=0,yawSq=0,largeGapSeconds=0
 const cg=m=>[m.car[0]+cgForward*sin(m.yaw),m.car[2]+cgForward*cos(m.yaw)]
 let previous=pose(0),before=forces(0)
@@ -141,7 +167,7 @@ for(let i=0;i<15*hz;i++){
   check('yaw acceleration error rad/s²',abs(d.alpha-alpha),.00001,t)
   let fx=0,fz=0,moment=0,weight=0,driveW=0,frontW=0,rearLoss=0
   let pitchMoment=0,rollMoment=0
-  let deltaX=0,deltaZ=0,deltaMoment=0,deltaSq=0
+  let deltaX=0,deltaZ=0,deltaMoment=0,deltaSq=0,frontLoss=0
   const integrate=i%substeps===0
   const end=integrate?pose((i+substeps)/hz):null
   const mid=integrate?forces((i+substeps*.5)/hz):null
@@ -180,10 +206,16 @@ for(let i=0;i<15*hz;i++){
     if(front){
       const available=Math.sqrt(max(0,limit**2-(thrust/load)**2))
       if(abs(scrub)>.4 && available>.4 && abs(corner)<.05*load)lowCorneringSeconds+=step
-      // Show a limitation of the ideal front rolling constraint. Substantial
+      // Check the fitted contact on both masks. Substantial
       // thrust can coincide with sideways slip at very low tread speeds,
       // including below the cutoff for the brush comparison.
       if(tread<.1 && abs(thrust)>.4*load && abs(scrub)>.4)nearStoppedThrustSeconds+=step
+      if(along<.1 && abs(thrust)>.4*load && abs(scrub)>.4)hubStopped+=step
+      if(hypot(along,scrub)>=.8){
+        hubActive++
+        oldHeldSq+=(brush(scrub,along,available)-corner/load)**2
+        hubHeldSq+=(brush(scrub,tread,available)-corner/load)**2
+      }
       // Substitute the target lateral force while holding longitudinal
       // thrust and the other axle fixed. At speeds below 0.8 m/s leave
       // the contact unchanged because slip direction is poorly defined.
@@ -199,7 +231,24 @@ for(let i=0;i<15*hz;i++){
       }
       check('front steering rad',abs(steer),.45,t)
       check('front slew rad/s',abs(next.wheelSteer[j]-previous.wheelSteer[j])*hz,2,t)
-      check('front rolling error m/s',abs(slip),.00001,t)
+      const offset=slipFit.command(t,j),slope=slipFit.command(t,j,true)
+      check('front rolling error m/s',abs(slip-offset),.00001,t)
+      check('front slip command m/s',abs(tire.slip-offset),2e-11,t)
+      check('front slip magnitude m/s',abs(offset),2.11,t)
+      check('front slip acceleration m/s²',abs(slope),16.05,t)
+      // Reconstruct spindle acceleration from the differentiated world
+      // path, the steering rate and the commanded tread-speed derivative.
+      const dv=longitudinal+w*(c*vx-s*vz)-alpha*x
+      const du=lateral-w*(s*vx+c*vz)+alpha*z
+      const rack=(next.wheelSteer[j]-previous.wheelSteer[j])*hz
+      const rate=du*sin(steer)+dv*cos(steer)+rack*scrub+slope
+      check('front torque from command Nm',abs(torque-radius*thrust-wheelInertia*rate/radius),.002,t)
+      check('longitudinal generation W',-offset*thrust,1e-4,t)
+      longitudinalHeat[j]+=offset*thrust*step
+      frontLoss+=offset*thrust-scrub*corner
+      frontBrake+=max(0,-motorW)*step
+      radial(ideal,0,along,scrub,limit,thrust,corner,load,steer,x,z)
+      radial(fitted,offset,along,scrub,limit,thrust,corner,load,steer,x,z)
       frontW+=max(0,motorW)
     }else{
       const response=limit*load/hypot(slip,scrub,.78)
@@ -222,6 +271,13 @@ for(let i=0;i<15*hz;i++){
   accelSq+=(deltaX**2+deltaZ**2)*step/mass**2
   yawSq+=deltaMoment**2*step/yawInertia**2
   if(deltaSq>.2**2)largeGapSeconds+=step
+  for(const test of [ideal,fitted]){
+    test.a2+=(test.ax**2+test.az**2)*step/mass**2
+    test.yaw2+=test.yaw**2*step/yawInertia**2
+    test.ax=test.az=test.yaw=0
+  }
+  check('front loss error W',abs(frontLoss-d.frontLossW),.05,t)
+  frontHeat+=frontLoss*step
   check('rear loss error W',abs(rearLoss-d.watts),.05,t)
   check('weight error N',abs(weight-mass*g-D),1e-6,t)
   check('load transfer error Nm',hypot(pitchMoment-(cop-cgForward)*D,rollMoment),1e-6,t)
@@ -241,6 +297,12 @@ for(let i=0;i<15*hz;i++){
   previous=next
   before=after
 }
+const hubHeld=Math.sqrt(hubHeldSq/hubActive),oldHeld=Math.sqrt(oldHeldSq/hubActive)
+const summary=r=>({longitudinal:Math.sqrt(r.x/hubActive),lateral:Math.sqrt(r.y/hubActive),
+  acceleration:Math.sqrt(r.a2/15),yaw:Math.sqrt(r.yaw2/15)})
+const baseline=summary(ideal),combined=summary(fitted)
+console.log('Front reaction comparison',{hubActive,oldHeld,hubHeld,hubStopped,baseline,combined,
+  longitudinalHeat,frontHeat,frontBrake})
 const energyError=effort-braking-heat-airJ-(kinetic(before)-start)
 for(const [label,v] of Object.entries(violations)){
   console.error(label,peaks[label],'time over limit (s)',v/hz)
@@ -264,3 +326,11 @@ assert.ok(lowCorneringSeconds<.1,'high scrub with little cornering force exceeds
 assert.ok(cornering.rmsForceOverLoad<.11,'front brush RMS exceeds 0.11 normal loads')
 assert.ok(cornering.rmsAcceleration<.5,'brush substitution RMS exceeds 0.5 m/s²')
 assert.ok(cornering.rmsYawAcceleration<.55,'brush substitution RMS exceeds 0.55 rad/s²')
+
+// Preserve the original held-thrust bound when changing the active mask.
+// The radial comparison tests for improvement against ideal rolling on
+// this same path. Neither is a force-closure certificate.
+assert.ok(hubActive>0&&hubHeld<.08,'fixed-mask held-thrust gap')
+for(const key of Object.keys(combined))
+  assert.ok(combined[key]<baseline[key],'combined contact regression '+key)
+assert.ok(longitudinalHeat.every(e=>e>0)&&frontHeat>0&&frontBrake>0,'front axle energy')

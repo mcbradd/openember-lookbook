@@ -1,5 +1,6 @@
 // Run with node tests/redline-motion.mjs. No film, browser or render is
 // needed. These bounds test the stunt's physical assumptions in SI units.
+import slip from './redline-slip.cjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 
@@ -67,8 +68,9 @@ for(let i=1;i<samples.length-1;i++){
     if(j<2){
       const rate=abs(n.wheelSteer[j]-p.wheelSteer[j])*hz*.5
       peak.steeringRate=max(peak.steeringRate,rate)
-      peak.rollingError=max(peak.rollingError,abs(along-rim))
-      limit(rate<2 && abs(along-rim)<.005,'front wheel roll or steering slew '+j,t)
+      const residual=abs(along+slip.meanSlip(t,j,hz)-rim)
+      peak.rollingError=max(peak.rollingError,residual)
+      limit(rate<2 && residual<.005,'front wheel roll or steering slew '+j,t)
     }
     const body=carToWorld(m,[j%2?-halfTrack:halfTrack,radius,j<2?halfBase:-halfBase])
     peak.travel=max(peak.travel,abs(body[1]-radius))

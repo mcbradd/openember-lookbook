@@ -2,7 +2,7 @@
 
 **Release criterion.** In the [live shot](https://mcbradd.github.io/openember-lookbook/?shot=redline), each of the six measured categories must stay strictly below 5% error. The implementation must also pass the interaction, rendering, performance and visual checks below. This document defines the target. A release report must supply the results. Missing evidence leaves the corresponding claim open.
 
-**Current interpretation.** The reconstruction assumes a fictional fan-assisted prototype to fit the close pass. It reverses the previous steering assumption at frames 284–287. The clip supports a wider visible rim there. It provides no direct evidence of powered extraction, tire forces or a unique steering history. The [eleventh review](#eleventh-review-of-steering-and-load) explains the revised assumptions, tests and remaining disagreements. The [twelfth review](#twelfth-review-of-shutter-continuity-and-reflections) covers the revised steering, shutter and reflections. The [thirteenth review](#thirteenth-review-of-launch-and-camera-motion) records the launch preload assumption, the revised tower motion and the remaining grip, camera and lighting gaps. Earlier reports describe their own revisions.
+**Current interpretation.** The reconstruction assumes a fictional fan-assisted prototype to fit the close pass. It reverses the previous steering assumption at frames 284–287. The clip supports a wider visible rim there. It provides no direct evidence of powered extraction, tire forces or a unique steering history. The [eleventh review](#eleventh-review-of-steering-and-load) explains the revised assumptions, tests and remaining disagreements. The [twelfth review](#twelfth-review-of-shutter-continuity-and-reflections) covers the revised steering, shutter and reflections. The [thirteenth review](#thirteenth-review-of-launch-and-camera-motion) records the launch preload assumption, the revised tower motion and the remaining grip, camera and lighting gaps. The [fourteenth review](#fourteenth-review-of-wheel-slip-and-the-moving-shot) introduces signed slip at the powered front wheels and tests how the wet disc reflects the ground during steering. Earlier reports describe their own revisions.
 
 ## Inspect the construction
 
@@ -223,6 +223,21 @@ Round thirteen keeps all ongoing assignments and their effort levels. The camera
 | Independent physical review | `gpt-6.3-astra` | xhigh | Audit forces, energy, center-of-mass sensitivity, accumulator and clearances. |
 | Independent visual review | `gpt-6.3-astra` | High | Compare calibrated frames and motion, challenge the visibility and photometry claims and inspect regressions. |
 | Integration and release | `gpt-6.3-astra` | Max | Integrate the approved modules, write the launch and tower regression, maintain the specification, refresh previews and verify local and public builds. |
+
+Round fourteen retains the existing assignments. No running model changed. The coordinator and auditor remained a single role.
+
+| Owner | Model | Effort | Assignment |
+| --- | --- | --- | --- |
+| Coordinator and auditor | `gpt-6.3-astra` | Ultra | Coordinate, audit the combined scene and review live evidence. No implementation. |
+| Vehicle dynamics | `gpt-6.3-astra` | Max | Fit signed front slip, examine combined force and wheel phase, and check motor and grip limits. |
+| Independent physical review | `gpt-6.3-astra` | xhigh | Reconstruct the command and audit forces, activation masks, loss and sensitivities at 4,800 Hz. |
+| Surroundings | `gpt-6.2-sol` | Medium | Study the elevated road, rail and traffic light reflections during the high turn. |
+| Layered finish | `gpt-6.3-astra` | xhigh | Restore the moving reflection at the windscreen edge and inspect side occlusion. |
+| Coachwork | `gpt-6.3-astra` | Max | Refine fender curvature, nose and blade intersections, edge radii and the intake opening. |
+| Wheel optics | `gpt-6.3-astra` | High | Fit the steered front disc and wet rubber response. Verify the motion of port detail and reflected light. |
+| Effects | `gpt-6.3-astra` | Max | Review shape, transport, illumination and cost of the wide plume across the spin. |
+| Independent visual review | `gpt-6.3-astra` | High | Examine competing explanations for visible changes, residuals and regressions. |
+| Integration and release | `gpt-6.3-astra` | Max | Verify signed control, motor work, unwrapped angle and real WebGL uploads. Integrate approved modules, update this specification and verify delivery. |
 
 ### Integration sequence
 
@@ -1072,5 +1087,61 @@ Run `node tests/redline-camera.cjs` against the served build. Verify that the no
 Lighting misses fell from 355 to 335 and RMS error from 7.821% to 7.669%. The duct red channel at 300 was the only new miss. The largest error rose from 28.290% to 33.297%. Estimated synchronization error peaked at 13.83 ms. Exploratory full-image RGB mean fell from 9.0605% to 8.8951%. Median, 95th percentile and maximum were 9.042%, 10.325% and 11.001% with the maximum at 297. The score remains a failure. The improved return movement does not establish film agreement, tire force closure or a unique mechanical explanation.
 
 All 17 serial functional checks passed locally, including seven viewport sizes. The two cold startup runs took 6.03 s with parallel compilation and 6.13 s with the fallback. All four sampled renders agreed exactly between those runs.
+
+**Thirteenth release verification.** The [deployed revision](https://github.com/mcbradd/openember-lookbook/commit/d0510d667db7607663fb7a0e7d97c9f67d37b242) matched all 21 checked URLs, 1,333 capture files and 31 player captures. The 17 serial functional checks passed locally and publicly. The warm sound-on Chrome run reached all 361 indices at 1,904 × 838 on an RTX 4090. Frame time was 18.1 ms at the 95th percentile and 19.0 ms at worst. The public synchronization estimate peaked at 19.55 ms. Signed review put the miss counts at 1/157 for models, 1/348 for effects, 0/927 for sound, 1/68 for physics, 1/227 for camera and 336/652 for lighting. The camera direction check alone could not establish the full return match.
+
+#### Fourteenth review of wheel slip and the moving shot
+
+**Physical interpretation.** The new fit permits wheelspin and braking slip at the powered front axle. All 3,601 states sampled at 240 Hz preserve the preceding camera, chassis path, steering, launch, contact loads, inferred forces and rear wheel motion. For each front tire let `u` be hub speed along the steered axis and `s` be lateral speed. A signed 20 Hz cubic spline supplies longitudinal slip speed `d`. Integrate `(u + d)/0.348` from zero at 240 Hz to render wheel angle. Relative to ideal rolling the offsets peak at 2.75 and 2.46 radians. The first 1.70 s and parked angles are preserved by design. With longitudinal force `T` and lateral force `Y`, road heating is `T d − Y s` and shaft torque is `0.348 T + 1.65 (u′ + d′)/0.348` in SI units. Only the rear loss drives visible tire smoke.
+
+This is a conditional planar inverse fit. Wheel 15 at frame 324 has a hub speed of 0.005 m/s, tread speed of 1.058 m/s and lateral scrub of 1.164 m/s. Neither a finite contact patch nor a fully coupled suspension response is solved. Tracking the seven modeled cooling ports over 90 visible adjacent wheel pairs confirmed that the diagnostic geometry rotates with its own phase. Only four pairs distinguished the two laws clearly. Reflections, occlusion and shutter integration obscure the pattern in the shaded shot. Matching ports in the film are unverified. The film cannot select a unique wheel law from this evidence.
+
+**Tests.** Run `node tests/redline-motion.mjs`, `node tests/redline-force.mjs`, `node tests/redline-catch-cpu.mjs` and `node tests/redline-catch.cjs` against the same candidate. Only the zero longitudinal targets in the three ideal rolling checks change. Evaluate the signed command and derivative from the 301 independently exported control pairs in `tests/redline-slip.json` with a cardinal cubic basis. Keep every earlier photographic threshold, steering and lateral check. Peak speed residuals were 0.000000613 m/s against the 0.000010 m/s limit at 2,400 Hz and 0.00099424, 0.00024744 and 0.00022815 m/s against 0.005 m/s at 120 Hz, on the full 240 Hz grid and on the late 240 Hz pairs respectively.
+
+Reconstruct both world hub velocities at each of 3,600 midpoints using two symmetric secants. Compare unwrapped angles from zero on the CPU and in the served module. Read the actual wheel uniform on the sampled draws and retain the rendered influence checks. The CPU and served module matched the integral within 0.000000001 radian. Frozen, swapped, unsigned, inverted, stale and scaled slip or phase, a missing torque derivative and inverted loss were rejected. A sustained 0.37 radian offset applied equally to the previous, current and next sample over 110–122 evades a local speed check. The absolute phase test rejected it on either wheel. Injecting that offset at upload alone also failed on each front wheel.
+
+**Independent comparisons.** The lateral check holds thrust fixed and limits available grip accordingly. The radial comparison substitutes both front force components. With `v = hypot(u, 0.78)`, form the pair `(18 d/v, −12 s/v)` of length `q`. Retain direction and set magnitude to `μ [1 − max(0, 1 − q/(3 μ))³]` in normal-load units, using zero at zero length. Stiffness and low-speed response remain assumptions. The same 46,412 tire samples at `hypot(u, s) ≥ 0.8` m/s enter both moving-contact comparisons at the 2,400 Hz midpoints. Acceleration changes use the entire shot.
+
+| RMS discrepancy | Previous | Revised |
+| --- | ---: | ---: |
+| Held thrust, lateral force / load, original tread cutoff | 0.07578 | 0.07754 |
+| Held thrust, lateral force / load, fixed hub cutoff | 0.07578 | 0.07623 |
+| Radial law, longitudinal force / load | 0.58561 | 0.10910 |
+| Radial law, lateral force / load | 0.33656 | 0.16782 |
+| Both fronts substituted, acceleration in m/s² | 2.9403 | 1.2175 |
+| Both fronts substituted, yaw acceleration in rad/s² | 2.7809 | 0.8989 |
+
+The original tread cutoff now omits a whole wheel in the inspected approach interval from 110 up to 122. High thrust and scrub near standstill fall from 0.644 to 0.105 tire-seconds by tread speed but remain 0.644 by hub speed. The proposed law cannot reproduce every fitted reaction. At 134 the braking demand on wheel 14 is 0.837 of load. Nonnegative spin caps it at 0.537. At 204 exact drive inversion would need 16.35 m/s of slip versus at most 2.14 under the front power and acceleration assumptions. Large lateral discrepancies remain near 276 and 290.
+
+**Margins.** Front heat rises from 15.67 to 35.30 kJ. Additional longitudinal heat is 10.52 and 9.11 kJ per tire. Positive front drive work rises from 83.26 to 92.97 kJ while braking falls from 33.02 to 23.09 kJ. The signed wheel energy residual is −0.00170 J. The 4,800 Hz audit found peak front shaft torque of 1,193.07 Nm, front drive of 19.781 kW, total drive of 147.525 kW and electrical draw of 177.247 kW. Reducing assumed efficiency from 93% to 92.5% raises peak draw to 178.105 kW, above the 178 kW budget. A 9 mm seal gap at 93% also exceeds it.
+
+Nominal grip utilization peaks at 0.99943. Independently transferring just the change in wheel angular momentum onto the fixed loads shifts normal load by up to 20.87 N and reaches 1.00265 utilization, above capacity for 1.573 s. Including all wheel axes and steering rates raises the previous sensitivity peak of 1.06128 to 1.06323 and the time above one from 10.371 to 10.396 s. Moving the mass center 10 mm vertically in either direction also breaks the full-shot bound. These are one-way perturbations without retuning. The nominal checks cannot certify physical closure.
+
+**Front panels and lamps.** The hatch corner now shares its edge with the cooling channel. The cover turns up into the fender valley. A common leading section for the arch and shoulder removes a 58 mm fold in the surface. The cheek turns under the lens and the inner ramp rolls over a separate carbon return. Panel joins, louver blades and fasteners remain separate geometry. The assembly has 161,172 vertices and 259,310 triangles. Its four wheel sweeps clear 217,790 chassis triangles at the original 1.00 mm padding and at 1.05 mm. On the preceding and revised meshes, a conservative 1.25 mm probe overlaps the part 4 intake at wheel 14. This does not establish contact or a manufacturing tolerance.
+
+Lowering the fixed light guide by 8 mm at the apex and recessing the shield by 7 mm opens the aperture through the turn. At 276 the previous camera and lens could miss one tip under a fractional pixel shift even when the nominal view passed. Changing only front spin left those masks identical. The revised geometry passed 187 whole-stage perturbations in the assembly preceding the disc shader, with a maximum endpoint discrepancy of 4.41%. The outer lens still shows a kink at a high orbit, and the hood gap remains conspicuous. At 324 the measured silhouette widths on rows 191 and 239 are 403 and 409 pixels against 421 and 429.
+
+**Disc and glass.** The floor reflection on the brushed wheel cover follows steering and the view, with a wider reflection when rolling on water. The brushed pattern rotates with the wheel. Across the same 90 qualifying wheel pairs, alignment between the seventh angular harmonic of rendered green and predicted rotation improved from 0.358 to 0.621. The port geometry stayed at 0.961. Mean masked RGB error in 136 front-wheel views fell from 8.22% to 7.91% relative to the assembly before this shader. Errors rose at 204, 264 and 300. The highlight can still look stationary.
+
+The revised windshield uses a ceiling diffuser beyond the low baffle and a reflected inner edge. The post catches less of the light and the gasket interrupts the arc. In the isolated 39-view material study, mean visible glass RGB error fell from 10.99% to 9.75%. The fixed canopy checks still missed 28 of 56 channels, with local regressions around 310–312. The source shape and glass curvature are inferred.
+
+**Traffic and wet pavement.** The crossing now has an underside, joists and breaks in the parapet. Distant vehicles cast narrower elongated headlight reflections with separate edge sheen. A proposed service lamp 7.5 m above the road at lane coordinates (4.8, −25) m feeds both direct and reflected light. The long white reflection near the high turn is consistent with several possible sources. Its height, obstruction and true origin remain uncertain. In an earlier trial, aligning adjacent views by the fitted ground motion gave a median high-frequency green correlation of 0.814 in the 13 white-pool windows versus only 0.042 in the film. That gap still warrants checking wave motion, reflection direction and camera translation.
+
+**Mist transport.** Fresh spray starts at the moving rear contact. Older droplets enter a crosswind over about 0.125 s and the extra velocity fades over 0.3 s. The lower sheet, upper bank and cooling vapor have distinct scattering and settling responses. Around 288 all five common tracked pairs move left in the new render, up from none in the previous release. The foreground near 192 still has nearly zero median horizontal motion against +0.41 px/frame. At 240 only two common pairs survive and median horizontal motion is too fast at −9.67 against −6.72 px/frame. The median two-dimensional error near 144 rose slightly from 1.26 to 1.27 px/frame. These measurements track projected appearance and cannot determine actual air speed.
+
+**Frozen local result.** All 331 calibration frames were present. The original automated scorer returned a failure. The table excludes the separate signed judgments.
+
+| Category | Misses / checks | Median % | 95th percentile % | Maximum % | Worst observation |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Models | 0/153 | 2.525 | 4.630 | 4.790 | 96, left canopy edge at row 130 |
+| Effects | 0/345 | 0 | 3.455 | 4.705 | 252, streak coverage |
+| Sound | 0/926 | 0 | 0 | 0.631 | 319, estimated synchronization |
+| Physics | 0/62 | 2.058 | 4.277 | 4.762 | 156, wheel 15 contact |
+| Camera | 0/207 | 0.194 | 3.135 | 4.819 | 96, visible height |
+| Lighting | 325/651 | 4.939 | 14.515 | 33.446 | 288, first neon core |
+
+Lighting misses fell from 335 to 325 and RMS error fell from 7.669% to 7.535%. The largest lighting error rose from 33.297% to 33.446%. The only new miss was the smoke green channel at 120, up from 4.891% to 5.201%. Smoke misses fell from 61 to 54 of 96. All 24 spray and all four traffic channels still miss. Traffic RMS improved from 12.25% to 8.67%, while the wet streak RMS rose from 9.19% to 9.20%. The overall median crossing below 5% leaves hundreds of regional failures unresolved.
+
+The synchronization estimate peaked at 11.76 ms. The worst percentage uses an individual cue interval as the denominator and can occur at a different time. Exploratory full-image mean RGB error fell from 8.8951% to 8.7944%. Median, 95th percentile and maximum were 8.915%, 10.145% and 10.964%, with the maximum at 297. The change does not establish a match in unseen views.
 
 The implementation contracts are executable and the live candidate demonstrates the full shot. Multiple checks share the same pixels, view or physical cause. Their counts cannot establish a probability of success. Visible disagreement in the body, smoke, reflections and other lighting prevents a credible claim of 95% confidence in meeting every tolerance in one pass. The release remains a work in progress until the independently verified live result clears every category. The blind set remains sealed.
