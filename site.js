@@ -3,7 +3,7 @@ const $$ = selector => [...document.querySelectorAll(selector)]
 const studio=$('#studio'), canvas=$('#film'), poster=$('#poster')
 const shots=[
   {
-    name:'Ashfall', focus:59, technique:'Volumetric smoke & molten rock',
+    name:'Ashfall', frames:240, focus:59, technique:'Volumetric smoke & molten rock',
     alt:"A volcanic eruption reflected in an astronaut’s visor.",
     detail:'Watch the light cross chipped enamel, brushed steel and ribbed rubber. The visor reflects the same terrain and rising plume as the camera.',
     action:'Tap to ignite the crater. Drag to look around the helmet.'
@@ -18,10 +18,10 @@ const shots=[
     detail:'Each meteor follows the same 3D curve as the filaments. Earlier positions form its tapered tail. Five smaller copies of the frame build the bloom.',
     action:'Tap to send a pulse along the knot. Drag to orbit.'
   },{
-    name:'Redline', focus:46, technique:'Rain impacts & surface runoff',
+    name:'Redline', frames:360, focus:46, technique:'Drift smoke & wet reflections',
     alt:'A scarlet prototype car sits under red neon in the rain.',
-    detail:'Drops burst into spray where they meet the car. Beads streak down the glass and collect at its base. The overhead lights flicker in the wet asphalt.',
-    action:'Move across the bodywork to sweep a light over the paint.'
+    detail:'Follow the rear tires through the turn. Smoke lifts from the contact patches, red light catches the vapor and the rubber tracks stay on the wet asphalt.',
+    action:'Drag to orbit. Move across the paint to sweep a light or tap to flash the headlights.'
   },{
     name:'Monolith', focus:76, technique:'Portal, cloth & water reflections',
     alt:'A traveler faces a stone portal that opens onto a sunlit valley above a stormy lake.',
@@ -56,7 +56,9 @@ let x=0, y=0, toX=0, toY=0
 const intensity=$('#intensity'), lab=$('#lab'), video=$('video')
 const steering=$('#steering'),rate=$('#rate'),comparison=$('#comparison')
 let cinema=false,wasPlaying=false
-const seek=$('#seek')
+const seek=$('#seek'), sound=$('#sound')
+const fps=24, mixDuration=481333/32000
+let elapsed=0, origin=0, audio, mix, source, audioTicket=0, audible=false
 let tap,yaw=0,pitch=0,drag,previousFocus
 const directing=()=>lab.classList.contains('live')
 const passButtons=$$('.passes button')
@@ -65,7 +67,7 @@ const shotFromHash=()=>Math.max(0,names.indexOf(location.hash.slice(1).toLowerCa
 const thumbs=$$('#strip button')
 const imagePath=()=>{
   const saved='-pass'+pass
-  return names[index]+saved+'.webp?v=16'
+  return names[index]+saved+'.webp?v='+(index===3?17:16)
 }
 const inspecting=()=>!lab.hidden
 
@@ -100,11 +102,10 @@ function loop(now){
   if(elapsed&&elapsed<15){raf=requestAnimationFrame(loop);return}
   last=now
   const delta=Math.min(elapsed,100)*.001*rate.valueAsNumber/100
-  time+=delta
   if(cinema){
-    if(time>=10){time=10;playing=false}
+    advanceShot()
     updateShot()
-  }
+  }else time+=delta
   const k=1-Math.exp(-.009*elapsed)
   x+=(toX-x)*k
   y+=(toY-y)*k
@@ -158,12 +159,14 @@ function handleFallback(){
   $('.energy').hidden=true
   syncPlay()
 }
-async function show(i,update=true){
+async function show(i,update=true,launch=false){
   const ticket=++token
   if(cinema)endShot()
   index=(i+shots.length)%shots.length
   $('#sequence').hidden=true
   const shot=shots[index], name=names[index]
+  studio.classList.toggle('redline',index===3)
+  $('#sequence').lastChild.textContent=index===3?'Play shot':'Play 10s shot'
   ready=false
   resetControls()
   quality=1
@@ -193,15 +196,13 @@ async function show(i,update=true){
   sizeStage()
   if(fallback)return
   try{
-    const {createStage}=await import('./stage.js?v=16')
+    const {createStage}=await import('./stage.js?v=17')
     if(ticket!==token)return
     if(!stage)stage=createStage(canvas)
     if(!await stage.select(index)||ticket!==token)return
     ready=true
-    $('#sequence').hidden=index!==0
-    if(index===0&&!update&&new URLSearchParams(location.search).get('shot')==='ashfall'){
-      startShot(!motion.matches)
-    }
+    $('#sequence').hidden=!shot.frames
+    if(launch&&shot.frames)startShot(!motion.matches)
     render()
     wake()
   }catch(e){
@@ -261,27 +262,129 @@ document.addEventListener('fullscreenchange',()=>{
   if(!document.fullscreenElement)immersive(false,false)
 })
 function updateShot(){
-  seek.value=Math.round(time*24)
+  seek.value=Math.floor(time*fps+1e-8)
   $('#counter').textContent=time.toFixed(2)+' s'
   $('#roll').setAttribute('aria-label',playing?'Pause shot':'Play shot')
   $('#roll use').setAttribute('href',playing?'#pause':'#start')
 }
+const shotDuration=()=>index===3?mixDuration:shots[index].frames/fps
+function clock(){
+  if(!source)return performance.now()/1000
+  // The output timestamp estimates which sample has reached the device.
+  const output=audio.getOutputTimestamp?.()
+  return output?.contextTime??Math.max(0,audio.currentTime-(audio.baseLatency||0)-(audio.outputLatency||0))
+}
+function stopSource(){
+  audioTicket++
+  sound.removeAttribute('aria-busy')
+  if(source){
+    source.stop()
+    source.disconnect()
+    source=null
+  }
+  origin=clock()-elapsed
+}
+function advanceShot(){
+  elapsed=Math.min(shotDuration(),Math.max(elapsed,clock()-origin))
+  time=Math.min(elapsed,shots[index].frames/fps)
+  if(elapsed>=shotDuration()){
+    playing=false
+    stopSource()
+  }
+}
+function pauseShot(){
+  if(playing)advanceShot()
+  playing=false
+  stopSource()
+  syncPlay()
+  render()
+}
+function setSound(on){
+  audible=on
+  sound.setAttribute('aria-pressed',on)
+  sound.removeAttribute('aria-busy')
+  sound.textContent='Sound'
+  sound.title=on?'Mute shot':'Enable sound'
+}
+async function loadMix(){
+  const response=await fetch('./redline.wav?v=1')
+  if(!response.ok)throw new Error('Audio unavailable')
+  const buffer=await audio.decodeAudioData(await response.arrayBuffer())
+  if(buffer.numberOfChannels!==2||buffer.length!==481333||buffer.sampleRate!==32000)throw new Error('Unexpected audio format')
+  return buffer
+}
+function playMix(buffer){
+  const node=audio.createBufferSource()
+  node.buffer=buffer
+  node.connect(audio.destination)
+  const start=audio.currentTime
+  node.start(start,elapsed)
+  source=node
+  origin=start-elapsed
+}
+async function startSound(){
+  const ticket=++audioTicket
+  sound.setAttribute('aria-busy','true')
+  try{
+    if(audio?.state==='running'&&mix?.duration){
+      sound.removeAttribute('aria-busy')
+      if(playing)playMix(mix)
+      return
+    }
+    if(!audio){
+      audio=new (window.AudioContext||window.webkitAudioContext)({sampleRate:32000})
+      audio.onstatechange=()=>{if(source&&audio.state!=='running')pauseShot()}
+    }
+    mix??=loadMix().then(buffer=>mix=buffer).catch(error=>{
+      mix=null
+      throw error
+    })
+    const [,buffer]=await Promise.all([audio.resume(),mix])
+    if(ticket!==audioTicket||!cinema||!audible||document.hidden||$('dialog[open]'))return
+    sound.removeAttribute('aria-busy')
+    if(!playing)return
+    advanceShot()
+    if(!playing)return
+    playMix(buffer)
+  }catch{
+    if(ticket!==audioTicket)return
+    setSound(false)
+    sound.textContent='Retry sound'
+    sound.title='Sound unavailable. Try again.'
+  }
+}
+sound.onclick=()=>{
+  if(playing)advanceShot()
+  stopSource()
+  setSound(!audible)
+  if(audible)startSound()
+  updateShot()
+}
 function startShot(play){
-  if(!ready||index!==0)return
+  if(!ready||!shots[index].frames)return
   if(!cinema)wasPlaying=playing
+  stopSource()
   cinema=true
   studio.classList.add('cinema')
   immersive(true,false)
   $('#transport').hidden=false
+  $('#transport').setAttribute('aria-label',shots[index].name+' camera playback')
+  seek.max=shots[index].frames
+  sound.hidden=index!==3
   $('#roll').focus({preventScroll:true})
   resetControls()
+  elapsed=0
+  origin=clock()
   last=0
   playing=play
+  if(play&&audible)startSound()
   sizeStage()
   syncPlay()
   render()
 }
 function endShot(){
+  stopSource()
+  setSound(false)
   cinema=false
   studio.classList.remove('cinema','immersive')
   $('#exit').hidden=$('#transport').hidden=true
@@ -294,13 +397,17 @@ function endShot(){
 }
 $('#sequence').onclick=$('#again').onclick=()=>startShot(true)
 $('#roll').onclick=()=>{
-  if(!playing&&time>=10)return startShot(true)
-  playing=!playing
+  if(playing)return pauseShot()
+  if(elapsed>=shotDuration())return startShot(true)
+  origin=clock()-elapsed
+  playing=true
+  if(audible)startSound()
   syncPlay()
 }
 seek.oninput=()=>{
   playing=false
-  time=seek.valueAsNumber/24
+  elapsed=time=seek.valueAsNumber/fps
+  stopSource()
   tap=null
   syncPlay()
   render()
@@ -308,7 +415,11 @@ seek.oninput=()=>{
 $('#full').onclick=()=>immersive(true)
 $('#exit').onclick=()=>immersive(false)
 $('#toggle').onclick=()=>{playing=!playing;syncPlay()}
-motion.addEventListener('change',e=>{playing=!e.matches;syncPlay()})
+motion.addEventListener('change',e=>{
+  if(cinema){if(e.matches)pauseShot();return}
+  playing=!e.matches
+  syncPlay()
+})
 $('#inspect').onclick=()=>inspect(true)
 $('#explore').onclick=()=>inspect(true,true)
 $('#switchMode').onclick=()=>setLabMode(!directing())
@@ -320,8 +431,8 @@ $('#restore').onclick=()=>{
 }
 $('#back').onclick=()=>inspect(false)
 for(const button of passButtons)button.onclick=()=>selectPass(Number(button.dataset.pass))
-for(const control of [intensity,steering,amount,rate,comparison]){
-  control.oninput=()=>{updateReadouts();render()}
+for(const control of [intensity,steering,amount,rate,comparison,seek]){
+  if(control!==seek)control.oninput=()=>{updateReadouts();render()}
   // Native mobile ranges can abandon a diagonal stroke. Capture the pointer
   // until release, including above/below the track. Keep native keyboard input.
   let active
@@ -343,6 +454,7 @@ for(const control of [intensity,steering,amount,rate,comparison]){
     active=e.pointerId
     control.setPointerCapture(active)
     control.focus({preventScroll:true})
+    if(control===seek&&playing)pauseShot()
     slide(e)
   }
   control.onpointermove=slide
@@ -352,7 +464,11 @@ thumbs.forEach((button,i)=>button.onclick=()=>show(i))
 $('#prev').onclick=()=>show(index-1)
 $('#next').onclick=()=>show(index+1)
 window.addEventListener('hashchange',()=>show(shotFromHash(),false))
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()})
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){if(cinema)pauseShot()}
+  else wake()
+})
+window.addEventListener('pagehide',()=>{if(cinema)pauseShot()})
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();token++;handleFallback()})
 canvas.addEventListener('webglcontextrestored',()=>{
   fallback=false
@@ -399,7 +515,7 @@ function endStroke(e){
     Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.65
   if(e.type==='pointerup'&&Math.hypot(dx,dy)<7){
     const r=studio.getBoundingClientRect()
-    tap={time,x:(e.clientX-r.left)/r.width,y:1-(e.clientY-r.top)/r.height}
+    if(!cinema)tap={time,x:(e.clientX-r.left)/r.width,y:1-(e.clientY-r.top)/r.height}
   }
   drag=null
   if(swipe)show(index-Math.sign(dx))
@@ -407,7 +523,7 @@ function endStroke(e){
 }
 for(const type of ['pointerup','pointercancel','lostpointercapture'])studio.addEventListener(type,endStroke)
 document.addEventListener('keydown',e=>{
-  if($('dialog[open]')||e.target.matches('input')&&e.key!=='Escape'||e.ctrlKey||e.metaKey||e.altKey)return
+  if($('dialog[open]')||e.ctrlKey||e.metaKey||e.altKey)return
   if(e.key==='Escape'){
     if(inspecting())inspect(false)
     else if(!$('#exit').hidden)immersive(false)
@@ -418,6 +534,7 @@ document.addEventListener('keydown',e=>{
     seek.oninput()
     return
   }
+  if(e.target.matches('input'))return
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
     e.preventDefault()
     show(index+(e.key==='ArrowRight'?1:-1))
@@ -444,6 +561,7 @@ for(const dialog of $$('dialog')){
 }
 for(const button of $$('[data-open]'))button.onclick=()=>{
   const dialog=$('#'+button.dataset.open)
+  if(cinema)pauseShot()
   $('dialog[open]')?.close()
   dialog.showModal()
   dialog.scrollTop=0
@@ -469,4 +587,6 @@ $('#copyEmail').onclick=async()=>{
     $('#status').textContent='Email selected for copying'
   }
 }
-show(shotFromHash(),false)
+const requested=names.indexOf(new URLSearchParams(location.search).get('shot'))
+const launch=!location.hash&&!!shots[requested]?.frames
+show(launch?requested:shotFromHash(),false,launch)

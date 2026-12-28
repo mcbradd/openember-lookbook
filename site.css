@@ -462,3 +462,32 @@ dialog p + p {margin-top:14px}
   #hero .tag:has(#sequence:not([hidden]))::before {display:none}
 }
 #transport :focus-visible {outline-offset:0;border-radius:24px}
+#studio.cinema.redline #stage {
+  --margin:max(8px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --reserve:max(calc(54px + max(20px,env(safe-area-inset-top))),calc(56px + max(12px,env(safe-area-inset-bottom))));
+  width:min(calc(100% - 2 * var(--margin)),calc((100dvh - 2 * var(--reserve)) * 25 / 11));
+  aspect-ratio:25/11;
+}
+#studio.redline #transport {
+  width:min(560px,calc(100% - 2 * max(8px,env(safe-area-inset-left),env(safe-area-inset-right))));
+  bottom:max(12px,env(safe-area-inset-bottom));
+}
+@media(orientation:landscape) and (max-height:560px) {
+  #studio.cinema.redline #stage {
+    top:env(safe-area-inset-top);
+    bottom:calc(52px + max(12px,env(safe-area-inset-bottom)));
+    width:min(calc(100% - 2 * var(--margin)),calc((100dvh - env(safe-area-inset-top) - 52px - max(12px,env(safe-area-inset-bottom))) * 25 / 11));
+  }
+  #studio.cinema.redline #exit {top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}
+}
+#studio.redline #transport button {min-height:44px}
+#studio.redline #seek {height:44px;margin-block:0}
+#sound {min-width:44px}
+#sound[aria-pressed=true] {color:var(--fire)}
+#sound[aria-busy=true] {opacity:.7}
+#studio.redline #hero .tag:has(#sequence:not([hidden])) {display:flex}
+@media(max-width:420px) {
+  #studio.redline #transport {gap:6px;padding-right:10px}
+  #studio.redline #transport #roll {width:34px}
+  #studio.redline #transport button {font-size:12px}
+}

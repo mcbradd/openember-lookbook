@@ -53,7 +53,13 @@ The roofline defines a flat projection of the car. Contacts sample a 2D profile,
 - Share body sections between the geometry and collision queries. Emit impact crowns along the contact normal. Continue the same water down the glass and release it at the gutter.
 - Let a neon power cut propagate to clear coat, wet road and drifting steam. Check side and front views at slow speed and verify drops never burst in empty air.
 
-**Current build** · Orbit the prototype and inspect the fenders, wing, canopy and rims. The body and drop contacts share the same longitudinal sections. Rain emits four ballistic children per impact. A half-resolution reflected camera supplies the road. Runoff uses a shader and does not track individual water volumes. The garage uses ray intersections, and the skyline uses three procedural distance bands.
+**Current build** · [Play the directed shot](https://mcbradd.github.io/openember-lookbook/?shot=redline) or orbit the stationary prototype in Explore. The moving camera follows a fitted 15-second path. Inspect the canopy, wing, cooling vanes and four steering and rolling assemblies in Mesh. Pause on the turn to see the lamp trails bend and the smoke wrap around the rear tires. Sound starts on request.
+
+- A shared pose drives separate wheel angles, surface contacts, fading marks and slip-dependent spray. Fixed time samples let a seek rebuild the same wake. These are estimates of visible motion. The footage supplies no forces or tire telemetry.
+- The car's triangles provide 512 potential rain contacts. A depth-only redraw of the vehicle clips the smoke against its body. Runoff remains a shader approximation. A half-resolution mirror and wet surface highlights carry the garage lighting onto the asphalt.
+- On supported hardware the final image combines three to five exposures through the fast turns, then filters edges and bright highlights. Split resolves the same final image before adding clay on the left.
+
+**Open issues** · Watch for stepped wheel motion in the close pass, changes in plume density, and differences in the size and brightness of reflected pools. [Redline's review record](REDLINE-SPEC.md#adversarial-review-record) explains why the visual target remains open.
 
 ### Monolith
 

@@ -4,6 +4,8 @@
 
 [Play the Ashfall camera shot](https://mcbradd.github.io/openember-lookbook/?shot=ashfall). The ten-second WebGL sequence moves from the reflected lava field past the hose fittings to the eruption behind the astronaut. Pause to inspect the suit, drag to offset the camera and use the slider to seek in 1/24-second increments. Replay clears the camera offset. Reduced motion starts on a still frame.
 
+[Play the Redline camera shot](https://mcbradd.github.io/openember-lookbook/?shot=redline). Follow a 15-second drift from the garage to the open apron. Choose **Sound** to hear the supplied mix. Pause seven seconds in and orbit the car inside the tire smoke, then step forward to the high view of the tracks. The [reconstruction plan and evaluation procedure](REDLINE-SPEC.md) document the remaining differences from the source. The shot still misses the 5% target.
+
 **Explore scene** opens four live controls. Drag across the image to orbit the 3D studies or move light through the rain. Reset clears the interaction and returns to the first frame.
 
 **Breakdown** lets you compare lighting and geometry. In **Split**, both sides share one clock. **Mesh** shows the actual triangles. Eclipse has a ray diagnostic instead. Devices without WebGL 2 get three saved frames per scene.
@@ -24,7 +26,7 @@ The first release at [65cd37a](https://github.com/mcbradd/openember-lookbook/com
 | [Ashfall](https://mcbradd.github.io/openember-lookbook/#ashfall) | The visor had a moving highlight over a fixed reflection. The same lava stayed frozen in the glass. | Tap to trigger an eruption. Orbit the helmet and watch the reflected volcano slide over its curved surface. Change **Lava flow** to vary the travel of the crust. Wind pushes the plume and sparks. |
 | [Undertow](https://mcbradd.github.io/openember-lookbook/#undertow) | The creature stayed rigid beneath the caustics. Tiny points drifted at a steady rate. | Increase **Approach** and watch a full swim cycle. The eye closes, fins flex and the thirteen tendrils trail behind. Each jellyfish rises in bursts as its bell contracts. |
 | [Flux](https://mcbradd.github.io/openember-lookbook/#flux) | The knot already had depth and self-occlusion. Its points had no direction of travel. | Tap the braid to launch two pulses. Open **Mesh** to inspect its core. Extend **Trail length** and isolate **Trails**. The renderer samples each trajectory eight times to build a ribbon that narrows and fades with age. |
-| [Redline](https://mcbradd.github.io/openember-lookbook/#redline) | The cursor vortex bent rain into arcs. The car, the haze behind it and the wet glass were baked together. | Slow **Speed** and watch drops burst against the body. **Runoff** adjusts the glass and paint. The road catches the neon flicker and steam rises behind the car. |
+| [Redline](https://mcbradd.github.io/openember-lookbook/#redline) | The cursor vortex bent rain into arcs. The car, the haze behind it and the wet glass were baked together. | Orbit the parked car in **Explore**, tap to flash the headlights and adjust **Runoff**. Choose **Play shot** to follow the moving car and scrub through the slide. |
 | [Monolith](https://mcbradd.github.io/openember-lookbook/#monolith) | The ring, robe and suspended rocks moved together with the still. Gold points drifted past the opening. | Increase **Pull** to accelerate the orbit and inward spiral. Watch the robe and debris catch the same gust, then compare the two skies and the reflection below. |
 
 ### How the renderer works
@@ -34,7 +36,7 @@ All seven studies use WebGL 2. The original images remain available for historic
 - **Ashfall** traces the same volcanic terrain and plume from the camera and the curved visor. The pressure shell, bolts, hoses and air pack are separate surfaces. The lava crossfades two advected noise samples. Technique references include [Guerrilla’s cloud presentation](https://www.guerrilla-games.com/read/the-real-time-volumetric-cloudscapes-of-horizon-zero-dawn) and [Valve’s flow animation slides](https://www.gamedevs.org/uploads/water-flow-in-portal2.pdf#page=24).
 - **Undertow** uses one deformation field for the body, eyes and fins. The lamp and caustics use world positions. Tap to trigger a luminous wave and blink.
 - **Flux** picks the nearest visible section of the braid in a small depth pass. Tap to send two pulses around the closed curve.
-- **Redline** shares body profiles between its geometry and rain contacts. Each impact can emit four ballistic droplets. Tap to flash the headlights.
+- **Redline** samples rain contacts from the car mesh. The camera, four wheel rotations, tire marks, smoke and light trails share the same shot time. On supported GPUs the fastest pass combines up to five views across a single shutter interval.
 - **Monolith** intersects a tilted portal with a second terrain, forest and stream. Leaves, stone shards and the robe respond to wind. Tap to discharge lightning. Both this lake and Redline’s asphalt use a mirrored camera at half resolution on each axis.
 - **Eclipse** traces multiple intersections with the plasma. Tap to send a flare toward the inner edge.
 - **Bloom** grows surfaces around a common center. Tap to ripple the petals and release pollen.
@@ -44,6 +46,8 @@ All seven studies use WebGL 2. The original images remain available for historic
 Serve the checkout with `python -m http.server 8241 --bind 127.0.0.1`. With Chrome and the Playwright Node package available, run `node tests/scenes.cjs`. Set the `SITE` environment variable to the published URL including the trailing slash to check Pages. The optional local `--capture` flag refreshes the thumbnails and saved passes.
 
 Run `node tests/ashfall.cjs` to check the camera shot, reduced motion, frame stepping, drag, replay, exit and opening from the hero.
+
+Run `node tests/redline-playback.cjs` for transport, input, audio decoding and synchronization. Use `python tests/redline.py --self-test` to exercise the scoring rules. [Redline publication checks](REDLINE-SPEC.md#publication-checks) cover the private reference, the independent holdout and the distinction between working controls and visual fidelity.
 
 Run `node tests/viewports.cjs` under the same conditions to exercise seven viewport profiles. Screenshots and frame interval samples go to `.git/qa/views` by default. Set `EVIDENCE` to choose a different location. The tests simulate layouts and touch on the host GPU.
 
@@ -57,6 +61,6 @@ For the fixed edit, open **About → Watch original reel**. The MP4 preserves th
 
 Bradd's headshot and three production images come from his [public creative leadership portfolio](https://github.com/mcbradd/creative-leadership/tree/eb1b1a399314770cc1ce10cd9f4716acb66231c8/public/media). The production links credit his individual contributions to team projects. Rights in each game and its images remain with their respective holders.
 
-These seven studies were created with AI assistance for this portfolio. OpenAI image generation produced the original plates and four additional environment textures. Codex assisted with design, implementation and editing. The seven current studies are procedural. Sound generated the instrumental score. The reel captures the browser renderer with a scripted performance and adds typeset titles. The interactive trails and orbit are available in Explore. The shipped gameplay credits are separate from these studies.
+These seven studies were created with AI assistance for this portfolio. OpenAI image generation produced the original plates and four additional environment textures. Codex assisted with design, implementation and editing. The seven current studies are procedural. Sound generated the reel's instrumental score. The Redline shot uses the supplied reference's stereo soundtrack, trimmed and decoded to PCM. Its video stays private. The reel captures the browser renderer with a scripted performance and adds typeset titles. The interactive trails and orbit are available in Explore. The shipped gameplay credits are separate from these studies.
 
 Manrope and Barlow Condensed use the SIL Open Font License. License files are included alongside the fonts.

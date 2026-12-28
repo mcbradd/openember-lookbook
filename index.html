@@ -16,11 +16,11 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="barlow.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site.css?v=5">
+  <link rel="stylesheet" href="site.css?v=6">
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"ProfilePage","mainEntity":{"@type":"Person","name":"Bradd McBrearty","jobTitle":"Technical Art Director","url":"https://mcbradd.github.io/openember-lookbook/","sameAs":["https://bradd.artstation.com/resume","https://www.linkedin.com/in/braddmcbrearty/"]}}
   </script>
-  <script type="module" src="site.js?v=16"></script>
+  <script type="module" src="site.js?v=17"></script>
 </head>
 <body>
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -83,7 +83,7 @@
         <button aria-label="01 Ashfall" aria-current="true"><img alt="" src="ashfall-sm.webp?v=16"></button>
         <button aria-label="02 Undertow"><img alt="" src="undertow-sm.webp?v=4"></button>
         <button aria-label="03 Flux"><img alt="" src="flux-sm.webp?v=8"></button>
-        <button aria-label="04 Redline"><img alt="" src="redline-sm.webp?v=8"></button>
+        <button aria-label="04 Redline"><img alt="" src="redline-sm.webp?v=17"></button>
         <button aria-label="05 Monolith"><img alt="" src="monolith-sm.webp?v=8"></button>
         <button aria-label="06 Eclipse"><img alt="" src="eclipse-sm.webp?v=4"></button>
         <button aria-label="07 Bloom"><img alt="" src="bloom-sm.webp?v=4"></button>
@@ -152,8 +152,9 @@
     </section>
     <div id="transport" hidden role="group" aria-label="Ashfall camera playback">
       <button id="roll" aria-label="Pause shot"><svg><use href="#pause"/></svg></button>
-      <input type="range" id="seek" min="0" max="240" value="0" aria-label="Shot frame">
+      <input type="range" id="seek" min="0" max="240" step="1" value="0" aria-label="Shot frame">
       <output id="counter" for="seek">0.00 s</output>
+      <button id="sound" aria-pressed="false" hidden>Sound</button>
       <button id="again">Replay</button>
     </div>
     <button hidden id="exit" class="circle" aria-label="Leave immersive view"><svg><use href="#close"/></svg></button>
