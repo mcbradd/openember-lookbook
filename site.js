@@ -380,6 +380,10 @@ for(const button of $$('[data-open]'))button.onclick=()=>{
   dialog.showModal()
   dialog.scrollTop=0
   if(dialog.id==='reel'){
+    if(!video.hasAttribute('src')){
+      video.poster=video.dataset.poster
+      video.src=video.dataset.src
+    }
     video.currentTime=0
     video.play().catch(()=>{}) // Native controls stay visible if playback is restricted.
   }

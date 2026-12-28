@@ -23,6 +23,8 @@ async function verify(engine,mode){
     const ready=gl?'#studio.ready':'#studio.inactive'
     page.setDefaultTimeout(16000)
     await page.waitForSelector(ready)
+    await page.waitForLoadState('load')
+    assert.equal(await page.locator('video').getAttribute('src'),null)
     for(let i=0;i<7;i++){
       await page.locator('#strip button').nth(i).click()
       await page.waitForSelector(ready)
@@ -46,6 +48,13 @@ async function verify(engine,mode){
         if(!gl)await page.locator('#poster').evaluate(img=>img.decode())
       }
       await page.click('#back')
+    }
+    if(engine==='chromium'&&gl){
+      await page.locator('[data-open="about"]:visible').first().click()
+      await page.click('[data-open="reel"]')
+      await page.waitForFunction(()=>document.querySelector('video').currentTime>.07)
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(()=>document.querySelector('video').paused)
     }
     assert.deepEqual(issues,[])
   }finally{await browser.close()}
