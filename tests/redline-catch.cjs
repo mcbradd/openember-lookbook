@@ -4,7 +4,7 @@ const assert=require('node:assert/strict')
 const {createHash}=require('node:crypto')
 const {chromium}=require('playwright')
 const site=new URL(process.env.SITE||'http://127.0.0.1:8241/')
-const {frames,validateMotion,validateCatch,challenge,rimMarks}=require('./redline-catch-checks.cjs')
+const {frames,validateMotion,validateCatch,challenge,rimMarks,earlyFrames,checkEarly}=require('./redline-catch-checks.cjs')
 
 async function probe({indices,fault=''}){
   const html=await (await fetch('./')).text()
@@ -115,7 +115,7 @@ async function probe({indices,fault=''}){
     for(let k=0;k<a.length;k+=4)if((a[k+2]===id||b[k+2]===id)&&(a[k+1]!==b[k+1]||a[k+2]!==b[k+2]))n++
     return n
   }
-  const rows=[],catchRows=[],widths=[],influence=[],rims=[]
+  const rows=[],catchRows=[],widths=[],influence=[],rims=[],early=[],earlyInfluence=[]
   for(const frame of indices){
     const m=redlineMotion(frame/24),p=draw(frame)
     for(const key of ['wheelSpin','wheelSteer']){
@@ -128,7 +128,22 @@ async function probe({indices,fault=''}){
       return {car:q.car,yaw:q.yaw,spin:q.wheelSpin}
     }
     const before=sideSample(frame/24-1/240),after=sideSample(frame/24+1/240)
-    rows.push({frame,spin:m.wheelSpin,steer:m.wheelSteer,car:m.car,yaw:m.yaw,before,after})
+    const sample={frame,spin:m.wheelSpin,steer:m.wheelSteer,car:m.car,yaw:m.yaw,before,after}
+    if(frame<276){
+      early.push(sample)
+      if(frame===108||frame===156){
+        const index=frame===108?0:1
+        for(const key of ['wheelSpin','wheelSteer']){
+          const value=key==='wheelSpin'?m[key][index]+.37:0
+          const changed=wheelChanges(p,draw(frame,{key,index,value}),14+index)
+          if(!changed)throw Error('Missing early '+key+' influence at '+frame)
+          earlyInfluence.push({frame,key,changed})
+        }
+        if(!draw(frame).every((v,i)=>v===p[i]))throw Error('Unstable early draw '+frame)
+      }
+      continue
+    }
+    rows.push(sample)
     if(frame>=323&&frame<=326)
       catchRows.push({frame,rubber:fronts(p,true),full:fronts(p,false)})
     if(frame===324){
@@ -167,7 +182,7 @@ async function probe({indices,fault=''}){
     }
     if(!draw(frame).every((v,i)=>v===p[i]))throw Error('Unstable control draw '+frame)
   }
-  return {rows,catchRows,widths,influence,assisted,rims,substitutions}
+  return {rows,catchRows,widths,influence,assisted,rims,substitutions,early,earlyInfluence}
 }
 
 function validateRims(rims){
@@ -196,12 +211,15 @@ async function run(){
       }).catch(e=>errors.push(String(e))))
     })
     await page.goto(new URL('site.css',site).href)
-    const {rows,catchRows,widths,influence,assisted,rims}=await page.evaluate(probe,{indices:frames})
+    const {rows,catchRows,widths,influence,assisted,rims,early,earlyInfluence}=
+      await page.evaluate(probe,{indices:[...earlyFrames,...frames]})
     await Promise.all(pending)
     assert.deepEqual(errors,[])
     for(const name of ['stage.js','redline.js','redline-motion.js','redline-car.js'])
       assert(Object.keys(assets).some(k=>k.split('?')[0]===name),'Missing '+name)
     const peak=validateMotion(rows,assisted)
+    peak.earlyRollError=checkEarly(early)
+    assert.equal(earlyInfluence.length,4)
     validateCatch(catchRows)
     const rejected=challenge(rows,catchRows,assisted)
     const shaderMutants=[]
@@ -226,7 +244,7 @@ async function run(){
     const steeringDegrees=rows.filter(r=>r.frame>=323&&r.frame<=328)
       .map(r=>[r.frame,...r.steer.map(a=>a*180/Math.PI)])
     console.log(JSON.stringify({site:site.href,browser:browser.version(),assets,
-      samples:rows.length,assisted,peak,catchRows,steeringDegrees,diagnosticWidths:widths,influence,rejected,rims,shaderMutants},null,2))
+      samples:rows.length,earlySamples:early.length,earlyInfluence,assisted,peak,catchRows,steeringDegrees,diagnosticWidths:widths,influence,rejected,rims,shaderMutants},null,2))
   }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

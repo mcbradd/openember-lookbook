@@ -89,6 +89,35 @@ void main(){
  pixel=vec4(c,1.);
 }`
 
+// Keep the shutter partition complete while switching sample budgets.
+// New strata open from zero width. Their centres move with both edges
+// and their contribution to the running mean is their share of time.
+function transition(from,to,t,grid){
+ const count=Math.max(from,to)
+ const samples=Array.from({length:count},()=>({span:0,x:0,y:0}))
+ for(const n of [from,to]){
+   for(let i=0;i<n;i++){
+     const s=samples[Math.floor((i+.5)*count/n)]
+     s.span+=(n===from?1-t:t)/n
+     if(grid&&n===from){
+       s.x=grid[i][0]*(1-t)
+       s.y=grid[i][1]*(1-t)
+     }
+   }
+ }
+ // Keep the weighted optical centre fixed even as a sample disappears.
+ let x=0,y=0,end=0
+ for(const s of samples){x+=s.span*s.x;y+=s.span*s.y}
+ for(const s of samples){
+   s.x-=x
+   s.y-=y
+   s.mid=end+s.span*.5-.5
+   end+=s.span
+   s.alpha=s.span/end
+ }
+ return samples
+}
+
 export function createExposure(gl,batch,pose){
  const {p:pipeline,u}=batch.add(vertex,fragment)
  const source=gl.createTexture(),sum=gl.createTexture(),buffer=gl.createFramebuffer()
@@ -154,7 +183,7 @@ export function createExposure(gl,batch,pose){
      -sb*cp-cb*st*sp,cb*ct,sb*sp-cb*st*cp,
      ct*sp,st,ct*cp
    ])
-   gl.uniform4f(film,m.center[0],m.center[1],lens/width,lens/height)
+   gl.uniform4f(film,m.center[0]+(m.sampleX||0),m.center[1]+(m.sampleY||0),lens/width,lens/height)
  }
  return (time,draw,controls)=>{
    gl.activeTexture(gl.TEXTURE0)
@@ -165,15 +194,20 @@ export function createExposure(gl,batch,pose){
      hasSum=false
    }
    const f=time*24
-   const fast=multi&&((f>121&&f<171)||(f>244&&f<331))
-   const close=fast&&f>=280&&f<=319
+   const edge=f<180?Math.min(f-121,171-f):Math.min(f-244,331-f)
+   const fast=multi&&edge>0
    const pixels=width*height
-   const grid=multi&&!fast&&pixels<1700000?(pixels<480000?grid4:grid2):null
-   const count=fast?(close&&pixels<1700000?(pixels<480000?11:7):3):grid?.length||1
-   // Sample the midpoint of each stratum. Ease the shutter open at the
-   // beginning of each turn and close it before the return to the hero.
-   const amount=Math.max(0,Math.min(1,(f<180?Math.min(f-121,171-f):Math.min(f-244,331-f))/9))
-   const shutter=fast?amount*(close?1/48:1/76):0
+   const grid=multi&&pixels<1700000?(pixels<480000?grid4:grid2):null
+   const budget=grid===grid4?11:grid?7:3
+   const ease=x=>x*x*(3-2*x)
+   const close=ease(Math.max(0,Math.min(1,Math.min(f-277,322-f)/3)))
+   const shutter=fast?Math.min(1,edge/9)*((1-close)/76+close/48):0
+   // Collapse the subpixel grid over two frames as time samples separate.
+   // Reach full coverage before the close pass and retain it throughout.
+   let plan
+   if(fast&&grid&&edge<2)plan=transition(grid.length,3,ease(edge/2),grid)
+   else if(fast&&budget>3&&close>0&&close<1)plan=transition(3,budget,close)
+   const count=plan?.length||(fast?(close===1?budget:3):grid?.length||1)
    if(count>1&&!hasSum){
      allocate(sum)
      gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
@@ -186,8 +220,10 @@ export function createExposure(gl,batch,pose){
    const moving=shutter>0
    let a=moving?pose(time-shutter/2):null
    for(let i=0;i<count;i++){
-     const at=time+((i+.5)/count-.5)*shutter
-     const m=grid?draw(at,grid[i][0]/width,grid[i][1]/height):draw(at,0,0)
+     const s=plan?.[i]
+     const at=time+(s?s.mid:(i+.5)/count-.5)*shutter
+     const m=s?draw(at,s.x/width,s.y/height):
+       !fast&&grid?draw(at,grid[i][0]/width,grid[i][1]/height):draw(at,0,0)
      gl.activeTexture(gl.TEXTURE0)
      gl.bindTexture(gl.TEXTURE_2D,source)
      gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,width,height)
@@ -197,7 +233,7 @@ export function createExposure(gl,batch,pose){
      gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
      gl.uniform1i(u.accumulate,moving?2:1)
      if(moving){
-       const b=pose(at+shutter/(2*count))
+       const b=pose(at+(s?shutter*s.span*.5:shutter/(2*count)))
        camera(a,u.originA,u.basisA,u.filmA,controls)
        camera(m,u.originNow,u.basisNow,u.filmNow,controls)
        camera(b,u.originB,u.basisB,u.filmB,controls)
@@ -211,7 +247,7 @@ export function createExposure(gl,batch,pose){
      }
      if(i){
        gl.enable(gl.BLEND)
-       gl.blendColor(0,0,0,1/(i+1))
+       gl.blendColor(0,0,0,s?s.alpha:1/(i+1))
        gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA)
      }
      gl.drawArrays(gl.TRIANGLES,0,3)

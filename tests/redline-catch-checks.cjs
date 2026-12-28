@@ -1,6 +1,69 @@
 // Shared motion and image checks for the WebGL and CPU close passes.
 const assert=require('node:assert/strict')
 const frames=Array.from({length:61},(_,i)=>276+i).filter(f=>f%12!==7)
+const earlyFrames=Array.from({length:69},(_,i)=>96+i).filter(f=>(f<=124||f>=144)&&f%12!==7)
+
+// Independent 240 Hz central difference of the world hub projected along
+// its steered wheel. Unwrapped phase must cover this wheel's own distance.
+function rollingError({frame,steer,yaw,before,after},j){
+  const x=j===0?.982:-.982
+  const hub=q=>[q.car[0]+x*Math.cos(q.yaw)+1.64*Math.sin(q.yaw),
+    q.car[2]-x*Math.sin(q.yaw)+1.64*Math.cos(q.yaw)]
+  const [p,r]=hub(before),[q,s]=hub(after),angle=yaw+steer[j]
+  const along=120*((q-p)*Math.sin(angle)+(s-r)*Math.cos(angle))
+  const phase=120*.348*(after.spin[j]-before.spin[j])
+  const discrepancy=Math.abs(along-phase)
+  assert(discrepancy<.005,'Paired front rolling '+j+' at '+frame)
+  return discrepancy
+}
+
+// Engineering envelopes for the two early steering excursions in this
+// fitted maneuver. They do not identify a unique rack angle from the film.
+function validateEarly(rows){
+  assert.deepEqual(rows.map(r=>r.frame),earlyFrames)
+  const at=f=>rows.find(r=>r.frame===f)
+  let peak=0
+  for(const j of [0,1]){
+    for(const [start,lock,end] of [[96,108,122],[144,156,164]]){
+      const a=at(lock).steer[j]
+      assert(a>(j===0?.38:.30)&&a-at(start).steer[j]>.15&&a-at(end).steer[j]>.08,
+        'Lost early steering excursion '+j+' at '+lock)
+    }
+    assert(at(160).steer[j]>0&&at(164).steer[j]<0,'Lost early reversal '+j)
+    for(const r of rows){
+      assert(Math.abs(r.steer[j])<.45,'Early steering lock '+j+' at '+r.frame)
+      const a=r.before.spin[j],b=r.spin[j],c=r.after.spin[j]
+      assert(a<b&&b<c,'Stuck or reversed front phase '+j+' at '+r.frame)
+      assert(Math.abs(a-2*b+c)*240**2<180,'Front phase discontinuity '+j+' at '+r.frame)
+      peak=Math.max(peak,rollingError(r,j))
+    }
+  }
+  return peak
+}
+
+function checkEarly(rows){
+  const peak=validateEarly(rows)
+  for(const j of [0,1])for(const [start,end] of [[108,122],[150,160]]){
+    const held=rows.find(r=>r.frame===start)
+    const fault=change=>{
+      const copy=structuredClone(rows)
+      for(const r of copy)if(r.frame>=start&&r.frame<=end)change(r)
+      return copy
+    }
+    assert.throws(()=>validateEarly(fault(r=>{r.steer[j]=held.steer[j]})),
+      /Lost early steering excursion|Paired front rolling/)
+    assert.throws(()=>validateEarly(fault(r=>{
+      r.before.spin[j]=r.spin[j]=r.after.spin[j]=held.spin[j]
+    })),/Stuck or reversed front phase/)
+    // A front wheel rolling 20% too fast still passes monotonicity.
+    assert.throws(()=>validateEarly(fault(r=>{
+      const delta=(r.after.spin[j]-r.before.spin[j])*.1
+      r.before.spin[j]-=delta
+      r.after.spin[j]+=delta
+    })),/Paired front rolling/)
+  }
+  return peak
+}
 
 function validateMotion(rows,assisted=false){
   assert.deepEqual(rows.map(r=>r.frame),frames)
@@ -56,21 +119,9 @@ function validateMotion(rows,assisted=false){
     assert(Math.max(...angles)-Math.min(...angles)>Math.PI/180,'Near-frozen steering in 284-287')
   }
   if(assisted){
-    // Independent 240 Hz central difference of each hub in the world. Each
-    // wheel phase must cover that wheel's signed distance along its steering
-    // direction. The 0.005 m/s allowance is the existing kinematic tolerance.
     peak.rollError=0
-    for(const {frame,steer,yaw,before,after} of rows)for(const j of [0,1]){
-      const x=j===0?.982:-.982
-      const hub=q=>[q.car[0]+x*Math.cos(q.yaw)+1.64*Math.sin(q.yaw),
-        q.car[2]-x*Math.sin(q.yaw)+1.64*Math.cos(q.yaw)]
-      const [p,r]=hub(before),[q,s]=hub(after),angle=yaw+steer[j]
-      const along=120*((q-p)*Math.sin(angle)+(s-r)*Math.cos(angle))
-      const phase=120*.348*(after.spin[j]-before.spin[j])
-      const discrepancy=Math.abs(along-phase)
-      peak.rollError=Math.max(peak.rollError,discrepancy)
-      assert(discrepancy<.005,'Paired front rolling '+j+' at '+frame)
-    }
+    for(const row of rows)for(const j of [0,1])
+      peak.rollError=Math.max(peak.rollError,rollingError(row,j))
     for(const j of [0,1]){
       const peakLock=Math.min(...rows.filter(r=>r.frame>=300&&r.frame<=321).map(r=>r.steer[j]))
       const recovered=rows.find(r=>r.frame===326).steer[j]
@@ -149,4 +200,4 @@ function challenge(rows,catchRows,assisted=false){
 // 800 x 352. Blur leaves uncertainty in the projected shape and steering.
 const rimMarks=[[284,212,55,64],[285,202,52,64],[286,198,45,64],[287,194,37,63]]
 
-module.exports={frames,validateMotion,validateCatch,challenge,rimMarks}
+module.exports={frames,validateMotion,validateCatch,challenge,rimMarks,earlyFrames,checkEarly}

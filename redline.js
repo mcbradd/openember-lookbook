@@ -1,9 +1,9 @@
 import {rainSurface} from './redline-rain.js?v=1'
 import {createSpace,createProgramBatch} from './space.js?v=11'
-import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=9'
-import {carLayer, roofContacts} from './redline-car.js?v=12'
-import {fxLayers} from './redline-fx.js?v=11'
-import {createExposure} from './redline-post.js?v=4'
+import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=10'
+import {carLayer, roofContacts} from './redline-car.js?v=13'
+import {fxLayers} from './redline-fx.js?v=12'
+import {createExposure} from './redline-post.js?v=5'
 
 // World coordinates are metres. The garage and the motorway are deliberately
 // oblique to each other. All cameras, including the one below the road, use
@@ -505,10 +505,21 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
    // The beam sees slightly different normals across the shallow film.
    // Roll off from the flat aperture to the rounded end of the guide.
    float ends=smoothstep(0.,.16,min(h,1.-h));
+   float integrated=0.;
    if(front){
+     // The bright center samples many small slopes. Fold their remaining
+     // variance into its angular width and keep the broken outer return.
+     float fill=exp(-sq(sideError*305.)-sq(dy/blur));
+     integrated=smoothstep(.16,.73,fill)*sat(.814-.414*pool-.26*approach-.594*highFar);
+     blur*=sqrt(1.+.0392*integrated)*(1.+.014*high);
+     // The rounded end directs a wider skirt toward the foreground.
+     float tip=lowFar*nearSide*smoothstep(.62,.94,h)*smoothstep(.65,1.5,-dy/blur);
+     dy+=blur*(.72*tip-.077*running-.016*high);
      float scatter=.54+.22*pool+.46*approach+.045*sideWet-.152*distant;
-     dy+=blur*(facets.x*(.454-.0592*crossFall+.0475*obliqueFar)*scatter-(.475*face+.336*nearLip)*facets.y);
-     sideError+=.0043*facets.y*scatter;
+     dy+=blur*(1.-integrated)*(facets.x*(.454-.0592*crossFall+.0475*obliqueFar)*scatter-(.475*face+.336*nearLip)*facets.y);
+     // Lateral deflection slides along a nearby finite guide. Its ends
+     // still fall away to the full cross-slope of the pavement.
+     sideError+=(1.-integrated)*.0043*facets.y*scatter*(1.-.706*ends*approach);
      blur*=.76+.24*ends;
    }
    float spot=exp(-sq(sideError*(front?340.:358.))-sq(dy/blur));
@@ -540,7 +551,8 @@ vec3 wetLamps(vec3 eyePos,vec3 dir,float grain,vec2 facets){
      diffuse+=.04*face-.167*obliqueFar-.012*crossFall;
      glint*=max(.2,1.+facets.x*(.868*obliqueFar-.368*face-.783*crossFall+.364*upperCenter));
      glint=pow(glint,1.+.097*obliqueFar-.064*face-.124*crossFall-.043*upperCenter);
-     relief=mix(grain,.76,sat(diffuse))*mix(1.,glint,spread)*(.68+.32*ends);
+     float textured=mix(grain,.76,sat(diffuse))*mix(1.,glint,spread);
+     relief=mix(textured,.64-.02*high,integrated)*(.68+.32*ends);
      spot*=mix(1.,smoothstep(.03,.5,spot),running+.36*profile*highFar);
      // The projector is recessed behind the running strip. At a grazing
      // viewing angle the lip clips its broad skirt and reveals the core.
@@ -728,9 +740,16 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  vec2 facets=vec2(1.16*pebble+.81*grit+.52*wetSpot,1.05*rivulet+.76*grain-.41*pebble);
  // Capillary waves following the cross slope disturb the image
  // of a low source even after the car has come to a stop.
+ float shortWave=n(vec3(roadUV*vec2(8.,45.5),1.524*time+2.322))-.5;
+ // Brushed aggregate runs diagonally across the apron. Its narrow
+ // channels add small, fixed highlights underneath the moving water.
+ vec2 brush=vec2(dot(p.xz,vec2(.707,-.707)),dot(p.xz,vec2(.707,.707)));
+ float channel=n(vec3(brush*vec2(245.,19.),21.))-.5;
+ vec2 lampFacets=facets+(vec2(1.94,.673)*shortWave-vec2(.058,.29)*spreadBand+vec2(-.825,1.303)*channel)*raised*(1.-flank);
+ // Broad rail lights average the channels and respond to the second wave.
  float capillary=n(vec3(roadUV*vec2(8.,45.5),1.63*time-.67))-.5;
  facets+=(vec2(.401,.339)*capillary-vec2(.058,.29)*spreadBand)*raised*(1.-flank);
- c+=wetLamps(eyePos,dir,mix(micro,fleck,.68*raised),facets)*(.37+.72*pool);
+ c+=wetLamps(eyePos,dir,mix(micro,fleck,.68*raised),lampFacets)*(.37+.72*pool);
  // A row of tubes illuminates many facets at once, so it has a
  // steadier return than a single vehicle lamp. Keep live rain breakup.
  float liquid=.64+.32*grain+.67*wetSpot;

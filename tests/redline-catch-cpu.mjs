@@ -85,7 +85,7 @@ function metrics(m){
 }
 
 const assisted=typeof motion.redlineFan==='function'
-const rows=suite.frames.map(frame=>{
+function sample(frame){
  const m=redlineMotion(frame/24)
  const sideSample=t=>{
    const q=redlineMotion(t)
@@ -93,7 +93,9 @@ const rows=suite.frames.map(frame=>{
  }
  const before=sideSample(frame/24-1/240),after=sideSample(frame/24+1/240)
  return {frame,spin:m.wheelSpin,steer:m.wheelSteer,car:m.car,yaw:m.yaw,before,after}
-})
+}
+const rows=suite.frames.map(sample)
+console.log('Early front roll error (m/s)',suite.checkEarly(suite.earlyFrames.map(sample)))
 const peak=suite.validateMotion(rows,assisted)
 function fronts(rubber){
  const a=[14,15].map(id=>({id,count:0,x:0}))
