@@ -60,13 +60,14 @@ svg:not(.monogram) {width:20px;height:20px;fill:none;stroke:currentColor;stroke-
 h1,h2 {font:600 1em/.96 Barlow,sans-serif;text-transform:uppercase}
 h1 {font-size:min(11.65vw,20vh);letter-spacing:-.021em;line-height:.92;margin:.055em 0 .135em -.032em}
 #technique {font-size:clamp(15px,1.18vw,21px);font-weight:500;letter-spacing:.002em;color:#eeeae8;text-shadow:0 1px 5px #0008}
-.actions {gap:clamp(23px,2.5vw,42px);margin-top:clamp(24px,4vh,56px)}
-.actions button {min-height:54px;font-size:15px;font-weight:700}
-.primary {background:var(--ink);color:#101011;border-radius:40px;padding:0 24px;transition:background .25s,transform .25s}
-.primary span {border-left:1px solid #17191b40;padding-left:13px;margin-left:4px;font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;color:#55534f}
-.primary svg {width:17px;height:17px}
-#inspect {transition:color .2s;text-shadow:0 1px 7px #0008}
-#inspect svg {width:20px;height:20px}
+.actions {gap:clamp(8px,1vw,16px);margin-top:clamp(24px,4vh,56px)}
+.actions button {min-height:54px;width:clamp(134px,40vw,178px);white-space:nowrap;font-size:15px;font-weight:700;background:#0b0c10a8;border:1px solid #ffffffa6;border-radius:40px;backdrop-filter:blur(12px);transition:color .2s,background .2s,transform .2s}
+.actions button svg {color:#ff9267}
+@media(hover:hover){
+  .actions button:hover {background:var(--ink);color:#101011;transform:translateY(-2px)}
+  .actions button:hover svg {color:#b53507}
+}
+
 #deck,.simple {bottom:max(var(--foot),env(safe-area-inset-bottom))}
 .circle,.icon {width:46px;height:46px;flex-shrink:0;transition:background .22s,color .22s,border-color .22s}
 .circle {border-color:#ffffff66;background:rgba(9,10,13,.19)}
@@ -149,9 +150,9 @@ dialog p + p {margin-top:14px}
 #reel .dismiss {right:12px;top:8px}
 #reel .links {margin:0 24px;height:62px;justify-content:space-between}
 @media (hover:hover) {
-  .icon:hover,.wide:hover,#inspect:hover,.links :is(a,button):hover,.credits a:hover strong,.email a:hover {color:#ff986c}
+  .icon:hover,.wide:hover,.links :is(a,button):hover,.credits a:hover strong,.email a:hover {color:#ff986c}
   .circle:hover,.contact:hover {color:#101010;background:#fff;border-color:white}
-  .primary:hover {background:#ff9769;transform:translateY(-2px)}
+
   #strip button:hover img {opacity:1}
   .passes button[aria-pressed=false]:hover {background:#333}
 }
@@ -165,7 +166,6 @@ dialog p + p {margin-top:14px}
   #full::before {left:-5px}
   #hero {bottom:26%}
   .actions button {min-height:50px;font-size:14px}
-  .actions {gap:22px}
 }
 @media (max-aspect-ratio:1/1),(max-width:770px) and (min-height:560px) {
   :root {--edge:6vw;--foot:max(20px,3.4vh)}
@@ -198,8 +198,7 @@ dialog p + p {margin-top:14px}
   .tag {font-size:10px;gap:11px}
   .tag::before {width:27px}
   .actions {margin-top:24px}
-  .primary {padding:0 19px;gap:8px}
-  .primary span {padding-left:10px;margin-left:2px;font-size:12px}
+
   .labHead h2 {font-size:35px}
   .dismiss {right:14px;top:14px}
   .credits img {width:25%;aspect-ratio:1;align-self:flex-start}
@@ -216,9 +215,7 @@ dialog p + p {margin-top:14px}
 @media(max-width:580px) {
   .bar .contact {display:none}
   #hero {bottom:25.5%}
-  .actions {gap:5vw}
   .actions button {min-height:48px;font-size:14px}
-  #inspect {gap:8px}
   .notes h3 {margin-bottom:6px}
   .notes p {font-size:13px}
   #prompt {font-size:12px}
@@ -227,11 +224,9 @@ dialog p + p {margin-top:14px}
 }
 @media(max-width:380px) {
   :root {--edge:5vw}
-  .actions {gap:16px}
   .actions button {font-size:13px}
-  .primary {padding:0 14px}
+
   #technique {font-size:14px}
-  #inspect {gap:6px}
   .credits img {display:none}
   dialog {padding:22px}
   #about .portrait {display:none}
@@ -274,11 +269,11 @@ dialog p + p {margin-top:14px}
   #next,#prev {width:38px;height:38px}
   .controls {gap:0}
   #full::before {display:none}
-  .primary span {display:none}
+
   .tag {display:none}
 }
 @media(prefers-reduced-motion:reduce) {
-  #film,.circle,.icon,.bar button,#strip button::before,#strip img,.primary {transition:none}
+  #film,.circle,.icon,.bar button,#strip button::before,#strip img,.actions button {transition:none}
   dialog[open] {animation:none}
 }
 #strip button {min-width:0}
@@ -312,7 +307,7 @@ dialog p + p {margin-top:14px}
 }
 
 /* Direct manipulation and frame-matched comparisons */
-#explore svg {height:19px;width:19px}
+.actions svg {height:19px;width:19px}
 #studio.inspecting {cursor:crosshair}
 .labTitle,.labLinks,.dial {display:flex;align-items:center}
 .labTitle h2 {margin-right:20px}
@@ -412,4 +407,19 @@ dialog p + p {margin-top:14px}
   #lab .handle,#lab #comparison {top:38%}
   #comparison {height:26%}
   #divider::before {top:22%;bottom:46%}
+}
+
+#lab.live .dial,#lab.live .energy {grid-template-columns:90px minmax(40px,1fr) 52px}
+#studio.inactive [data-pass="4"] {display:none}
+@media(max-width:500px){
+  #hero .actions button {gap:6px;font-size:clamp(12px,3.4vw,14px)}
+  #hero .actions svg {width:17px;height:17px}
+  #lab.live .dial,#lab.live .energy {grid-template-columns:77px 1fr 44px}
+}
+@media(max-height:530px) and (orientation:landscape){
+  #lab.live .dial,#lab.live .energy {grid-template-columns:66px 1fr 39px;min-height:32px;font-size:11px;gap:5px}
+  #lab.live .energy input,#lab .dial input {height:32px}
+}
+@media(max-height:635px) and (orientation:portrait){
+  #lab.live #prompt {display:none}
 }

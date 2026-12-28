@@ -3,10 +3,9 @@
 const curve = `#version 300 es
 precision highp float;
 uniform vec2 size, pointer, orbit;
-uniform float time, energy, shape;
+uniform float time, energy, shape, trail;
 uniform highp int layer, segments;
 out vec3 light;
-out float glow;
 const float TAU = 6.283185307;
 float noise1(float p) {
     uint h = uint(p) * 2654435761u;
@@ -19,12 +18,19 @@ mat2 rotate(float a) {
 }
 void main() {
     bool mesh = layer == 0, dust = layer == 2;
-    float id = float(dust ? gl_VertexID : gl_InstanceID);
+    float id = float(gl_InstanceID);
+    float age = dust ? float(gl_VertexID/2)/7. : 0.;
+    float spark = noise1(id+343.);
+    float hero = smoothstep(.965,1.,spark);
     float r = noise1(id+103.), k = noise1(id+4031.), q = noise1(id+731.);
     float u = TAU * (dust ? q : float(mesh ? gl_VertexID/2 : gl_VertexID)/float(segments));
     float a = TAU * (mesh ? (id+float(gl_VertexID%2))/32. : r);
     float phase = (time*.64 + .34) * .85;
-    if (dust) u += phase*(.33+.15*k);
+    // Re-evaluate the actual moving curve at eight times along each ribbon.
+    if (dust) {
+        phase -= age*(.004+.31*trail)*(.082+hero*1.16)*(.43+.94*r);
+        u += phase*(.33+.15*k);
+    }
     vec2 wave = vec2(sin(u),cos(u)), wave2 = vec2(sin(2.*u),cos(2.*u));
     // Open the coil by expanding its first harmonic and the over/under separation.
     // The derivative follows both radii so each cross-section stays normal to the path.
@@ -77,19 +83,20 @@ void main() {
     vec3 ink = mix(blue,pink,smoothstep(.22,.63,hue));
     float pearl = smoothstep(.71,.99,.5+.5*sin(4.*u+bundle+phase*.34));
     ink = mix(ink,vec3(.83,.94,1.),pearl*.89);
-    glow = 0.;
-    gl_PointSize=1.;
     if(mesh) {
         light = ink * (.005+.068*rim+.013*pulse);
     } else if(!dust) {
         float stripe = .023 + .165*pow(q,6.) + .28*step(.978,q);
         light = ink * stripe * (.64+2.29*rim+.94*pulse) * (.5+.5*energy);
     } else {
-        float spark = noise1(id+343.);
         float intensity = .45 + .55*sin(phase*3.+id)*sin(phase*3.+id);
-        glow = step(.9992,spark);
-        gl_PointSize = max(1., min(size.y,size.x)*(.001 + .0024*spark*spark + .031*glow*intensity) / perspective);
-        light = mix(ink,vec3(1.),.1+.46*glow)*(.048+1.46*pow(spark,7.)+glow)*intensity;
+        vec3 tangent = axis;
+        tangent.xz=turn*tangent.xz; tangent.yz=pitch*tangent.yz; tangent.xy=roll*tangent.xy;
+        vec2 side=normalize(vec2(-tangent.y,tangent.x*1.48)+.00001);
+        float widthPx=(.56+hero*1.38)*max(.8,min(size.x,size.y)/940.)*(1.-age*.91);
+        gl_Position.xy+=side*(float(gl_VertexID%2)*2.-1.)*widthPx*2./size;
+        float fade=pow(1.-age,1.75);
+        light=mix(ink,vec3(1.),.15+.55*hero*fade)*(.089+2.25*pow(spark,6.))*fade*intensity;
     }
     light *= (.34+.96*distanceFade)*(.68+.62*pulse);
 }`;
@@ -97,18 +104,10 @@ void main() {
 const shade = `#version 300 es
 precision highp float;
 in vec3 light;
-in float glow;
-uniform highp int layer;
 out vec4 pixel;
 void main() {
     vec3 c=light;
-    if(layer==2){
-        vec2 v = abs(gl_PointCoord*2.-1.);
-        float d = dot(v,v);
-        float spot = exp(-3.*d);
-        if(glow>.5) spot = exp(-48.*d)+.14*exp(-4.*d)+.34*exp(-55.*min(v.x,v.y)-4.*d);
-        c *= spot;
-    }
+
     pixel=vec4(c,1.);
 }`;
 
@@ -189,7 +188,7 @@ export function createFlux(gl) {
     });
     gl.bindTexture(gl.TEXTURE_2D,null);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-    const draw = (time,x,y,pass,energy=.65,yaw=0,pitch=0,shape=.5,split=.5)=>{
+    const draw = (time,x,y,pass,energy=.65,yaw=0,pitch=0,shape=.5,split=.5,trail=.65)=>{
         const w=gl.drawingBufferWidth, h=gl.drawingBufferHeight;
         if(!w || !h)return;
         gl.activeTexture(gl.TEXTURE0);
@@ -223,7 +222,7 @@ export function createFlux(gl) {
         gl.uniform2f(knot.size,w,h); gl.uniform2f(knot.pointer,x,y);
         gl.uniform2f(knot.orbit,yaw,pitch);
         gl.uniform1f(knot.shape,Math.max(0,Math.min(1,shape)));
-        gl.uniform1f(knot.time,time); gl.uniform1f(knot.energy,energy);
+        gl.uniform1f(knot.trail,trail); gl.uniform1f(knot.time,time); gl.uniform1f(knot.energy,energy);
         gl.uniform1i(knot.layer,0);
         if(pass!==2)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,(segments+1)*2,32);
         gl.depthMask(false);
@@ -233,7 +232,7 @@ export function createFlux(gl) {
         gl.uniform1i(knot.layer,1);
         if(pass!==2)gl.drawArraysInstanced(gl.LINE_STRIP,0,segments+1,small?190:320);
         gl.uniform1i(knot.layer,2);
-        if(pass!==1)gl.drawArrays(gl.POINTS,0,small?44000:108000);
+        if(pass!==1)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,16,small?3400:8300);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
         gl.disable(gl.DEPTH_TEST);

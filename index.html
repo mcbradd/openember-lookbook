@@ -16,11 +16,11 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="barlow.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="site.css?v=2">
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"ProfilePage","mainEntity":{"@type":"Person","name":"Bradd McBrearty","jobTitle":"Technical Art Director","url":"https://mcbradd.github.io/openember-lookbook/","sameAs":["https://bradd.artstation.com/resume","https://www.linkedin.com/in/braddmcbrearty/"]}}
   </script>
-  <script type="module" src="site.js"></script>
+  <script type="module" src="site.js?v=2"></script>
 </head>
 <body>
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -40,7 +40,7 @@
 
   <main id="studio" aria-label="Interactive VFX portfolio">
     <div id="stage">
-      <img id="poster" fetchpriority="high" src="ashfall.webp" alt="A volcanic eruption reflected in an astronaut's visor.">
+      <img id="poster" fetchpriority="high" src="ashfall-pass0.webp?v=2" alt="A volcanic eruption reflected in an astronaut's visor.">
       <canvas id="film" aria-hidden="true"></canvas>
     </div>
     <div id="shade"></div>
@@ -65,10 +65,10 @@
       <div id="intro" aria-live="polite" aria-atomic="true">
         <p class="tag">Real-time VFX</p>
         <h1 id="title">Ashfall</h1>
-        <p id="technique">Procedural smoke &amp; ember particles</p>
+        <p id="technique">Volumetric smoke &amp; molten rock</p>
       </div>
       <div class="actions">
-        <button class="primary" id="explore"><svg><use href="#adjust"/></svg>Explore scene</button>
+        <button id="explore"><svg><use href="#adjust"/></svg>Explore scene</button>
         <button id="inspect"><svg><use href="#layers"/></svg>Breakdown</button>
       </div>
     </section>
@@ -80,11 +80,11 @@
         <span class="count"><b id="current">01</b><i>/</i>05</span>
       </div>
       <nav id="strip" aria-label="Select a shot">
-        <button aria-label="01 Ashfall" aria-current="true"><img alt="" src="ashfall-sm.webp"></button>
-        <button aria-label="02 Undertow"><img alt="" src="undertow-sm.webp"></button>
-        <button aria-label="03 Flux"><img alt="" src="flux-sm.webp"></button>
-        <button aria-label="04 Redline"><img alt="" src="redline-sm.webp"></button>
-        <button aria-label="05 Monolith"><img alt="" src="monolith-sm.webp"></button>
+        <button aria-label="01 Ashfall" aria-current="true"><img alt="" src="ashfall-sm.webp?v=2"></button>
+        <button aria-label="02 Undertow"><img alt="" src="undertow-sm.webp?v=2"></button>
+        <button aria-label="03 Flux"><img alt="" src="flux-sm.webp?v=2"></button>
+        <button aria-label="04 Redline"><img alt="" src="redline-sm.webp?v=2"></button>
+        <button aria-label="05 Monolith"><img alt="" src="monolith-sm.webp?v=2"></button>
       </nav>
       <div class="controls">
         <button id="toggle" class="icon" aria-label="Pause motion" title="Pause motion"><svg><use href="#pause"/></svg></button>
@@ -110,6 +110,7 @@
           <div class="passes" role="group" aria-label="Render pass">
             <button data-pass="1">Plate</button>
             <button data-pass="2">Effects</button>
+            <button data-pass="4">Mesh</button>
             <button data-pass="3">Split</button>
             <button data-pass="0" aria-pressed="true">Final</button>
           </div>
@@ -118,6 +119,11 @@
               <label for="steering" id="steerName">Wind</label>
               <input type="range" id="steering" min="0" max="100" value="50">
               <output for="steering" id="steerValue">50%</output>
+            </div>
+            <div class="dial">
+              <label for="amount" id="amountName">Lava flow</label>
+              <input type="range" id="amount" min="0" max="100" value="65">
+              <output for="amount" id="amountValue">65%</output>
             </div>
             <div class="dial">
               <label for="rate">Speed</label>
@@ -146,7 +152,7 @@
 
     <noscript>
       <style>.actions, .bar nav, #deck {display:none} #hero {bottom:37%}</style>
-      <div class="simple"><a href="reel.mp4">Watch reel</a><a href="https://bradd.artstation.com">Production work</a><a href="mailto:bradd.mcbrearty@gmail.com">Contact Bradd</a></div>
+      <div class="simple"><a href="reel.mp4">Watch original reel</a><a href="https://bradd.artstation.com">Production work</a><a href="mailto:bradd.mcbrearty@gmail.com">Contact Bradd</a></div>
     </noscript>
   </main>
 
@@ -188,9 +194,9 @@
     <h2 id="aboutTitle">Bradd McBrearty</h2>
     <p>I'm a technical art director working across real-time effects, animation and tools for artists. I like figuring out how to keep the scale of a shot when the screen fits in your hand.</p>
     <p>My production work includes audio-reactive effects for <i>Tetris Beat</i> and lighting and camera tools for <i>Saw X: Survive the Obby</i>.</p>
-    <p>The five browser studies are independent experiments made with AI assistance. Four combine OpenAI-generated stills with live WebGL effects. Every strand in <i>Flux</i> comes from code. Codex assisted with implementation and Sound generated the reel score.</p>
+    <p>The five browser studies are independent experiments made with AI assistance. Four use OpenAI-generated artwork as textures for animated WebGL meshes and environments. Every strand in <i>Flux</i> comes from code. Codex assisted with implementation and Sound generated the reel score.</p>
     <div class="links">
-      <button data-open="reel"><svg><use href="#start"/></svg>Watch reel</button>
+      <button data-open="reel"><svg><use href="#start"/></svg>Watch original reel</button>
       <a href="https://bradd.artstation.com/resume" target="_blank" rel="noopener">Résumé <svg><use href="#out"/></svg></a>
       <button data-open="work">Production work <svg><use href="#arrow"/></svg></button>
       <button data-open="contact">Contact <svg><use href="#arrow"/></svg></button>

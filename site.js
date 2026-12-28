@@ -3,39 +3,40 @@ const $$ = selector => [...document.querySelectorAll(selector)]
 const studio=$('#studio'), canvas=$('#film'), poster=$('#poster')
 const shots=[
   {
-    name:'Ashfall', focus:63, technique:'Procedural smoke & ember particles',
+    name:'Ashfall', focus:59, technique:'Volumetric smoke & molten rock',
     alt:"A volcanic eruption reflected in an astronaut’s visor.",
-    detail:'A moving 3D noise field shapes the smoke behind the helmet. Warm highlights in the still drive the flicker on the visor. The sparks rise at different speeds and drift with the wind.',
-    action:'Move across the visor to steer the light and scatter the sparks.'
+    detail:'A short ray march lights the smoke. Two overlapping flow cycles move the lava. The curved visor samples the landscape as the helmet turns.',
+    action:'Move across the visor to turn the helmet and shift its reflection.'
   },{
-    name:'Undertow', focus:54, technique:'Underwater caustics & light shafts',
+    name:'Undertow', focus:54, technique:'Bioluminescence & creature animation',
     alt:'A tiny diver swims below a luminous, winged sea creature.',
-    detail:'Rays fan out from a single point above the water. A second wave field draws narrow bands of light across the creature. The brighter the skin, the stronger the reflection.',
-    action:'Move across the water to shift the shafts of light.'
+    detail:'Fins and tendrils flex on separate meshes. The eye catches surface light as the creature approaches. Each jellyfish contracts its bell before it rises.',
+    action:'Move to shift the light across the eye and the water.'
   },{
-    name:'Flux', focus:65, technique:'3D filaments & particle bloom',
+    name:'Flux', focus:65, technique:'3D filaments & meteor trails',
     alt:'Ribbons of electric blue and magenta light twist through a cloud of sparks.',
-    detail:'A mathematical knot carries up to 320 strands and 108,000 sparks. A solid core hides the far strands as they turn. Five resolutions of the same frame create the glow.',
-    action:'Move across the knot to rotate it in 3D.'
+    detail:'Each meteor follows the same 3D curve as the filaments. Earlier positions form its tapered tail. Five smaller copies of the frame build the bloom.',
+    action:'Drag to orbit the knot.'
   },{
-    name:'Redline', focus:46, technique:'Rain streaks & wet reflections',
+    name:'Redline', focus:46, technique:'Rain impacts & surface runoff',
     alt:'A scarlet prototype car sits under red neon in the rain.',
-    detail:'Four thousand rain streaks cross the frame at different speeds. A moving highlight traces the paint while a separate pattern breaks the neon reflections into ripples.',
-    action:'Move across the bodywork to add a local red light.'
+    detail:'Drops burst into spray where they meet the car. Beads streak down the glass and collect at its base. The overhead lights flicker in the wet asphalt.',
+    action:'Move across the bodywork to sweep a light over the paint.'
   },{
-    name:'Monolith', focus:69, technique:'Atmospheric dust & water glints',
-    alt:'A traveler faces an enormous stone ring hovering over a salt lake.',
-    detail:'Two layers of windblown dust soften the horizon. A faster field scatters the sunlight across the lake while bright motes drift through the foreground.',
-    action:'Move across the lake to shift the warm light.'
+    name:'Monolith', focus:76, technique:'Portal, cloth & water reflections',
+    alt:'A traveler faces a stone portal that opens onto a sunlit valley above a stormy lake.',
+    detail:'The stone ring tilts above the water. Shards orbit its rim as leaves spiral inward. The lake samples the moving portal and robe through a field of ripples.',
+    action:'Move to change the angle of the portal.'
   }
 ]
 const directions=[
   ['Paint with fire','Drag through the smoke to light a trail of embers.','Wind'],
-  ['Stir the water','Drag to send a luminous wake through the water.','Sun angle'],
-  ['Orbit the knot','Drag to turn the sculpture. Tighten the loops with the shape control.','Shape'],
-  ['Light the rain','Drag a light through the spray. Change the angle of the rain.','Rain angle'],
-  ['Sculpt the dust','Drag to lift the dust and watch the wind carry it away.','Wind']
+  ['Stir the water','Drag to stir a wake. Raise Approach to bring the eye closer.','Sun angle'],
+  ['Orbit the knot','Drag to turn the sculpture. Stretch the meteor trails with Trail length.','Shape'],
+  ['Light the rain','Drag a light over the car. Adjust Runoff to bring out the rivulets.','Rain angle'],
+  ['Steer the wind','Drag to stir the debris. Increase Pull to draw it into the ring.','Wind']
 ]
+const amount=$('#amount'),amountNames=['Lava flow','Approach','Trail length','Runoff','Pull']
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
 let playing=!motion.matches, index=0, stage, ready=false, fallback=false
 let time=0, last=0, raf=0, pass=0, token=0, quality=1, timings=[], budget
@@ -48,7 +49,10 @@ const passButtons=$$('.passes button')
 const names=shots.map(shot=>shot.name.toLowerCase())
 const shotFromHash=()=>Math.max(0,names.indexOf(location.hash.slice(1).toLowerCase()))
 const thumbs=$$('#strip button')
-const imagePath=()=> ''+names[index]+(fallback&&pass!==1?'-pass'+pass:pass===1&&index===2?'-pass1':'')+'.webp'
+const imagePath=()=>{
+  const saved=pass===1&&index!==2?'':'-pass'+pass
+  return names[index]+saved+'.webp?v=2'
+}
 const inspecting=()=>!lab.hidden
 
 function sizeStage(){
@@ -69,7 +73,7 @@ function sizeStage(){
 function render(){
   if(!ready||!stage)return
   stage.draw(time,x,y,pass,Number(intensity.value)*.01,{
-    down,flowTime,yaw,pitch,steering:steering.valueAsNumber/100,split:comparison.valueAsNumber/100
+    down,flowTime,yaw,pitch,amount:amount.valueAsNumber/100,steering:steering.valueAsNumber/100,split:comparison.valueAsNumber/100
   })
   studio.classList.add('ready')
 }
@@ -105,6 +109,7 @@ function syncPlay(){
     :isPlate?'The original still, before real-time lighting and particles.'
     :playing?shots[index].action:'Motion paused. Compare the passes or open Explore scene to edit this frame.'
   if(directing())$('#prompt').textContent=directions[index][1]
+  if(pass===4)$('#prompt').textContent='The lines trace the triangles used to draw the moving surfaces.'
   if(pass===3)$('#prompt').textContent=index===2?'Drag the divider. Left shows the raw render, right adds bloom.':'Drag the divider. Left shows the source plate, right adds the live effects.'
   const label=playing?'Pause motion':'Resume motion'
   $('#toggle use').setAttribute('href',playing?'#pause':'#start')
@@ -117,7 +122,7 @@ function selectPass(n){
   pass=n
   $('#divider').hidden=n!==3
   for(const button of passButtons)button.setAttribute('aria-pressed',Number(button.dataset.pass)===n)
-  intensity.disabled=pass===1
+  intensity.disabled=pass===1||pass===4
   if(fallback)poster.src=imagePath()
   syncPlay()
   render()
@@ -126,7 +131,7 @@ function handleFallback(){
   ready=false
   fallback=true
   stage=null
-  if(pass===3)selectPass(0)
+  if(pass===3||pass===4)selectPass(0)
   studio.classList.add('inactive')
   if(directing())setLabMode(false)
   studio.classList.remove('ready')
@@ -154,7 +159,7 @@ async function show(i,update=true){
   updateNotes()
   $('#description').textContent=shot.detail
   passButtons[0].textContent=index===2?'Strands':'Plate'
-  passButtons[1].textContent=index===2?'Sparks':'Effects'
+  passButtons[1].textContent=index===2?'Trails':'Effects'
   thumbs.forEach((button,j)=>j===index?button.setAttribute('aria-current','true'):button.removeAttribute('aria-current'))
   selectPass(0)
   if(update&&location.hash!=='#'+name){
@@ -166,7 +171,7 @@ async function show(i,update=true){
   sizeStage()
   if(fallback)return
   try{
-    const {createStage}=await import('./stage.js')
+    const {createStage}=await import('./stage.js?v=2')
     if(ticket!==token)return
     if(!stage)stage=createStage(canvas)
     if(!await stage.select(index)||ticket!==token)return
@@ -179,19 +184,22 @@ async function show(i,update=true){
 }
 
 function updateNotes(){
+  $('#amountName').textContent=amountNames[index]
+  $('[data-pass="4"]').hidden=index===2
   $('#steerName').textContent=directions[index][2]
-  $('#credit').textContent=directing()?directions[index][0]:index===2?'Procedural 3D · WebGL 2':'AI-generated plate + WebGL 2'
+  $('#credit').textContent=directing()?directions[index][0]:index===2?'Procedural 3D · WebGL 2':'Textured meshes · WebGL 2'
 }
 function resetControls(){
   time=flowTime=yaw=pitch=x=y=toX=toY=0
   down=false
   drag=null
-  intensity.value=65
+  amount.value=intensity.value=65
   rate.value=100
   steering.value=comparison.value=50
   updateReadouts()
 }
 function updateReadouts(){
+  $('#amountValue').textContent=amount.value+'%'
   $('#value').textContent=intensity.value+'%'
   $('#rateValue').textContent=rate.valueAsNumber/100+'×'
   $('#steerValue').textContent=steering.value+'%'
@@ -241,7 +249,7 @@ $('#restore').onclick=()=>{
 }
 $('#back').onclick=()=>inspect(false)
 for(const button of passButtons)button.onclick=()=>selectPass(Number(button.dataset.pass))
-for(const control of [intensity,steering,rate,comparison]){
+for(const control of [intensity,steering,amount,rate,comparison]){
   control.oninput=()=>{updateReadouts();render()}
   // Native mobile ranges can abandon a diagonal stroke. Capture the pointer
   // until release, including above/below the track. Keep native keyboard input.
