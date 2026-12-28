@@ -2,6 +2,12 @@
 
 **Release criterion.** In the [live shot](https://mcbradd.github.io/openember-lookbook/?shot=redline), each of the six measured categories must stay strictly below 5% error. The implementation must also pass the interaction, rendering, performance and visual checks below. This document defines the target. A release report must supply the results. Missing evidence leaves the corresponding claim open.
 
+## Inspect the construction
+
+1. Open [Play shot](https://mcbradd.github.io/openember-lookbook/?shot=redline). Pause near the beginning, then drag up a little to see over the nose. Orbit sideways. The narrow white reflections should move along the curved fenders, break at the service cover and pick up the rolled edges. Fasteners, pigment, flakes and beads should stay attached to their panels.
+2. Scrub to 5.5–6 seconds. Advance with the arrow keys. Compare the two front wheels with the direction of travel, then watch the rear pass across the screen. At 7 seconds orbit above the tail to inspect the vented engine cover, wing supports and exhaust area through the plume. Check the contact shadow below the tires as the camera rises.
+3. Press **Escape** to leave the shot. In [Redline](https://mcbradd.github.io/openember-lookbook/#redline) choose **Breakdown** on the parked car. Drag to an elevated angle. **Clay** exposes the height of the hood, the sides of each duct and the depth of the louvers. **Mesh** reveals the panel returns, fasteners and moving wheel assemblies. **Final** restores paint and wetness. **Split** compares the shaded and clay passes from the selected angle. **Explore scene** gives access to runoff and a headlight flash on tap.
+
 ## What must change
 
 At revision `25fde7b`, Redline presents a stationary red prototype under rain. The front intake is a dark patch across a vertical face. A broad roof, exposed spokes, hard rectangular neon and bright pinprick rain dominate the frame. The slight idle camera move cannot reveal an accelerating car or a trail that stays behind. The existing reflected camera, common clock, orbit input, seeded noise field and scene selector are useful foundations.
@@ -86,6 +92,15 @@ The table records the implementation and review assignments for the first candid
 | Evaluation | `gpt-6.3-astra` | High | `tests/redline.cjs`, `tests/redline.py`, `tests/redline_marks.py` and independent reference annotations. Capture and score geometry, camera, physics, lighting, effects and audio. Keep raw media private. | Immutable metric definitions, visible-sample counts, worst failures and paired local evidence |
 | Release engineering | `gpt-6.3-astra` | Max | Integrate reviewed changes, verify digest coverage in both browser tests, verify `tests/scenes.cjs` and `tests/clay.cjs` load the current stage, ignore `tests/__pycache__`, regenerate just Redline's previews, update README and scene audit, run checks, publish through main and verify Pages. | Candidate revision, deployed asset comparison, live test logs and reproducible report |
 
+The third round divided work inside the car module to resolve the construction, steering and paint review. The existing coordinator and independent auditor retained the Ultra role.
+
+| Owner | Model | Effort | Additional assignment |
+| --- | --- | --- | --- |
+| Coachwork | `gpt-6.3-astra` | Max | Rebuild the clamshell, open channels, engine cover, gaps, fasteners, side seals and wheel hardware. Supply the new finish IDs and hardware shader. Verify triangle area, bounds and rain contacts. |
+| Matchmove | `gpt-6.3-astra` | Max | Fit the new drift path and camera. Integrate wheel spin and load response, independent steering, suspension, the vertex transforms and front spray directions. Add `tests/redline-motion.mjs` and the uniform cubic history reconstruction to the evaluator. |
+| Scene integration and lighting | `gpt-6.3-astra` | Max | Develop the fragment shader for lacquer and brushed rims, refine shadows, reflections and sampling. Test the construction with `tests/redline-construction.cjs`. Extend the diagnostic range to the four real new materials, strengthen signed review and preserve all numerical tolerances. |
+| Release engineering | `gpt-6.3-astra` | Max | Refresh previews and cache versions, rerun the local and live regressions and verify each published module. |
+
 1. Freeze the source split, shot clock, units, landmarks, component IDs and pass numbers. Capture the previous release. Write reference observations independently of the renderer.
 2. Matchmove and coachwork agree on anchors before fitting. Build the shell, environment, effects, playback and evaluator in parallel against the contracts below. Keep changes within assigned files.
 3. Lock projection with clay and the background grid first. Inspect the dark openings and contacts. Add direct and reflected light. Add wetness, secondary motion and atmosphere. Verify the mix and replay after the integrated frame cost is known.
@@ -99,7 +114,8 @@ The table records the implementation and review assignments for the first candid
 - `redlineMotion(t)` returns `{car, yaw, camera, target, lens, center, steer, spin, wheelSpin, slip, lamp, brake, pan, tilt, bank, shotTime, directed, track}`. Camera, target and chassis positions are world triples. The normalized center has two entries and wheel spin has four. Lens is in frame heights. `project(motion, world)` returns top-left reference pixels. `carToWorld(motion, local)` returns a world position. Keep spin and yaw continuous across complete turns. `wheelSpin` follows IDs 14–17. `spin` is rear mean only. Keep front tires planted during the initial rear burnout. `slip`, `lamp` and `brake` run from zero to one. The base LED strips remain visible at zero.
 - `installMotion(gl,u,motion)` binds `motionGLSL` for each draw, including reflected layers. Supply `camera()`, `basis()`, `center()`, `lens()`, `project(world)`, `carToWorld(local)`, `worldToCar(world)` and `carBasis()`. `track[96]` contains successive `vec4(car.xz,yaw,slip)` values at 0.1 s intervals. Use absolute birth times and cubic interpolation in `history(ageSeconds)`. Clamp poses at both endpoints and suppress emissions before their birth. Reconstruct the same rear-wheel contact at two later times to within 1 cm. Rebuild from absolute time so a direct seek, reverse scrub and sequential play reach the same state.
 - `carLayer(gl,scene,lighting)` returns one layer descriptor with `vertex`, `fragment`, `reflect:true` and `draw(gl,small,pass,u)`. The scene string includes motion GLSL. Lighting supplies `vec3 panels(vec3 worldPos,vec3 worldReflection)` in linear values. The integrator binds motion before invoking every draw, including fullscreen draws. Bind and release the car VAO. Explicitly set depth, blend and write state for transparent layers. Leave the shared context ready for the other six studies.
-- `track[2]` is the knot at `floor(10 × shotTime) / 10`. Indices 1 and 0 are the two newer knots. Higher indices move into the past. Clamp history ages to 0–9.1 s. Use the same cubic in JS and GLSL. The `directed` integer uniform and `shotTime` float identify the pose clock. The standard `time` uniform continues to run for rain and tap pulses on a parked car.
+- `track[2]` is the knot at `floor(10 × shotTime) / 10`. Indices 1 and 0 are the two newer knots. Higher indices move into the past. Clamp history ages to 0–9.1 s. JS and GLSL use the same uniform cubic B-spline, identified by `trackSpline`. Steering history in `rack[96]` follows the same convention. `frontSteer(age)` returns the two front angles. The `directed` integer uniform and `shotTime` float identify the pose clock. The standard `time` uniform continues to run for rain and tap pulses on a parked car.
+- The pose also supplies `wheelSteer` for wheels 14 and 15, `suspension` for pitch, roll and heave and the history fields above. Use `axleToWorld`, `worldToAxle` and `axleBasis` for wheels and asphalt contacts. Use the sprung car transform for panels, lamps and rain on the shell. `sampleOffset` is zero for all diagnostic views. Only final exposures supply subpixel offsets through `sampleX` and `sampleY`.
 - `fxLayers(gl,scene,lighting,contact,car)` in `redline-fx.js` returns an array of the same descriptors. The fifth constructor argument is the vehicle layer. Redraw its VAO for smoke depth so the volume ends at the visible metal without a cross-framebuffer depth blit. The optional fifth draw argument is the current motion, so effects can use `draw(gl,small,pass,u,motion)`. Coachwork exports `roofContacts(512)` as the contact argument, a JS array of objects with three-number `position` and `normal` arrays in car space. Sample the highest visible triangle by barycentric coordinates, skip holes and upload once for rain. Verify a hood, canopy, wing, arch and an empty-space rejection.
 - Keep the shared GLSL preamble in `createSpace`, which supplies `#version 300 es`, high precision, `field`, state uniforms and the fragment-only `before()` helper. Append the scene and lighting strings only once per shader needing them. Build programs once at selection. Use a per-scene closure for the current motion. On each draw sample motion once, apply a tap to `motion.lamp` as `max(lamp, 3 exp(−5 age))` for nonnegative age, and pass the same object to every layer. Orbit comes through the existing `orbit` uniform. Leave the directed light independent of cursor hover.
 - Draw the environment, skid ribbons, car and then the ordered effects array. Wrap each layer's `draw(gl,small,pass,u)` to call `installMotion` on the active program before the layer. Fullscreen layers without a draw function need the same binding and `drawArrays(TRIANGLES,0,3)`. Check active uniform names including `track[0]`. Skip optimized-out locations. Keep the noise sampler on unit 1 and the mirror on unit 3. Reset VAO, depth mask and blending on layer exit.
@@ -115,7 +131,7 @@ The table records the implementation and review assignments for the first candid
 | 5 | Evaluation only. Opaque RGB bytes `[1,material,component]` on the car, black elsewhere. Preserve the production pose, surface and depth test. |
 | 6 | Evaluation only. Black background and black depth-writing car. Composite visible smoke in white with the ordinary opacity, order and occlusion. No glare, film curve, reflection, rain or streak. Pair this density image with the simultaneous color pass. |
 
-Material IDs 1–9 are paint, glass, rubber, rim, carbon, intake, front LED, rear LED and metal. Component IDs 1–13 are central core, canopy, scoop, front fenders, nose, sidepods, rear fenders, tail, wing, splitter, diffuser, front lamps and rear lamps. IDs 14–17 are front +X, front −X, rear +X and rear −X wheels. Within each wheel ID reserve material 9 for the central lock so the detector can isolate that hub.
+Material IDs 1–9 are paint, glass, rubber, rim, carbon, intake, front LED, rear LED and metal. IDs 10–13 are seals and witness marks, machined steel hardware, carbon duct lining and the cavity interior. Component IDs 1–13 are central core, canopy, scoop, front fenders, nose, sidepods, rear fenders, tail, wing, splitter, diffuser, front lamps and rear lamps. IDs 14–17 are front +X, front −X, rear +X and rear −X wheels. Within each wheel ID reserve material 9 for the central lock so the detector can isolate that hub.
 
 ## Construction and simulation
 
@@ -127,9 +143,13 @@ The fitted opening eye is `(2.5884, 0.41513, 6.004)` m. Pan is 0.561404 rad, dow
 
 Estimate the velocity of each contact from adjacent world poses, including the angular contribution from yaw. Resolve into the rolling direction and its lateral normal. For rolling tires, angular speed follows forward speed divided by radius. During burnout, use excess tread speed and lateral velocity to drive slip. Countersteer the front axle. Use continuous spin, phase-stable spoke blur and anchored contact shadows. Compare wheel speed, slip angle, spray, smoke and changing marks together. This is a fitted kinematic reconstruction. Friction and engine torque cannot be recovered uniquely.
 
+The handling review follows [Stanford’s drifting dynamics study](https://ddl.stanford.edu/publications/thesis/dynamics-and-control-drifting-automobiles) in considering steering, drive and lateral force together. The fitted chassis path is a uniform cubic spline. Sample contact velocity from both translation and yaw. Feed the front axle’s cross velocity to a rate-limited steering rack. Compute separate inside and outside angles from Ackermann geometry. At 240 Hz, integrate front roll from each wheel’s longitudinal velocity. Integrate rear spin from drive torque, braking, differential coupling and combined slip with load transfer. Use filtered tire dissipation for the smoke source. The damped shell moves relative to the planted wheels.
+
+Check both directions of countersteer, stationary fronts at launch, rear wheel overspeed, front scrub, rates, contact height, splitter clearance, settling and suspension travel at 120 Hz. These tests bound the fitted stunt’s behavior. The assumed 1,120 kg mass, 0.40 m center-of-gravity height and 0.84 friction coefficient have no independent telemetry. The path and heading are constrained by the shot. This is not a predictive vehicle simulator.
+
 ### Vehicle
 
-The first candidate had 93,782 indexed car triangles. The revised mesh has 59,302 vertices and 99,388 triangles. Both use 512 mesh-derived rain contacts. The revised design dimensions below include the 0.032 m ride-height reduction following the wheel review. The mesh is built from profiles on the original datum and then lowered. Apply the offset once to chassis points, light emitters and rain contacts. The garage stays fixed. If fitting requires changes, update every dependent anchor before comparing.
+The first candidate had 93,782 indexed car triangles. The second had 59,302 vertices and 99,388 triangles. The third has 117,668 vertices and 185,098 triangles with 32-bit indices. Its measured bounds are 5.173 m long, 2.307 m wide and 1.157 m high. All use 512 mesh-derived rain contacts. The design anchors below include the 0.032 m ride-height reduction following the wheel review. The mesh is built from profiles on the original datum and then lowered. Apply the offset once to chassis points, light emitters and rain contacts. The garage stays fixed. If fitting requires changes, update every dependent anchor before comparing.
 
 | Feature | Car-local position or extent |
 | --- | --- |
@@ -143,6 +163,10 @@ The first candidate had 93,782 indexed car triangles. The revised mesh has 59,30
 Loft a depressed central nose between broad front arches. Give the front cavities real returns, guide vanes and a razor-thin projecting splitter. Open an undercut channel between front and rear wheel pods. Separate the canopy, roof intake, dorsal line, wing supports, rear light recess and diffuser. Build tire shoulders, dark hubs, sidewalls and a turning assembly. Test the underside, far-side arches and fin supports from behind and above. Preserve track width across turns. Wet beads belong in object coordinates. Reflected strips slide over them as the viewer moves.
 
 Layer a sharp dielectric highlight over a darker scarlet base. Reduce the base contribution at grazing incidence as clearcoat reflection increases. Separate glass, metal, deep rubber and carbon roughness. Use the [Khronos clearcoat model](https://raw.githubusercontent.com/KhronosGroup/glTF/main/extensions/2.0/Khronos/KHR_materials_clearcoat/README.md) as a lighting reference. Initial frame-0 display RGB checks include dark hood near (85, 0, 1), near fender (113, 0, 2), lit hood (165, 65, 69), glass (7, 5, 6), tire (16, 8, 10) and LED (241, 240, 244). These are inspection points, never per-frame replacement colors.
+
+Use [Racecar Engineering’s prototype construction photographs](https://www.racecar-engineering.com/cars/porsche-919/) to check how a real panel turns into a duct and how removable covers meet the shell. Keep the supplied design. Sculpt the raised central fairing between the open front channels. Give it a separate lip, support surfaces and access hardware. Inspect the return under the lip, the rear engine cover and its vents, side glass seal and make-up of the wheel cooling slots from oblique views. The actual seam must interrupt the reflected light. Geometry and hardware seen from unseen angles are an interpretation.
+
+The [VRED metallic car paint reference](https://help.autodesk.com/view/VREDPRODUCTS/2025/ENU/?guid=VRED_Truelight_Materials_Metallic_Carpaint) distinguishes pigment, metallic flakes, clearcoat and orange peel. In this shader the dark red pigment carries the body color. The flake layer samples broad reflections through a tinted binder. A separately perturbed clearcoat sees sharper neutral sources over that color. Seed the fine surface in object space and filter the detail as it falls below a pixel. Break the highlights at gaps and catch light on fasteners. Water changes the lobe width independently. Inspect neutral glints, colored shadow and black returns in motion. This artistic approximation includes fitted reflector shapes and model-space bevel accents. It has no measured paint sample or spectral calibration.
 
 ### Location and light
 
@@ -164,7 +188,7 @@ Profile overdraw at 168–216. If needed, reduce the resolution of the low-frequ
 
 ### Exposure and device budgets
 
-`redline-post.js` renders one instantaneous view for ordinary playback and Explore. In the directed turns between frames 121 and 171 and between 244 and 331, compatible fine-pointer devices integrate three freshly rendered views over up to 1/76 s. The close pass at frames 280–319 uses a 1/48 s shutter with five samples below 1.7 million drawing-buffer pixels and three above that budget. Sample the midpoint of each equal time interval, easing the shutter at the turn boundaries. Recompute the camera, car, reflection, tracks and smoke for every sample. Average the opaque RGB8 results without reading the previous frame. This display-space approximation can leave discrete steps at high speeds.
+`redline-post.js` samples one instant for ordinary playback and Explore. On supported devices a centered subpixel grid smooths thin lamps and seams. Use four positions below 480,000 pixels, two below 1.7 million and one beyond. In the directed turns between frames 121 and 171 and between 244 and 331, integrate three freshly rendered views over up to 1/76 s. The close pass at frames 280–319 uses a 1/48 s shutter with eleven, seven or three samples at those same resolution thresholds. Sample the midpoint of each equal time interval, easing the shutter at the turn boundaries. Recompute the camera, car, reflection, tracks and smoke for every sample. Average the opaque RGB8 results without reading the previous frame. This display-space approximation can leave discrete steps at high speeds.
 
 The multi-sample path recognizes GeForce RTX, Radeon RX and Apple M2–M9 renderer strings. Other or masked renderers and coarse pointers keep one sample. A final tangent filter smooths silhouette edges. A small cross filter reduces isolated sparkle. Three levels of highlight diffusion soften wet lights. Clay, effects, wireframe and both diagnostic passes bypass exposure and bloom. Verify identical right-hand Split pixels, context state, non-empty smoke and component masks, and the same frame after seek, resize and scene switch.
 
@@ -214,6 +238,8 @@ node tests/clay.cjs
 python tests/fit.py $env:EVIDENCE --strict-points
 node tests/viewports.cjs
 node tests/compat.cjs
+node tests/redline-motion.mjs
+node tests/redline-construction.cjs
 python tests/redline.py --self-test
 $env:EVIDENCE = Join-Path (Resolve-Path .git/qa) ('redline-' + [guid]::NewGuid())
 node tests/redline-playback.cjs
@@ -285,5 +311,24 @@ The revised camera and chassis solve, additional body geometry, revised light gu
 | Lighting | 476 of 651 | 8.16% | 31.98% red-channel error in the reflection in frame 96 |
 
 The measured beacon travel error fell below 2.2% in the camera fit. The outer groove now falls near row 340 in the wide turn. The new red reflections break around the grooves, but their shape and intensity still differ in close views. The outgoing tail-light end and plume coverage need further correction.
+
+#### Construction and handling review
+
+The [second release](https://github.com/mcbradd/openember-lookbook/commit/2c1a8c7) reproduced the 1,333 local capture hashes and passed 31 control checks. The live 1904 × 838 replay showed all 361 indices, with an 18.3 ms p95 interval and a peak estimated audio offset of 9.985 ms. Its 62 passing physics observations and visual review missed excessive tire scrub and a near-stationary pivot. The hood, panel construction and plastic-looking reflections also needed direct inspection. The failure exposed limits in relying on tracks of a few visible points.
+
+The third review adds the independent rolling and steering checks above. The 120 Hz regression measured peak front-wheel lateral RMS speed of 1.70 m/s, down from 5.20 m/s. Peak yaw acceleration fell from about 1,368 to 254 degrees/s². Maximum front rolling error was 0.00074 m/s and arch travel peaked at 18.49 mm. The history check reconstructed 1,148 past contacts from later poses with less than one micrometer of numerical drift. These are internal consistency checks. The construction test renders four angles to verify that the hardware, seals, cavities and lining are visible in production IDs. It checks dry and wet paint, neutral highlights, pigment and repeatable projection. Judge construction quality and perceived metal separately in the shaded image.
+
+#### Third candidate
+
+The local automated calibration covered 331 frames with no missing samples. A local replay at 1904 × 838 showed every index with an 18.6 ms p95 interval. The visible construction and steering changes came with **more failed observations** for the model, effects and lighting. The shifted wake in particular misses the bright pink volume near frame 228. Recheck its travel from the moving tires before adjusting brightness. Keep the lamp endpoints and their apparent glow separate during the next model fit.
+
+| Category | Failed checks | Median error | Worst observation |
+| --- | ---: | ---: | --- |
+| Models | 27 of 153 | 2.29% | 35.15% at the left lamp endpoint in frame 144 |
+| Effects | 55 of 345 | 0.00% | 25.45% smoke brightness error in frame 228 |
+| Sound | 0 of 926 | 0.00% | 2.00% estimated timing error at frame 10 |
+| Physics | 0 of 62 | 1.72% | 4.51% wheel travel error at frame 192 |
+| Camera control | 0 of 207 | 0.23% | 4.73% vehicle width error at frame 228 |
+| Lighting | 500 of 651 | 9.40% | 35.02% smoke red-channel error in frame 240 |
 
 The implementation contracts are executable and the live candidate demonstrates the full shot. Multiple checks share the same pixels, view or physical cause. Their counts cannot establish a probability of success. Visible disagreement in the body, smoke, reflections and other lighting prevents a credible claim of 95% confidence in meeting every tolerance in one pass. The release remains a work in progress until the independently verified live result clears every category.

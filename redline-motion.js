@@ -1,71 +1,149 @@
-// A single pinhole camera and a rigid chassis. The observations below were
-// fitted to the axle faces, front guides, scoop and wing, then registered
-// against the distant beacon, neon bars and the lane vanishing direction.
-// Frame, chassis X/Z and yaw, eye relative to chassis origin (world axes),
-// pan, downward pitch, focal length in 800 x 352 reference pixels,
-// and bank about the optical axis. Angles are in radians.
+// Pinhole camera. Frame at 24 Hz, X/Y/Z offset from chassis in metres,
+// pan, downward tilt, focal length at 800 x 352 and optical roll in radians.
 const shot = [
-  [0, 0.0, 0.0, -0.012445, 2.5884, 0.41513, 6.004, 0.561404, -0.017215, 976.4, 0.0],
-  [24, 0.0, 0.0, -0.012445, 2.5884, 0.41513, 6.004, 0.561404, -0.017215, 976.4, 0.0],
-  [36, 0.0005, 0.0183, -0.0017, 2.6235, 0.41551, 6.0051, 0.561401, -0.018455, 975.5, 0.0],
-  [48, -0.0730455, 0.0552665, -0.0002679, 2.6658382, 0.4042, 5.9594232, 0.5604651, -0.02168, 976.82, 8.8e-05],
-  [60, -0.3576115, 0.1823045, -0.0122711, 2.8698391, 0.41997, 5.9697491, 0.5611239, -0.019722, 973.8, 0.0],
-  [72, -0.7364642, 0.4727983, -0.0314851, 3.2450501, 0.43056, 6.0271963, 0.5717449, -0.016357, 968.5, 0.0],
-  [84, -1.1034604, 0.9847922, -0.0416721, 3.8419867, 0.5231, 6.0538478, 0.6003909, -0.000767, 960.9, 0.0],
-  [96, -1.4722403, 1.5533958, -0.0187027, 4.6616782, 0.68355, 5.9356909, 0.6687383, 0.022713, 938.69, 0.007267],
-  [108, -1.9334058, 2.0746687, 0.1383314, 5.726056, 0.78433, 5.5554845, 0.7769934, 0.036925, 921.0, 0.0],
-  [120, -2.5706499, 2.5547416, 0.5550289, 6.9386775, 1.00113, 4.656812, 0.9060049, 0.064311, 894.5, 0.0],
-  [126, -2.8337638, 2.8289169, 0.8640872, 7.4058389, 1.17498, 4.0035084, 0.9605982, 0.085317, 890.88, -0.002626],
-  [132, -2.9124, 3.0569, 1.227371, 7.55195, 1.35612, 3.42817, 1.007736, 0.107274, 893.55, -0.005562],
-  [138, -2.819, 3.0485, 1.670924, 7.37409, 1.56291, 3.28958, 1.01888, 0.124497, 899.59, -0.006067],
-  [144, -2.6271, 2.6373, 2.192988, 7.04452, 1.87554, 3.66616, 1.002516, 0.148145, 910.23, -0.006261],
-  [148, -2.4381, 2.1715, 2.536603, 6.78754, 2.03324, 4.15526, 0.986179, 0.156733, 934.45, -0.004638],
-  [150, -2.3597, 1.9088, 2.69555, 6.68469, 2.1008, 4.44765, 0.974964, 0.161644, 942.42, -0.00313],
-  [156, -2.1942, 1.0205, 3.19628, 6.4293, 2.26289, 5.4598, 0.937848, 0.168604, 961.4, 0.0],
-  [162, -2.0452, 0.1572, 3.641379, 6.1694, 2.27298, 6.4348, 0.901008, 0.170744, 992.4, 0.0],
-  [168, -2.2196, -0.7621, 4.001066, 6.3191, 2.33097, 7.4976, 0.862441, 0.176525, 992.0, 0.0],
-  [174, -2.7172, -1.8221, 4.305268, 6.8653, 2.43373, 8.7615, 0.837163, 0.17696, 971.2, 0.0],
-  [180, -3.4413, -2.8049, 4.644597, 7.724, 2.56396, 9.932, 0.817952, 0.179972, 940.2, 0.0],
-  [186, -4.1426, -3.4453, 4.860611, 8.6107, 2.62257, 10.668, 0.807531, 0.179713, 932.4, 0.0],
-  [190, -4.5714, -3.7071, 4.944689, 9.161, 2.64129, 10.9353, 0.806315, 0.179434, 929.3, 0.0],
-  [192, -4.7534, -3.7821, 4.991219, 9.3984, 2.64651, 10.9941, 0.80519, 0.17887, 918.0, 0.0],
-  [194, -4.9073, -3.8136, 4.934207, 9.6054, 2.642, 10.9962, 0.806669, 0.177153, 923.3, 0.0],
-  [198, -5.1363, -3.7349, 4.769272, 9.9355, 2.59799, 10.8185, 0.807792, 0.174464, 919.8, 0.0],
-  [204, -5.3272, -3.293, 4.312341, 10.2443, 2.44422, 10.1482, 0.819087, 0.166265, 939.6, 0.0],
-  [210, -5.6709, -2.9415, 3.956215, 10.6861, 2.39013, 9.5734, 0.82641, 0.156981, 934.0, 0.0],
-  [216, -6.0175, -2.8658, 3.526787, 11.1146, 2.2619, 9.3569, 0.842888, 0.144455, 941.3, 0.0],
-  [222, -6.43, -2.995, 3.050848, 11.5088, 2.29388, 9.49166, 0.842049, 0.143488, 909.04, 0.002087],
-  [228, -6.4445, -2.9813, 2.500383, 11.38529, 2.24855, 9.51614, 0.840247, 0.137685, 899.68, 0.004174],
-  [234, -6.0817137, -2.772827, 2.0697893, 10.897897, 1.8797, 9.3928393, 0.8343583, 0.113761, 899.14, 0.00242],
-  [240, -5.4929366, -2.4484078, 1.6643054, 10.0392112, 1.51601, 9.341103, 0.8168124, 0.089126, 898.6, 0.0],
-  [246, -4.8442237, -2.1855833, 1.3096456, 8.9785896, 1.36729, 9.4218615, 0.7853966, 0.078679, 874.17, -0.001309],
-  [252, -4.0626509, -2.0222717, 0.8646748, 7.8148701, 1.22115, 9.4338821, 0.7540718, 0.066118, 864.34, -0.001952],
-  [258, -3.2279605, -1.9678664, 0.4376046, 6.6854564, 0.96565, 9.2980146, 0.7220746, 0.039939, 863.73, 0.007172],
-  [264, -2.407424, -1.8233243, 0.0247104, 5.6413687, 0.71514, 8.8057295, 0.6946364, 0.01508, 881.32, 0.016296],
-  [270, -1.8339718, -1.6399192, -0.3280987, 4.9039851, 0.66953, 8.0266115, 0.6713233, 0.008635, 884.08, 0.008362],
-  [276, -1.5741, -1.3275, -0.742384, 4.45814, 0.65813, 7.24915, 0.648927, 0.005356, 875.43, -0.001384],
-  [282, -1.4772, -0.7819, -1.423592, 4.13506, 0.56382, 6.4886, 0.630883, -0.004841, 869.2, -0.00457],
-  [286, -1.5263, -0.3603, -1.802911, 4.0616, 0.54382, 5.92679, 0.616491, -0.005598, 864.61, -0.005773],
-  [288, -1.5645, -0.1838, -1.990828, 4.04451, 0.54085, 5.68389, 0.609672, -0.006647, 863.94, -0.005943],
-  [290, -1.6048, -0.0507, -2.17881, 4.02209, 0.53223, 5.46867, 0.602257, -0.01049, 863.92, -0.005527],
-  [294, -1.6767, 0.0284, -2.588587, 3.93962, 0.48284, 5.18001, 0.602855, -0.023172, 860.02, -0.003103],
-  [298, -1.9697, -0.0235, -3.019615, 4.14069, 0.41431, 5.05613, 0.587377, -0.032005, 857.26, -0.000562],
-  [300, -2.0869, -0.0947, -3.318119, 4.2333, 0.3942, 5.096, 0.589952, -0.031126, 808.4, 0.0],
-  [302, -2.1786, -0.138, -3.616456, 4.32065, 0.38575, 5.14915, 0.580859, -0.0319, 823.22, 0.000165],
-  [306, -2.229, -0.133, -4.113373, 4.37065, 0.3908, 5.24159, 0.570435, -0.02975, 854.37, 0.000421],
-  [308, -2.1868, -0.1622, -4.377988, 4.32698, 0.3997, 5.34216, 0.57115, -0.026897, 872.73, 0.000507],
-  [312, -2.0471, -0.2891, -4.781464, 4.18807, 0.41601, 5.58515, 0.566516, -0.022726, 883.44, 0.000579],
-  [318, -1.6509, -0.601, -5.317644, 3.83989, 0.41218, 6.06759, 0.564674, -0.020534, 912.81, 0.000564],
-  [324, -1.1186, -0.7257, -5.790017, 3.37377, 0.44853, 6.37731, 0.560269, -0.015451, 933.28, 0.000526],
-  [330, -0.6496, -0.5645, -6.121707, 2.9296, 0.44187, 6.34583, 0.559962, -0.012524, 957.39, 0.000251],
-  [336, -0.282, -0.2823, -6.297576, 2.6276, 0.43546, 6.1745, 0.555603, -0.012571, 974.0, 0.0],
-  [348, 0.0, 0.0, -6.29563, 2.5884, 0.41513, 6.004, 0.561404, -0.017215, 976.4, 0.0],
-  [360, 0.0, 0.0, -6.29563, 2.5884, 0.41513, 6.004, 0.561404, -0.017215, 976.4, 0.0]
+  [0, 2.5884, 0.41513, 6.004, 0.561404, -0.017215, 976.4, 0.0],
+  [24, 2.5884, 0.41513, 6.004, 0.561404, -0.017215, 976.4, 0.0],
+  [36, 2.623574, 0.415862, 6.033869, 0.561623, -0.018371, 973.919977, 6.5e-05],
+  [48, 2.667768, 0.392967, 5.964453, 0.559947, -0.024475, 977.120815, -0.001814],
+  [60, 2.897909, 0.421049, 6.011342, 0.563639, -0.019748, 970.652007, 0.000109],
+  [72, 3.251117, 0.426831, 6.045323, 0.572902, -0.017216, 968.493269, 0.000477],
+  [84, 3.868659, 0.527681, 6.101479, 0.601612, -0.000855, 956.816837, 9.6e-05],
+  [96, 4.66622613, 0.730892, 5.97279989, 0.666497, 0.030615, 922.259373, 0.009189],
+  [108, 5.810118, 0.784844, 5.485772, 0.788618, 0.036946, 919.887431, 8.2e-05],
+  [120, 7.001962, 0.988841, 4.53267, 0.921983, 0.063113, 896.851149, 0.000215],
+  [126, 7.428876, 1.175297, 3.891179, 0.972587, 0.08623, 892.586446, -0.005252],
+  [132, 7.540531, 1.369118, 3.347638, 1.014161, 0.110299, 894.129767, -0.011028],
+  [138, 7.381042, 1.576023, 3.228946, 1.024487, 0.126785, 899.160713, -0.010249],
+  [144, 7.072205, 1.888692, 3.654654, 1.004041, 0.149001, 908.694988, -0.008135],
+  [148, 6.797162, 2.0388, 4.21279, 0.979891, 0.15617, 931.909393, -0.004666],
+  [150, 6.676105, 2.09931, 4.547094, 0.963853, 0.16021, 939.317615, -0.002104],
+  [156, 6.321762, 2.246758, 5.684161, 0.910504, 0.165575, 957.30889, 0.002901],
+  [162, 5.912879, 2.266331, 6.73714, 0.859513, 0.16915, 988.818439, 0.000464],
+  [168, 5.913192, 2.333803, 7.852735, 0.811308, 0.176417, 989.40209, -0.001972],
+  [174, 6.326722, 2.435147, 9.172905, 0.778019, 0.176932, 969.653434, -0.00104],
+  [180, 7.042686, 2.56396, 10.426187, 0.751044, 0.179972, 940.2, 0.0],
+  [186, 7.790972, 2.623286, 11.255106, 0.734952, 0.1793, 936.704419, 0.000177],
+  [190, 8.285464, 2.642615, 11.57139, 0.732145, 0.178669, 936.463376, 0.000237],
+  [192, 8.516079, 2.647941, 11.646508, 0.731108, 0.178044, 925.639514, 0.000245],
+  [194, 8.733728, 2.643374, 11.65897, 0.733335, 0.176388, 930.373624, 0.000235],
+  [198, 9.128765, 2.59897, 11.484337, 0.737632, 0.174051, 923.619757, 0.000166],
+  [204, 9.574908, 2.44422, 10.782058, 0.755145, 0.166265, 939.6, 0.0],
+  [210, 10.074131, 2.386596, 10.153314, 0.767186, 0.156994, 944.245983, -0.000382],
+  [216, 10.511791, 2.25536, 9.9011, 0.786261, 0.144527, 961.791966, -0.000685],
+  [222, 10.945992, 2.361329, 10.040019, 0.78733, 0.148773, 915.625096, 0.005602],
+  [228, 10.9032704, 2.389987, 10.01174345, 0.790737, 0.148139, 892.303418, 0.011896],
+  [234, 10.495323, 1.947827, 9.800995, 0.791464, 0.119143, 897.109846, 0.00694],
+  [240, 9.784685, 1.510827, 9.575021, 0.78861, 0.089436, 903.171084, 0.00015],
+  [246, 8.87439166, 1.394643, 9.45456071, 0.776672, 0.081448, 871.993784, -0.003419],
+  [252, 7.80417242, 1.28104, 9.34602461, 0.758199, 0.071346, 855.416484, -0.005155],
+  [258, 6.84371559, 1.028186, 9.20003677, 0.736477, 0.04625, 867.902019, 0.008132],
+  [264, 5.902101, 0.780321, 8.755711, 0.71305, 0.022474, 898.961121, 0.021418],
+  [270, 4.935356, 0.746698, 8.055637, 0.6716, 0.017322, 884.113897, 0.00941],
+  [276, 4.237993, 0.747283, 7.333622, 0.62721, 0.015337, 858.484863, -0.007321],
+  [282, 3.844093, 0.619617, 6.574678, 0.597185, 0.003807, 855.501274, -0.019504],
+  [286, 3.727481, 0.567529, 6.030814, 0.572162, 0.001238, 853.315896, -0.025945],
+  [288, 3.68496, 0.555355, 5.805139, 0.559103, -0.000791, 853.509676, -0.026963],
+  [290, 3.641771, 0.541522, 5.610679, 0.545823, -0.005885, 854.919292, -0.024778],
+  [294, 3.551258, 0.482987, 5.360526, 0.53977, -0.021942, 856.552247, -0.012182],
+  [298, 3.797956, 0.408839, 5.269325, 0.527785, -0.033501, 858.870204, 0.000532],
+  [300, 3.926585, 0.387925, 5.313117, 0.535569, -0.033064, 810.871072, 0.002863],
+  [302, 4.078824, 0.383147, 5.354259, 0.535608, -0.033286, 824.965626, 0.002975],
+  [306, 4.344342, 0.409311, 5.373734, 0.553875, -0.02796, 851.944313, 0.002871],
+  [308, 4.40778, 0.430146, 5.430402, 0.568864, -0.023312, 867.946615, 0.002697],
+  [312, 4.391779, 0.459308, 5.615384, 0.581368, -0.017207, 876.117555, 0.002197],
+  [318, 3.935775, 0.437896, 6.075831, 0.571332, -0.017507, 907.14679, 0.001084],
+  [324, 3.379524, 0.456665, 6.363038, 0.560471, -0.014924, 931.47071, -0.000431],
+  [330, 3.037033, 0.450778, 6.394901, 0.568738, -0.012004, 967.44489, -0.003198],
+  [336, 2.782193, 0.445142, 6.314049, 0.564591, -0.012059, 993.724387, -0.005144],
+  [348, 2.5884, 0.41513, 6.004, 0.561404, -0.017215, 976.4, 0.0],
+  [360, 2.5884, 0.41513, 6.004, 0.561404, -0.017215, 976.4, 0.0]
+]
+
+// Inverse dynamics fit to the measured chassis bearings and the fixed
+// world. Each cubic control (X, Z, unwrapped yaw) is 0.2 s apart.
+// Front axle scrub, yaw acceleration, tire force and forward travel
+// constrain the path through the two arcs and the final braking zone.
+const route = [
+  [0, 0, -0.012445],
+  [0, 0, -0.012445],
+  [0, 0, -0.012445],
+  [0, 0, -0.012445],
+  [0, 0, -0.012445],
+  [0, 0, -0.012445],
+  [0, 0, -0.012445],
+  [0, 0, -0.012445],
+  [-0.010581, 0.016229, -0.006981],
+  [-0.030194, 0.06891, 0.003318],
+  [-0.023127, 0.1183, -0.001839],
+  [-0.023698, 0.231997, -0.003301],
+  [-0.017363, 0.405225, -0.009716],
+  [-0.015407, 0.669037, -0.016855],
+  [-0.015169, 1.010007, -0.02727],
+  [-0.03036, 1.416387, -0.036485],
+  [-0.052959, 1.8516, -0.044355],
+  [-0.079175, 2.278204, -0.046866],
+  [-0.103207, 2.668737, -0.046896],
+  [-0.132335, 3.007059, -0.042515],
+  [-0.168518, 3.291917, -0.022975],
+  [-0.210901, 3.523304, 0.021517],
+  [-0.305693, 3.639214, 0.098416],
+  [-0.45061, 3.769623, 0.214103],
+  [-0.613666, 3.983793, 0.369993],
+  [-0.767669, 4.279107, 0.566373],
+  [-0.879843, 4.673238, 0.802107],
+  [-0.893313, 5.152288, 1.075773],
+  [-0.742154, 5.679875, 1.393784],
+  [-0.354628, 6.190875, 1.777042],
+  [0.270543, 6.567808, 2.196391],
+  [1.033663, 6.684588, 2.60281],
+  [1.788118, 6.487407, 2.983453],
+  [2.403887, 6.010328, 3.340742],
+  [2.788537, 5.330074, 3.659965],
+  [2.888185, 4.543646, 3.938057],
+  [2.689428, 3.714477, 4.193087],
+  [2.215103, 2.941361, 4.4455],
+  [1.574569, 2.376316, 4.674702],
+  [0.932795, 2.095782, 4.833501],
+  [0.34277, 2.068109, 4.900644],
+  [-0.201867, 2.289059, 4.815731],
+  [-0.816131, 2.708475, 4.552944],
+  [-1.589675, 3.067449, 4.198483],
+  [-2.467875, 3.143906, 3.844156],
+  [-3.339209, 2.957867, 3.477282],
+  [-4.138297, 2.504945, 3.087087],
+  [-4.728984, 1.847713, 2.654744],
+  [-5.019642, 1.088986, 2.264336],
+  [-5.034104, 0.378745, 1.936152],
+  [-4.826251, -0.207802, 1.637782],
+  [-4.399599, -0.702509, 1.367584],
+  [-3.762587, -1.082259, 1.047573],
+  [-2.966278, -1.244107, 0.70193],
+  [-2.139748, -1.121906, 0.356886],
+  [-1.413846, -0.728331, 0.026928],
+  [-0.906025, -0.126545, -0.251199],
+  [-0.684648, 0.590607, -0.53804],
+  [-0.698686, 1.316334, -1.035736],
+  [-1.020809, 1.920743, -1.565048],
+  [-1.574091, 2.272406, -2.057031],
+  [-2.210555, 2.291721, -2.57141],
+  [-2.784878, 1.978019, -3.111958],
+  [-3.137088, 1.395307, -3.654474],
+  [-3.175792, 0.689223, -4.19636],
+  [-2.875494, -0.00712, -4.724572],
+  [-2.25249, -0.506706, -5.205257],
+  [-1.469365, -0.746695, -5.625853],
+  [-0.757293, -0.678632, -5.957011],
+  [-0.25409, -0.486382, -6.187996],
+  [-0.001502, -0.111753, -6.310876],
+  [0, 0, -6.29563],
+  [0, 0, -6.29563],
+  [0, 0, -6.29563],
+  [0, 0, -6.29563],
+  [0, 0, -6.29563]
 ]
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v))
 const mix=(a,b,t)=>a+(b-a)*t
 const {cos,sin}=Math
-const step=0.1
 const duration=15
 
 // Uneven pose keys use derivatives in source frames. The vehicle and all
@@ -94,60 +172,136 @@ function envelope(keys,f){
   return keys[keys.length-1]
 }
 
-const skid=[0,0,14,0,22,.82,32,1,75,.96,112,.9,140,.86,160,1,177,.85,198,.56,217,.57,242,.72,260,.52,280,.37,296,.48,313,.28,334,0]
-const steering=[0,0.0,78,0.0,84,0.02992,96,0.23215,108,0.3223,109,0.325,120,0.249,132,0.405,145,-0.105,163,-0.29,187,-0.095,198,0.16,216,0.30169,228,-0.23102,240,-0.1386,247,-0.37,260,-0.42,264,-0.36296,276,-0.07035,288,0.09838,301,0.23,316,0.075,328,0.0]
 const beam=[0,0,4,.07,5,.26,8,.32,11,.86,18,1,74,.97,112,.77,135,.49,162,.28,216,.26,243,.38,274,.23,310,.34,337,.29,345,.023,349,0,360,0]
 const tail=[0,0,13,.08,30,.33,115,.46,140,.54,159,1,172,.98,198,.65,209,.89,225,.48,252,.34,274,.35,285,.82,294,1,302,1,316,.77,328,.42,341,0]
-const knots=Array.from({length:151},(_,k)=>{
-  const f=k*24*step
-  const [,x,z,yaw]=sample(f<=26.401?0:f>=345.599?360:f)
-  return [x,z,yaw,envelope(skid,f)]
-})
-const knot=i=>knots[clamp(i,0,knots.length-1)]
-function pose(t){
-  const s=clamp(t,0,duration)/step,i=Math.floor(s),h=s-i
-  const a=knot(i-1),b=knot(i),c=knot(i+1),d=knot(i+2)
-  return b.map((v,k)=>v+.5*h*(c[k]-a[k]+h*(2*a[k]-5*v+4*c[k]-d[k]+h*(3*(v-c[k])+d[k]-a[k]))))
+// Uniform cubic B-spline. Its first two derivatives are continuous across
+// knots. The GPU reconstructs this same curve for skids and spray.
+function curve(points,q){
+  const i=Math.floor(q),u=q-i
+  const at=j=>points[clamp(j,0,points.length-1)]
+  const a=at(i-1),b=at(i),c=at(i+1),d=at(i+2)
+  return b.map((v,j)=>(a[j]+4*v+c[j]+u*(3*(c[j]-a[j])+u*(3*(a[j]-2*v+c[j])+u*(3*(v-c[j])+d[j]-a[j]))))/6)
 }
 
-// Integrate each axle end's travel along its own wheel plane. The rear
-// tires can spin under power while the front wheels are still stationary.
-const hz=120
-const phases=[[0,0,0,0]]
-let prev=pose(0)
+const radius=.348,halfTrack=.982,axle=1.64
+const hz=240,dt=1/hz
+const knots=Array.from({length:151},(_,i)=>curve(route,i/2))
+const sampleAt=t=>curve(knots,10*t)
+function motionAt(t){
+  const [x,z,a]=sampleAt(t)
+  const [bx,bz,ba]=sampleAt(t-.01),[cx,cz,ca]=sampleAt(t+.01)
+  const vx=(cx-bx)*50,vz=(cz-bz)*50
+  const ax=(cx-2*x+bx)*10000,az=(cz-2*z+bz)*10000
+  const rate=(ca-ba)*50,alpha=(ca-2*a+ba)*10000
+  const forward=vx*sin(a)+vz*cos(a),side=vx*cos(a)-vz*sin(a)
+  return {forward,side,rate,alpha,longitudinal:ax*sin(a)+az*cos(a),lateral:ax*cos(a)-az*sin(a)}
+}
+
+// Estimate the road-wheel heading at the front contact patch. During a
+// slide the front axle travels across the chassis heading. Catch that
+// motion at the rack while the powered rear sweeps in the opposite arc.
+const rackKnots=[]
+let rackAngle=0
+for(let i=0;i<knots.length;i++){
+  const {forward,side,rate,alpha,lateral}=motionAt(i/10+.064)
+  const front=side+axle*rate,rear=side-axle*rate
+  const catchAngle=.095*Math.tanh(rear*.6)*Math.exp(-front*front)
+  const angle=Math.atan2(front,Math.max(.55,forward))+.045*alpha+.01*lateral+catchAngle
+  const lock=.425-.138*clamp((Math.abs(rate)-1.9)/.58,0,1)
+  const request=lock*Math.tanh(angle/lock)*clamp(Math.hypot(forward,side)/.42,0,1)
+  rackAngle+=clamp(.69*(request-rackAngle),-.158,.158)
+  if(Math.abs(rackAngle)<.0001)rackAngle=0
+  // The two steering arms meet on the rear axle line (Ackermann).
+  rackKnots.push([1,-1].map(sign=>Math.atan2(sin(rackAngle),cos(rackAngle)-sign*halfTrack*sin(rackAngle)/(2*axle))))
+}
+
+// Pedal and clutch input. Rear rotation follows the balance of drive,
+// brake and the longitudinal component of the combined tire friction.
+const power=[0,0,13,0,17,1,40,1,87,.96,108,.92,129,.89,156,.99,176,.9,190,.74,204,.87,226,.91,245,.84,269,.7,288,.73,308,.65,319,.4,331,0]
+const mass=1120,gravity=9.81,mu=.84,cgHeight=.4,inertia=1.65
+const spin=[0,0,0,0],tread=[0,0],ride=[0,0,0],springRate=[0,0,0]
+const states=[[...spin,...ride]]
+const damping=.75
+let heat=0
+knots[0].push(0)
 for(let i=1;i<=duration*hz;i++){
-  const next=pose(i/hz),mid=(prev[2]+next[2])*.5,turn=next[2]-prev[2]
-  const dx=next[0]-prev[0],dz=next[1]-prev[1]
-  const side=cos(mid)*dx-sin(mid)*dz,forward=sin(mid)*dx+cos(mid)*dz
-  const steer=envelope(steering,24*(i-.5)/hz)
-  const burn=13.5*clamp((prev[3]+next[3])*.5,0,1)/hz
-  phases.push(phases[i-1].map((angle,wheel)=>{
-    const along=forward-turn*(wheel%2?-.982:.982)
-    const travel=wheel<2 ? along*cos(steer)+(side+1.64*turn)*sin(steer) : along+burn
-    return angle+travel/.348
-  }))
-  prev=next
+  const time=(i-.5)*dt,frame=24*time
+  const {forward,side,rate,longitudinal,lateral}=motionAt(time)
+  const steer=curve(rackKnots,10*time)
+  const throttle=envelope(power,frame)
+  const front=side+axle*rate,rear=side-axle*rate
+  const mean=(tread[0]+tread[1])*.5
+  const braking=clamp(-longitudinal/7,0,1)*(1-throttle)
+  let watts=0
+  for(let j=0;j<2;j++){
+    const sign=j===0?1:-1
+    const along=forward-sign*halfTrack*rate
+    spin[j]+=(along*cos(steer[j])+front*sin(steer[j]))*dt/radius
+    // Weight transfer changes traction at each driven contact. Resolve
+    // the force along the slip vector, softening near rolling contact.
+    const load=mass*.25*(gravity+cgHeight*(longitudinal/axle-sign*lateral/halfTrack))
+    const slip=tread[j]-along
+    const force=mu*load/Math.hypot(slip,rear,.78)
+    const drive=throttle*1130*(1-(tread[j]/32)**2)
+    const drag=braking*115*Math.tanh(tread[j]/.5)
+    const diff=(mean-tread[j])*56*throttle
+    const torque=drive+diff-drag-radius*slip*force
+    const next=Math.max(0,tread[j]+dt*torque*radius/inertia)
+    spin[j+2]+=.5*(next+tread[j])*dt/radius
+    tread[j]=next
+    watts+=force*(slip*slip+rear*rear)
+  }
+  heat+=(1-Math.exp(-dt/.044))*(clamp(watts/65500,0,1)-heat)
+  if(i%(hz/10)===0)knots[i/(hz/10)].push(heat<.0001?0:heat)
+
+  // Sprung shell about hub height. Pitch is nose-up, roll lifts the
+  // positive X sill. The bump stops limit combined travel at each arch.
+  const squat=throttle*heat*clamp(1-Math.abs(forward)/2.3,0,1)
+  const pitch=.00127*longitudinal+.0031*squat
+  const roll=.00255*lateral
+  const heave=-.002*squat-.00014*(side*side+forward*forward)
+  const travel=1.64*Math.abs(pitch)+halfTrack*Math.abs(roll)+Math.abs(heave)
+  const bound=Math.min(1,.018/Math.max(.00001,travel))
+  const target=[pitch*bound,roll*bound,heave*bound]
+  for(let j=0;j<3;j++){
+    const freq=j===1?13:j===0?15:19
+    springRate[j]+=dt*freq*(freq*(target[j]-ride[j])-2*damping*springRate[j])
+    ride[j]+=dt*springRate[j]
+  }
+  states.push([...spin,...ride])
 }
 
 export function redlineMotion(time){
   const t=clamp(time,0,duration),frame=t*24
-  const [x,z,yaw,slip]=pose(t)
-  const [,,,,ex,ey,ez,pan,tilt,f,bank]=sample(frame)
+  const [x,z,yaw,slip]=sampleAt(t)
+  const [,ex,ey,ez,pan,tilt,f,bank]=sample(frame)
   const camera=[x+ex,ey,z+ez]
   const target=[camera[0]-sin(pan)*cos(tilt),ey-sin(tilt),camera[2]-cos(pan)*cos(tilt)]
-  const h=t*hz,k=Math.min(phases.length-2,Math.floor(h))
-  const wheelSpin=phases[k].map((a,i)=>mix(a,phases[k+1][i],h-k))
-  const track=new Float32Array(96*4),tick=Math.floor(t*10)
-  for(let i=0;i<96;i++)track.set(knot(tick+2-i),4*i)
+  const h=t*hz,k=Math.min(states.length-2,Math.floor(h))
+  const state=states[k].map((a,i)=>mix(a,states[k+1][i],h-k))
+  const wheelSpin=state.slice(0,4),suspension=state.slice(4)
+  const wheelSteer=curve(rackKnots,t*10)
+  const track=new Float32Array(96*4),rack=new Float32Array(96*2),tick=Math.floor(t*10)
+  for(let i=0;i<96;i++){
+    const j=clamp(tick+2-i,0,knots.length-1)
+    track.set(knots[j],4*i)
+    rack.set(rackKnots[j],2*i)
+  }
   return {camera,target,lens:f/352,center:[.5,.5],car:[x,0,z],yaw,pan,tilt,bank,
-    steer:envelope(steering,frame),wheelSpin,spin:(wheelSpin[2]+wheelSpin[3])*.5,
+    steer:(wheelSteer[0]+wheelSteer[1])*.5,wheelSteer,rack,suspension,wheelSpin,spin:(wheelSpin[2]+wheelSpin[3])*.5,
     slip:clamp(slip,0,1),lamp:envelope(beam,frame),brake:envelope(tail,frame),
-    shotTime:t,directed:true,track}
+    shotTime:t,directed:true,track,trackSpline:'uniform-cubic'}
+}
+
+export function axleToWorld(m,[x,y,z]){
+  const c=cos(m.yaw),s=sin(m.yaw)
+  return [m.car[0]+c*x+s*z,m.car[1]+y,m.car[2]-s*x+c*z]
 }
 
 export function carToWorld(m,[x,y,z]){
-  const c=cos(m.yaw),s=sin(m.yaw)
-  return [m.car[0]+c*x+s*z,m.car[1]+y,m.car[2]-s*x+c*z]
+  const [pitch,roll,heave]=m.suspension
+  const h=y-.348,up=h*cos(pitch)+z*sin(pitch)
+  return axleToWorld(m,[x*cos(roll)-up*sin(roll),.348+heave+x*sin(roll)+up*cos(roll),z*cos(pitch)-h*sin(pitch)])
 }
 
 export function project(m,[x,y,z]){
@@ -163,11 +317,15 @@ export function project(m,[x,y,z]){
 }
 
 export function installMotion(gl,u,m){
+  if(u.sampleOffset)gl.uniform2f(u.sampleOffset,m.sampleX||0,m.sampleY||0)
   if(u.eye)gl.uniform3fv(u.eye,m.camera)
   if(u.viewAngles)gl.uniform3f(u.viewAngles,m.pan,m.tilt,m.bank)
   if(u.focal)gl.uniform1f(u.focal,m.lens)
   if(u.directed)gl.uniform1i(u.directed,m.directed?1:0)
   if(u.car)gl.uniform3fv(u.car,m.car)
+  if(u.suspension)gl.uniform3fv(u.suspension,m.suspension)
+  if(u.wheelSteer)gl.uniform2fv(u.wheelSteer,m.wheelSteer)
+  if(u['rack[0]'])gl.uniform2fv(u['rack[0]'],m.rack)
   if(u.wheelSpin)gl.uniform4fv(u.wheelSpin,m.wheelSpin)
   if(u['track[0]'])gl.uniform4fv(u['track[0]'],m.track)
   for(const name of ['yaw','steer','spin','slip','lamp','brake','shotTime'])
@@ -175,28 +333,45 @@ export function installMotion(gl,u,m){
 }
 
 export const motionGLSL=`
+uniform vec2 sampleOffset;
 uniform vec3 car,eye;
 uniform vec3 viewAngles;
 uniform float yaw,steer,spin,slip,lamp,brake,shotTime,focal;
 uniform vec4 wheelSpin,track[96];
+uniform vec3 suspension;
+uniform vec2 wheelSteer,rack[96];
 uniform int directed;
-mat3 carBasis(){
+mat3 axleBasis(){
  float c=cos(yaw),s=sin(yaw);
  return mat3(c,0.,-s, 0.,1.,0., s,0.,c);
 }
-vec3 carToWorld(vec3 p){return car+carBasis()*p;}
-vec3 worldToCar(vec3 p){return (p-car)*carBasis();}
+vec3 axleToWorld(vec3 p){return car+axleBasis()*p;}
+vec3 worldToAxle(vec3 p){return (p-car)*axleBasis();}
+mat3 carBasis(){
+ float c=cos(suspension.x),s=sin(suspension.x),r=cos(suspension.y),t=sin(suspension.y);
+ return axleBasis()*mat3(r,t,0., -t*c,r*c,-s, -t*s,r*s,c);
+}
+vec3 rideCenter(){return car+vec3(0.,.348+suspension.z,0.);}
+vec3 carToWorld(vec3 p){return rideCenter()+carBasis()*(p-vec3(0.,.348,0.));}
+vec3 worldToCar(vec3 p){return (p-rideCenter())*carBasis()+vec3(0.,.348,0.);}
+vec2 frontSteer(float ageSeconds){
+ float q=10.*max(0.,shotTime-clamp(ageSeconds,0.,9.1));
+ float h=fract(q);
+ int i=clamp(2+int(floor(10.*shotTime))-int(floor(q)),2,93);
+ vec2 a=rack[i+1],b=rack[i],c=rack[i-1],d=rack[i-2];
+ return (a+4.*b+c+h*(3.*(c-a)+h*(3.*(a-2.*b+c)+h*(3.*(b-c)+d-a))))/6.;
+}
 vec4 history(float ageSeconds){
  float q=10.*max(0.,shotTime-clamp(ageSeconds,0.,9.1));
  float h=fract(q);
  int i=clamp(2+int(floor(10.*shotTime))-int(floor(q)),2,93);
  vec4 a=track[i+1],b=track[i],c=track[i-1],d=track[i-2];
- vec4 v=b+.5*h*(c-a+h*(2.*a-5.*b+4.*c-d+h*(3.*(b-c)+d-a)));
+ vec4 v=(a+4.*b+c+h*(3.*(c-a)+h*(3.*(a-2.*b+c)+h*(3.*(b-c)+d-a))))/6.;
  v.w=clamp(v.w,0.,1.);
  return v;
 }
 vec2 center(){
- return vec2(.5,directed==1?.5:mix(.5,.66,tall()));
+ return sampleOffset+vec2(.5,directed==1?.5:mix(.5,.66,tall()));
 }
 // Rotate both the camera arm and incoming view direction about the car.
 // Zero user input preserves the fitted eye and chief ray.

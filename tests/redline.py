@@ -88,7 +88,9 @@ def bounds(mask):
 
 def geometry(s, f, ids, ref, paths):
     skin,material,part = ids.transpose(2,0,1)
-    require(skin.max()==1 and material.max()<=9 and part.max()<=17
+    # 10–13 are the actual gasket, hardware, duct lining and cavity meshes.
+    # Keep the center-lock mask for hub observations exclusive to finish 9.
+    require(skin.max()==1 and material.max()<=13 and part.max()<=17
             and np.array_equal(skin,material>0) and np.array_equal(skin,part>0),
             f'Invalid component or channel order at frame {f}')
     for c,x,y,d,row in ref.wheels.get(f,[]):
@@ -158,7 +160,17 @@ def contact_history(s,motion,frames):
             track = np.asarray(later['track']).reshape(96,4)
             i = 2+math.floor(10*later['shotTime'])-math.floor(q)
             a,b,c,d = track[i+1:i-3:-1]
-            past = b+.5*h*(c-a+h*(2*a-5*b+4*c-d+h*(3*(b-c)+d-a)))
+            # Older captures store points on the path. The revised fit uses
+            # uniform cubic B-spline controls to keep acceleration continuous.
+            # Evaluate the basis independently of the shader's polynomial.
+            spline = later.get('trackSpline', 'catmull-rom')
+            require(spline in ('catmull-rom', 'uniform-cubic'), 'Unknown contact spline')
+            if spline == 'uniform-cubic':
+                old = 1-h
+                past = (old**3*a + (1+3*old+3*old**2-3*old**3)*b
+                        + (1+3*h+3*h**2-3*h**3)*c + h**3*d)/6
+            else:
+                past = b+.5*h*(c-a+h*(2*a-5*b+4*c-d+h*(3*(b-c)+d-a)))
             for side in (-1,1):
                 original = rear(now['car'][0],now['car'][2],now['yaw'],side)
                 delta = np.linalg.norm(original-rear(*past[:3],side))
@@ -292,11 +304,11 @@ def private_marks(path):
 
 
 MANUAL = {
-    'models':'Shaded nose, wing ends, openings and internal seams at multiple angles',
+    'models':'Inspect hood and engine openings, panel returns, seams, fasteners and wing ends in shaded, clay and orbit views',
     'effects':'Smoke depth order, spray birth and fade, glare and wet streak breakup',
-    'physics':'Projected drift arc radii, ground penetration, stationary marks and spray separation',
+    'physics':'Check vehicle heading, countersteer, inside and outside wheel travel, suspension, arc radii, contact, stationary marks and spray by direct seek and continuous playback',
     'camera':'Horizon, vanishing directions, parallax, framing and orbit during replay',
-    'lighting':'Highlight clipping, flicker, hue, reflection alignment and texture at speed',
+    'lighting':'Inspect lacquer, flake scale, clearcoat, dark and bright reflections during orbit, highlight clipping, hue and texture stability at speed',
     'sound':'Listen for attack, squeal, passing rush, impact and final decay in sync',
 }
 

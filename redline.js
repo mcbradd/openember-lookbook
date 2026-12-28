@@ -1,8 +1,8 @@
 import {createSpace} from './space.js?v=8'
-import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=2'
-import {carLayer, roofContacts} from './redline-car.js?v=2'
-import {fxLayers} from './redline-fx.js?v=2'
-import {createExposure} from './redline-post.js?v=1'
+import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=3'
+import {carLayer, roofContacts} from './redline-car.js?v=3'
+import {fxLayers} from './redline-fx.js?v=3'
+import {createExposure} from './redline-post.js?v=2'
 
 // World coordinates are metres. The garage and the motorway are deliberately
 // oblique to each other. All cameras, including the one below the road, use
@@ -222,15 +222,17 @@ vec3 traffic(vec3 eye,vec3 dir,bool wet,float ripple){
    if(!wet&&abs(q.x)<1.14&&q.y<1.49-.31*smoothstep(.45,1.1,abs(q.x))&&q.y>0.){
       c+=vec3(.0045)+vec3(.018)*slit(q.y-1.25,.031,.064);
    }
-   q.x=abs(q.x)-.894;
-   q.y+=wet?.8:-1.;
+   float above=q.y;
+   q.x=abs(q.x)-.896;
+   q.y+=wet?.81:-.618;
    if(wet){
-     q.y*=.094;
+     q.y*=.093;
      q.x+=.174*ripple;
    }
-   float halo=exp(-dot(q,q)*3.85)+.112*exp(-dot(q,q)*.417);
-   float hi=exp(-dot(q,q)*28.);
-   c+=vec3(.98,.97,1.)*(3.88*hi+(wet?.13:.46)*halo);
+   float horizon=wet?smoothstep(.69,1.21,-above):1.;
+   float halo=exp(-dot(q,q)*3.85)+.154*exp(-dot(q,q)*.417);
+   float hi=exp(-dot(q,q)*21.);
+   c+=vec3(.98,.97,1.)*(4.42*hi+(wet?.14:.57)*halo)*horizon;
  }
  return c;
 }
@@ -355,21 +357,34 @@ vec3 wetNeon(vec3 pos,vec3 dir,float fleck,float variation){
  if(p.x< -32.8||p.x>25.)return vec3(0.);
  // Broken pools extend toward the eye along the axis of the specular
  // lobe. Keep the gaps between adjacent fixtures visible in the water.
- p.y=-p.y+variation*.17;
- p.x+=fleck*.224;
+ p.y=-p.y+variation*.16;
+ p.x+=fleck*.18;
+ // A small cross-slope in the water sends the reflection toward the
+ // inside of the apron, most visibly in the far row of lamps.
+ p.x+=.44*(1.-smoothstep(-6.76,-3.85,p.x));
  vec2 tubeDistance=tube(p);
  float floorLight=smoothstep(.72,1.84,pos.y);
  // The wet asphalt is brushed along the lane. A high eye sees the wider
  // longitudinal lobe, while a low eye catches the nearer narrow strips.
- float lum=exp(-sq(tubeDistance.y/(1.72-.74*floorLight)));
- float depth=1.-smoothstep(4.65,6.18,p.y+fleck*.82);
- float edge=exp(-sq(tubeDistance.x*7.2));
+ float centerHeight=3.02+.49*floorLight;
+ float lum=exp(-sq((p.y-centerHeight)/(.86+.28*floorLight)));
+ float depth=1.-smoothstep(3.86,5.48,p.y+fleck*.51);
+ float edge=exp(-sq(tubeDistance.x*9.1));
+ float narrow=1.-smoothstep(.46,.65,pos.y);
+ // Two breaks in the lower housing become visible at shallow angles
+ // when the water catches the light below the primary tube.
+ float crack=slit(p.x+3.32,.36,.16)+slit(p.x+4.81,.23,.32);
+ float shift=1.-smoothstep(-5.26,-4.41,p.x);
+ edge*=1.-narrow*clamp(crack+shift,0.,1.)*.99;
+ edge+=narrow*(.58*slit(p.x+2.74,.132,.156)+.74*slit(p.x+2.13,.26,.16));
  float front=smoothstep(-23.,-4.,p.x);
  float gain=bayLight(p.x)*(.35+energy);
- float near=.011+.042*front+1.26*smoothstep(-7.8,-3.8,p.x);
- float far=.92+.62*front;
- float spill=.049*exp(-tubeDistance.y*.81);
- return vec3(1.,.022,.044)*(edge*lum+spill)*gain*mix(near,far,floorLight)*depth;
+ float near=.007+.039*front+1.08*smoothstep(-7.8,-6.93,p.x);
+ near*=mix(1.,1.49,narrow);
+ float far=1.17+.61*front;
+ float spill=.026*exp(-tubeDistance.y*.93);
+ vec3 tint=mix(vec3(1.,.038,.069),vec3(1.,.009,.016),narrow);
+ return tint*(edge*lum+spill)*gain*mix(near,far,floorLight)*depth;
 }
 vec3 wetBridge(vec3 pos,vec3 dir,float grain){
  // Distant service lights have little parallax. The lamp under the flyover
@@ -428,11 +443,16 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  vec3 reflected=unfilm(texture(wet,ref).rgb)*.46;
  reflected+=.27*unfilm(texture(wet,ref+delta).rgb);
  reflected+=.27*unfilm(texture(wet,ref-delta).rgb);
- vec3 local=worldToCar(p);
- vec2 edge=abs(local.xz)-vec2(1.115,2.54);
- float contact=smoothstep(-.02,.38,max(edge.x,edge.y));
- float shadow=smoothstep(-.14,1.3,length(max(edge,vec2(0.))));
- float tire=length(abs(local.xz)-vec2(.982,1.64));
+ vec3 local=worldToAxle(p);
+ // The long undertray blocks most of the sky. Soften its shadow around
+ // the ends, then resolve the four narrower contact patches separately.
+ vec2 end=abs(local.xz)-vec2(.84,2.17);
+ float tray=length(max(end,vec2(0.)) * vec2(1.,.75))+min(max(end.x,end.y),0.)-.283;
+ float contact=smoothstep(-.02,.38,tray);
+ float shadow=smoothstep(-.14,1.3,max(0.,tray));
+ vec2 offset=local.xz-(2.*step(vec2(0.),local.xz)-1.)*vec2(.982,1.64);
+ if(local.z>0.)offset=turn(local.x>0.?wheelSteer.x:wheelSteer.y)*offset;
+ float tire=length(offset*vec2(1.,.61));
  float mask=mix(.008,1.,contact)*(.11+.89*shadow)*smoothstep(.085,.326,tire);
  float coat=(.035+.241*rim*rim)*(.24+.93*damp);
  vec3 c=vec3(.0022,.00192,.00262)*(.23+damp+.46*grit);
@@ -442,7 +462,9 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  float fleck=clamp(micro+.59*grain-.018,0.,2.8);
  float raised=1.-smoothstep(.53,1.07,eyePos.y);
  c+=wetLamps(eyePos,dir,mix(micro,fleck,.68*raised))*(.37+.72*pool);
- c+=wetNeon(eyePos,dir,roughness,wetSpot)*mix(micro,fleck,.81*raised)*(.12+1.11*pool);
+ float soaked=smoothstep(.45,.665,eyePos.y)*(1.-smoothstep(.75,1.09,eyePos.y));
+ float liquid=mix(mix(micro,fleck,.81*raised)*(.12+1.11*pool),.54+.45*wetSpot+.61*grain,soaked);
+ c+=wetNeon(eyePos,dir,roughness,wetSpot)*liquid;
  c+=wetBridge(eyePos,dir,micro);
  c+=traffic(eyePos,dir,true,roughness)*mix(.16,.67,micro);
  c+=vec3(.055,.053,.053)*paintLines(roadUV)*(.94+.72*grit)*smoothstep(.019,.042,-dir.y);
@@ -457,7 +479,12 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  // Diffuse light in vapor just above the pavement. Let the rubber tracks
  // break its reflection in the water during the overhead view.
  float air=smoothstep(2.16,7.,range)*smoothstep(.73,2.06,eyePos.y);
- c+=vec3(.042,.031,.035)*air*(.78+.41*damp);
+ // The broad lobe is reflected from damp pavement. Attenuate it under
+ // the chassis too, or it paints a milky edge right across the tires.
+ float bodyLight=smoothstep(-.096,.824,tray);
+ float wheelLight=smoothstep(.122,.518,tire);
+ float ambient=mix(.004,1.,bodyLight*wheelLight);
+ c+=vec3(.042,.031,.035)*air*(.78+.41*damp)*ambient;
  // Older, water-filled circular ruts in the drift apron. These are a
  // permanent road detail beneath the fresh four moving contact ribbons.
  vec2 rut=p.xz-vec2(-3.69,-1.54);
@@ -469,7 +496,7 @@ vec3 roadColor(sampler2D wet,vec3 p,vec3 eyePos,vec3 dir,vec2 uv){
  c*=1.-grooves*clamp((.24+.19*ripple+.71*shadowCut)*(.67+.63*damp),.085,.94);
  // Scattered light in the low layer is in front of both the older ruts
  // and the contact shadows. Only the road receives the reflected lobe.
- c+=vec3(.007,.0056,.0073)*air;
+ c+=vec3(.007,.0056,.0073)*air*(.079+.921*sqrt(ambient));
  return c;
 }
 `
@@ -580,15 +607,17 @@ export function createRedline(gl,field){
  return (time,x,y,pass,energy,controls={})=>{
    const {shot=-1,tap}=controls
    const directed=shot>=0
-   function sample(at,view){
+   function sample(at,view,sampleX=0,sampleY=0){
      motion=redlineMotion(directed?at:0)
      motion.directed=directed
+     motion.sampleX=sampleX
+     motion.sampleY=sampleY
      const clock=directed?motion.shotTime:time
      if(tap&&clock>=tap.time)motion.lamp=Math.max(motion.lamp,3*Math.exp(-5*(clock-tap.time)))
      render(clock,x,y,view,energy,controls)
    }
    if(pass!==0&&pass!==3)return sample(shot,pass)
-   expose(shot,at=>sample(at,0))
+   expose(shot,(at,sx,sy)=>sample(at,0,sx,sy))
    // Resolve the entire lit exposure before clipping the clay layer. The
    // right side therefore has exactly the same neighbours as pass zero.
    if(pass===3){

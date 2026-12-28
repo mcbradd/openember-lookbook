@@ -61,6 +61,10 @@ export function createExposure(gl){
  // scene draws for discrete GPUs on non-touch layouts. Other devices retain
  // all materials, depth-tested smoke, antialiasing and highlight diffusion.
  const multi=!matchMedia('(pointer:coarse)').matches&&/GeForce RTX|Radeon RX|Apple M[2-9]/i.test(renderer)
+ // Balanced positions in pixel units keep the optical center fixed. Resolve
+ // narrow headlamps, rolled seams and wheel spokes even on still frames.
+ const grid4=[[.375,.125],[-.125,.375],[-.375,-.125],[.125,-.375]]
+ const grid2=[[.25,.25],[-.25,-.25]]
  let width=0,height=0,hasSum=false
  function allocate(tex){
    gl.bindTexture(gl.TEXTURE_2D,tex)
@@ -83,11 +87,13 @@ export function createExposure(gl){
    const f=time*24
    const fast=multi&&((f>121&&f<171)||(f>244&&f<331))
    const close=fast&&f>=280&&f<=319
-   const count=fast?(close&&width*height<1700000?5:3):1
+   const pixels=width*height
+   const grid=multi&&!fast&&pixels<1700000?(pixels<480000?grid4:grid2):null
+   const count=fast?(close&&pixels<1700000?(pixels<480000?11:7):3):grid?.length||1
    // Sample the midpoint of each stratum. Ease the shutter open at the
    // beginning of each turn and close it before the return to the hero.
    const amount=Math.max(0,Math.min(1,(f<180?Math.min(f-121,171-f):Math.min(f-244,331-f))/9))
-   const shutter=amount*(close?1/48:1/76)
+   const shutter=fast?amount*(close?1/48:1/76):0
    if(count>1&&!hasSum){
      allocate(sum)
      gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
@@ -98,7 +104,9 @@ export function createExposure(gl){
    gl.bindTexture(gl.TEXTURE_2D,source)
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
    for(let i=0;i<count;i++){
-     draw(time+((i+.5)/count-.5)*shutter)
+     const at=time+((i+.5)/count-.5)*shutter
+     if(grid)draw(at,grid[i][0]/width,grid[i][1]/height)
+     else draw(at,0,0)
      gl.activeTexture(gl.TEXTURE0)
      gl.bindTexture(gl.TEXTURE_2D,source)
      gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,width,height)
