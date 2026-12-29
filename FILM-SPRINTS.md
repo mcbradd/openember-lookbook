@@ -71,7 +71,27 @@ The film owner receives the source revision, approved calibration directory, cut
 | M6 · first candidate | Salt Circuit uses 84 checked imports including the separately stored Pixal model. All three CPU geometry checks passed. The complete local player test passed twice, including a black frame at zero discharge intensity and visible emission at normal power. Six touch targets verified at 390 × 844. | Require live inspection of all six cuts. |
 | M5 · second verdict | 89aa5e3. Closed the visible forest boundary, restored clear lines of sight and supported both berries. The reviewer still found a duplicate fruit edge, torn strap, open sweater, wrist joins and buried rear toes. | Return the failing views to the character team. |
 | M6 · first verdict | 89aa5e3. All 447 indices played twice with exact stereo and the intended quiet tail. Discharge passed. The pilot shell, hose joins, studio sole gaps, estuary coverage and below-road camera excursions blocked the other five cuts. | Separate actor and terrain work with a common retest. |
-| M5–M7 | Require the work and live evidence above. | Open |
+| M5 · third verdict | [d844c0e](https://github.com/mcbradd/openember-lookbook/commit/d844c0e), forest_jury. All three cuts passed including the prior limb, strap, chin, toe and berry failures. All 67 responses matched. Two complete loops. The far collar and distant moss are simpler away from the staged camera. | Portfolio approved. Replaced the first thumbnail with the accepted frame 20. |
+| M6 · second verdict | d844c0e. The amended helmet, bank, seated robot and new dust shadow passed across the first five cuts. The repaired road and new low orbit revealed the buggy's cage ending in midair. | Hold for a side-view inspection of the chassis in Pursuit. |
+| M6–M7 | Require the work and live evidence above. | Open |
+
+### Measured effort through the first joint repair
+
+The first 1 h 47 min 16 s included 12 published commits through d844c0e, two rounds of plan review and five adaptations of preexisting scene code. No paid asset generation was used. These are marginal **time windows**, including overlapping work on later films and shared tools. For example, the Contour window includes work on the forest. The short interval before 89aa5e3 cannot be used as an estimate of the cost of a forest.
+
+| Work through commit | Elapsed mm:ss | Gross tokens | Excluding cached reads | Output |
+| --- | ---: | ---: | ---: | ---: |
+| Plan and failing tests · ff1ce16 | 10:30 | 8,990,423 | 376,173 | 36,996 |
+| Player and Still Water · 6dd8b7f | 12:32 | 20,775,321 | 421,632 | 75,957 |
+| Last Orders · c5dcb1a | 13:25 | 28,526,449 | 378,117 | 56,601 |
+| Contour · 65f2f12 | 41:27 | 73,709,445 | 1,289,047 | 147,978 |
+| Forest retest and Salt Circuit intake · 89aa5e3 | 04:34 | 15,421,287 | 86,371 | 16,419 |
+| Joint repairs · d844c0e | 24:48 | 43,335,731 | 834,678 | 94,592 |
+| Through d844c0e | 107:16 | 190,758,656 | 3,386,018 | 428,543 |
+
+Each session contributes a delta when its cumulative counter is recorded. A request spanning two commits falls in the later window. This snapshot precedes final verification. It already represents **11.16% gross, 15.57% excluding cached reads and 14.36% output** of the Redline inventory. The 1% target was missed. Only Still Water cleared its first portfolio verdict. This sample cannot establish one-shot reliability for new concepts.
+
+Use automation for replay and proof. The two most expensive windows both involved hidden surfaces and contacts that a front view failed to reveal. In the next production, hand the modeling team the reverse orbit and maximum deformation pose first. Run pose and timing sweeps locally and send only failing views to the specialist. Preserve one independent review record per decision rather than reloading the entire investigation. Charge the new film for all setup it needs, and keep recipe replay as a separate benchmark.
 
 ### Calibration ledger
 
