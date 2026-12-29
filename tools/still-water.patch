@@ -1,0 +1,219 @@
+--- a/scenes/still-water.js
++++ b/scenes/still-water.js
+@@ -19,7 +19,7 @@
+   basis.add(land,fog,cast);scene.add(water)
+   const orbitTarget=new T.Vector3()
+   let prior=-1, mode='final'
+-  function update({frame,shot,time,light,pass}) {
++  function update({frame,shot,time,light,pass,intensity=1}) {
+     const zoom=[.96235,1.002,1][shot],tx=[15.16,-1.07,0][shot],ty=[11.07,-.43,0][shot]
+     const ox=(480-tx)/zoom-480, oy=272-(272-ty)/zoom
+     const forward=new T.Vector3(0,Math.sin(pitch),Math.cos(pitch))
+@@ -33,14 +33,18 @@
+     }
+     cast.scale.setScalar(1/zoom);cast.position.set(ox,oy,-oy/Math.tan(pitch))
+     const code=['final','clay','mesh','ids','effects'].indexOf(pass)
++    scene.background.set(code===4?0x1a1a1a:0xf3eddf)
++    fog.visible=intensity>0
+     for(const [i,waves] of waveSets.entries()){
+-      waves.mesh.visible=i===shot
+-      if(waves.mesh.visible)waves.update(frame,light,code)
++      waves.mesh.visible=i===shot && intensity>0
++      if(waves.mesh.visible)waves.update(frame,light,code,intensity)
+     }
+     for (const m of [surface,fog.material,water.material]) {
+       m.uniforms.pass.value=code;m.uniforms.light.value=light
+       if(m.uniforms.clock)m.uniforms.clock.value=time
+     }
++    fog.material.uniforms.intensity.value=intensity
++    water.material.uniforms.intensity.value=intensity
+     surface.wireframe=pass==='mesh';fog.material.wireframe=pass==='mesh'
+     water.material.uniforms.phase.value=time;water.material.uniforms.shot.value=shot
+     border.material.uniforms.shot.value=shot
+@@ -70,5 +74,5 @@
+     for(const w of waveSets)w.dispose()
+     surface.dispose();fog.material.dispose();border.material.dispose();water.dispose()
+   }
+-  return {scene,camera,orbitTarget,update,render,dispose}
++  return {scene,camera,orbitTarget,update,render,dispose,handlesIntensity:true}
+ }
+--- a/scenes/ink/animals.js
++++ b/scenes/ink/animals.js
+@@ -30,24 +30,25 @@
+     plume(b,pt(3,3,flank*8.8),pt(10,3,flank*7.5),pt(22,1,flank*3.5),1.1*size,ink,0,.5)
+   }
+   for(const side of [-1,1]) {
+-    b.lens(...pt(0,0,side*8.5),4.0*size,4.2*size,1.7*size,ink)
+-    b.lens(...pt(.1,.15,side*10.1),2.9*size,3.0*size,1.1*size,eyeColor)
+-    b.lens(...pt(.24,.1,side*11.1),1.25*size,1.6*size,.4*size,ink)
++    b.lens(...pt(0,0,side*8.5),4.8*size,4.6*size,1.7*size,ink)
++    b.lens(...pt(.1,.15,side*10.1),3.3*size,3.2*size,1.1*size,eyeColor)
++    b.lens(...pt(.24,.1,side*11.1),2.15*size,2.0*size,.4*size,ink)
++    b.lens(...pt(-.5,-.65,side*11.46),.84*size,.84*size,.25*size,paper)
++    plume(b,pt(9,-1.2,side*4.4),pt(bill*.44,-.7,side*3.1),pt(bill*.89,.3,side*.8),1.22*size,paper,0,.52)
+   }
+   b.tube([[5,0,4.6,4.4],[16,1.1,4.9,4.0],[bill*.65,.8,2.7,2.3],[bill,.3,.14,.13]].map(([a,h,r,t])=>[...pt(a,h,0),r*size,t*size]),ink,0,14)
+-  plume(b,pt(9,-1.2,3.3),pt(bill*.44,-.7,3.1),pt(bill*.89,.3,.8),1.08*size,paper,0,.55)
+   for(let i=0;i<3;i++) plume(b,pt(-18,-10,4-i*2),pt(-40,1+i*2,3),pt(-63-i*2,31+i*3,0),1.15*size,ink,0,.55)
+ }
+ function feet(b,top,knee,ankle,d,flight=false) {
+   const rr=flight?3.3:3.8
+-  b.tube([[...top,d,4.1,4.4],[...knee,d,rr,3.4],[...ankle,d,flight?2:2.8,2.4]],ink,0,12)
++  b.tube([[...top,d,4.1,4.4],[...knee,d,rr,3.4],[...ankle,d,flight?2.6:2.8,2.4]],ink,8,16)
+   b.lens(...knee,d,rr+1.0,rr+2.2,4.1,ink)
+-  b.tube([[top[0],top[1]+1,d+3.8,.38],[knee[0],knee[1],d+3.1,.67],[ankle[0],ankle[1]-1,d+2.5,.6]],flight?paper:[99,91,80],0,6)
++  b.tube([[top[0],top[1]+1,d+3.8,.38],[knee[0],knee[1],d+3.1,.67],[ankle[0],ankle[1]-1,d+2.5,.6]],flight?paper:[189,179,160],0,6)
+   b.lens(knee[0]+.4,knee[1],d+4,.9,1.2,.5,paper)
+   for(const [i,side] of [-1,0,1].entries()) {
+     const [x,y]=ankle
+     const end=flight?[x-14+side*4,y+16+i*2]:[x+(i===0?-17:23+i*3),y+(i-1)*2.3]
+-    b.tube([[x,y,d,3.1],[lerp(x,end[0],.56),lerp(y,end[1],.56),d+side*6,2],[...end,d+side*11,.44]],ink,0,7,2)
++    b.tube([[x,y,d,3.1],[lerp(x,end[0],.56),lerp(y,end[1],.56),d+side*6,2],[...end,d+side*11,.44]],ink,8,12,2)
+     if(flight) b.tube([[x,y,d+2.4,.8],[lerp(x,end[0],.56),lerp(y,end[1],.56),d+side*6+1.5,.7],[...end,d+side*11+1,.32]],paper,0,5)
+   }
+ }
+@@ -62,14 +63,14 @@
+       plume(b,a,m,p,8.7-1.8*u,paper,1,3.5)
+     }
+     const wingZ=z+side*8
+-    b.tube([[349,343-up*.35,wingZ,.1,.2],[382,301-up*.65,wingZ,17.4,6],[413,272-up,wingZ,22.5,7],[449,249-up,wingZ,20,7],[469,234-up,wingZ,11,4],[478,227-up,wingZ,.1,.2]],paper,1,22,4)
++    const coverts=[[349,343-up*.35,wingZ,.1,.2],[382,301-up*.65,wingZ,17.4,6],[413,272-up,wingZ,22.5,7],[449,249-up,wingZ,20,7],[469,234-up,wingZ,11,4],[478,227-up,wingZ,.1,.2]]
++    b.tube(coverts,paper,1,22,4)
++    gouge(b,coverts,[[.12,.53,.53,.10,.93],[.21,.66,.84,.10,.65],[.38,.69,1.14,.08,.75],
++      [.18,.63,1.42,.12,.8],[.24,.55,1.98,-.12,.64],[.44,.75,2.46,-.24,.94]])
+     const etches=[
+-      [431,228,405,255,382,291],[426,240,408,266,398,293],
+-      [419,243,401,273,392,302],[407,249,385,280,370,314],
+       [396,259,373,288,359,319],[387,268,368,301,357,325],
+       [374,278,354,308,346,336],[364,292,348,317,341,340],
+-      [445,236,432,251,427,275],[436,247,422,268,417,286],
+-      [426,263,415,282,409,297],[408,281,398,303,381,320],
++      [408,281,398,303,381,320],
+       [398,290,386,313,371,328],[384,302,373,325,360,339],
+       [371,309,356,332,348,347],[460,224,473,220,480,234]]
+     for(const [ax,ay,mx,my,tx,ty] of etches){
+--- a/scenes/ink/water.js
++++ b/scenes/ink/water.js
+@@ -3,7 +3,7 @@
+ 
+ export function lake(T) {
+   const water=new Reflector(new T.PlaneGeometry(6100,5400),{textureWidth:960,textureHeight:544,multisample:0,
+-    color:0xffffff,shader:{name:'Carved water',uniforms:{tDiffuse:{value:null},color:{value:null},textureMatrix:{value:null},phase:{value:0},shot:{value:0},pass:{value:0},light:{value:0}},
++    color:0xffffff,shader:{name:'Carved water',uniforms:{tDiffuse:{value:null},color:{value:null},textureMatrix:{value:null},phase:{value:0},shot:{value:0},pass:{value:0},light:{value:0},intensity:{value:1}},
+     vertexShader:`
+       uniform mat4 textureMatrix;
+       varying vec4 reflected; varying vec3 world;
+@@ -13,7 +13,7 @@
+         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+       }`,
+     fragmentShader:`
+-      uniform sampler2D tDiffuse; uniform float phase,shot,pass,light;
++      uniform sampler2D tDiffuse; uniform float phase,shot,pass,light,intensity;
+       varying vec4 reflected; varying vec3 world;
+       float rnd(vec2 p){return fract(sin(dot(p,vec2(128.3,47.1)))*43758.54);}
+       float smoothNoise(vec2 p){ vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rnd(i),rnd(i+vec2(1.,0.)),f.x),mix(rnd(i+vec2(0.,1.)),rnd(i+1.),f.x),f.y);}
+@@ -80,10 +80,34 @@
+         if(pass==2.) c=mix(vec3(.30),vec3(.7),step(.95,fract(x/20.))+step(.95,fract(world.z/20.)));
+         if(pass==3.) c=vec3(.06,.36,.77);
+         if(pass==4.) c=mix(vec3(.10),c,max(hero,line));
++        if(pass==0. || pass==4.) {
++          vec3 base=pass==4.?vec3(.10):vec3(.55,.59,.57)*(1.+.03*sin(light));
++          c=clamp(mix(base,c,intensity),0.,1.);
++        }
+         gl_FragColor=vec4(c,1.);
+       }`}})
+   water.rotation.x=-Math.PI/2
+   water.position.z=3023
++  // The reflection needs the original surfaces even when their visible ink
++  // is suppressed in Effects. Avoid an offscreen pass on a still lake.
++  const reflect=water.onBeforeRender
++  water.onBeforeRender=function(renderer,scene,camera,...args){
++    const {pass,intensity}=water.material.uniforms
++    if(intensity.value===0 || (pass.value!==0 && pass.value!==4)) return
++    const surfaces=new Set()
++    if(pass.value===4)scene.traverseVisible(object=>{
++      const uniform=object.material?.uniforms?.pass
++      if(uniform && object!==water) {
++        surfaces.add(uniform)
++        uniform.value=0
++      }
++    })
++    try {
++      reflect.call(this,renderer,scene,camera,...args)
++    } finally {
++      for(const uniform of surfaces) uniform.value=4
++    }
++  }
+   return water
+ }
+ export function mist(T) {
+@@ -98,15 +122,15 @@
+     b.lens(x,y,155+q*88+rng()*27,size*1.65,size,size*1.15,col,5,7)
+   }
+   const m=new T.ShaderMaterial({vertexColors:true,side:T.FrontSide,depthWrite:true,
+-    uniforms:{clock:{value:0},light:{value:0},pass:{value:0}},
++    uniforms:{clock:{value:0},light:{value:0},pass:{value:0},intensity:{value:1}},
+     vertexShader:`varying vec3 pos,base,N;
+       uniform float clock;
+       void main(){pos=position;pos.x+=sin(clock*.36+position.z*.045)*2.2; base=color; N=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);}`,
+-    fragmentShader:`varying vec3 pos,base,N;uniform float clock,light,pass;
++    fragmentShader:`varying vec3 pos,base,N;uniform float clock,light,pass,intensity;
+       float hash(vec3 x){return fract(sin(dot(x,vec3(57.3,127.7,73.5)))*43758.5);}
+       void main(){float rim=smoothstep(.02,.81,abs(normalize(N).z));float grain=hash(floor(pos*.54));float alpha=rim*(.29+.49*grain);
+         vec3 col=base*(.97+.05*grain+.045*sin(light));if(pass==1.)col=vec3(.65);if(pass==3.)col=vec3(.58,.13,.86);
+-        if(hash(floor(pos*1.31)+vec3(17.,39.,3.))>alpha)discard; gl_FragColor=vec4(col,1.);}`})
++        if(hash(floor(pos*1.31)+vec3(17.,39.,3.))>alpha*intensity)discard; gl_FragColor=vec4(col,1.);}`})
+   return new T.Mesh(b.geometry(T),m)
+ }
+ 
+@@ -134,13 +158,17 @@
+ export function crests(T,groups,shot) {
+   const mesh=new T.Group()
+   const rubber=new T.ShaderMaterial({side:T.DoubleSide,vertexColors:true,
+-    uniforms:{light:{value:0},mode:{value:0}},vertexShader:`
++    uniforms:{light:{value:0},mode:{value:0},intensity:{value:1}},vertexShader:`
+       varying vec3 colorOut,N;
+       void main(){colorOut=color;N=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+-    `,fragmentShader:`varying vec3 colorOut,N;uniform float light,mode;
++    `,fragmentShader:`varying vec3 colorOut,N;uniform float light,mode,intensity;
+       void main(){vec3 color=colorOut*(1.+.11*sin(light)*abs(normalize(N).y));
+         if(mode==1.) color=vec3(.57,.57,.55);
+         if(mode==3.) color=vec3(.13,.54,.73);
++        if(mode==0. || mode==4.) {
++          vec3 base=mode==4.?vec3(.10):vec3(.55,.59,.57)*(1.+.03*sin(light));
++          color=clamp(mix(base,color,intensity),0.,1.);
++        }
+         gl_FragColor=vec4(color,1.);}`})
+   // One draw call per shot. Per-crest displacement is updated in this
+   // buffer only when the sample changes.
+@@ -167,7 +195,8 @@
+   }
+   const g=b.geometry(T),vertices=g.attributes.position,baseline=new Float32Array(vertices.array)
+   const solid=new T.Mesh(g,rubber);solid.frustumCulled=false;mesh.add(solid)
+-  return {mesh,update(frame,light,mode){
++  return {mesh,update(frame,light,mode,intensity){
++    rubber.uniforms.intensity.value=intensity
+     for(const {start,end,keys} of samples) {
+       if(!keys.length) continue
+       const [dx,dy]=at(keys,frame)
+--- a/scenes/ink/carving.js
++++ b/scenes/ink/carving.js
+@@ -106,6 +106,8 @@
+           col=mix(vec3(.055,.045,.039),col,edge);
+         }
+         if(role>6.5 && role<7.5) col=mix(vec3(.94,.91,.85),col,smoothstep(.36,.51,edgeTone));
++        // A narrow uninked edge follows the shanks and toes on either flank.
++        if(role==8.) col=mix(vec3(.94,.91,.85),col,smoothstep(.39,.60,edgeTone));
+         float grit=hash(floor(pos*1.35));
+         col+=(grit-.5)*.021;
+         col*=1.+(key-home)*.32;
+@@ -113,7 +115,8 @@
+         if(pass==1.) col=vec3(.64,.60,.55)*(.52+.48*abs(key));
+         if(pass==2.) col=vec3(.66,.61,.54);
+         if(pass==3.) col=.18+.72*fract(sin(vec3(11.7,27.8,39.3)*(role+dot(tone,vec3(3.,5.,8.))))*123.4);
+-        if(pass==4. && (role<5. || role>6.5)) discard;
++        // Hide ordinary ink but keep its depth, including in the mirror.
++        if(pass==4.) col=vec3(.10);
+         gl_FragColor=vec4(col,1.);
+       }`})
+ }

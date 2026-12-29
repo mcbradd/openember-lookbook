@@ -1,0 +1,6 @@
+# Keep the pinned film imports byte-identical across checkouts.
+realtime/vendor/** -text
+realtime/scenes/** -text
+realtime/data/** -text
+realtime/audio/** -text
+tools/*.patch -text
