@@ -129,7 +129,8 @@ export async function createFilm({THREE:T,renderer,assetURL}) {
       }
       parts.push([o,o.material])
     })
-    stages.push({root,cats,water,weather,foam,parts,pass:null})
+    const drops=parts.map(([o])=>o).filter(o=>o.userData.kind==='rain')
+    stages.push({root,cats,water,weather,foam,parts,drops,pass:null})
     root.visible=false
   }
   let current=-1, currentPass='final'
@@ -213,7 +214,7 @@ export async function createFilm({THREE:T,renderer,assetURL}) {
       u.mirror.value.multiplyMatrices(mirrored.projectionMatrix,mirrored.matrixWorldInverse)
       u.reflection.value=mirrorTarget.texture;u.mirrored.value=1
     }
-    if(currentPass==='final')finishPass.render(scene,camera,608/(camera.top-camera.bottom),current)
+    if(currentPass==='final')finishPass.render(scene,camera,608/(camera.top-camera.bottom),current,stages[current].drops)
     else renderer.render(scene,camera)
   }
   function dispose(){

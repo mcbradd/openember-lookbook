@@ -38,7 +38,13 @@
              shader.fragmentShader='uniform vec3 quayScale;uniform vec3 quayLift;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
                vec3 pigment=sRGBTransferOETF(vec4(max(outgoingLight,vec3(0.)),1.)).rgb;
                pigment=max(vec3(0.),pigment*quayScale+quayLift);
-@@ -122,7 +133,7 @@
+@@ -118,11 +129,12 @@
+       }
+       parts.push([o,o.material])
+     })
+-    stages.push({root,cats,water,weather,foam,parts,pass:null})
++    const drops=parts.map(([o])=>o).filter(o=>o.userData.kind==='rain')
++    stages.push({root,cats,water,weather,foam,parts,drops,pass:null})
      root.visible=false
    }
    let current=-1, currentPass='final'
@@ -47,7 +53,7 @@
      current=shot;currentPass=pass
      const stage=stages[shot], night=shot===1,close=shot===2,local=frame-shot*80
      stages.forEach((s,i)=>{s.root.visible=i===shot})
-@@ -153,22 +164,30 @@
+@@ -153,22 +165,30 @@
      lamps.forEach((l,i)=>l.intensity=(night?.63:close?.52:.17)*(i===2?(shot?2.05:1.35):1))
      shadowFloor.material.color.set(night?0x080d29:0x966963)
      shadowFloor.visible=pass==='final'&&!close
@@ -82,7 +88,7 @@
        // Render the same geometry from the physical mirror camera. Distortion
        // is applied in the water surface's world normal field after projection.
        mirrored.copy(camera)
-@@ -179,6 +198,9 @@
+@@ -179,6 +199,9 @@
        mirrored.up.copy(A.vec(0,1,0).applyQuaternion(camera.quaternion));mirrored.up.y*=-1
        mirrored.lookAt(mirroredTarget);mirrored.updateMatrixWorld()
        const u=water.m.uniforms, previous=renderer.getRenderTarget(),floor=shadowFloor.visible
@@ -92,7 +98,7 @@
        const hidden=parts.filter(([o])=>o.visible&&['water','water-base','foam'].includes(o.userData.kind))
        for(const [o] of hidden)o.visible=false
        shadowFloor.visible=false
-@@ -186,6 +208,7 @@
+@@ -186,15 +209,16 @@
        scene.background=new T.Color(current===0?0x419fae:0x102a4b)
        renderer.setRenderTarget(mirrorTarget);renderer.render(scene,mirrored);renderer.setRenderTarget(previous)
        scene.background=background
@@ -100,7 +106,9 @@
        shadowFloor.visible=floor;for(const [o] of hidden)o.visible=true
        u.mirror.value.multiplyMatrices(mirrored.projectionMatrix,mirrored.matrixWorldInverse)
        u.reflection.value=mirrorTarget.texture;u.mirrored.value=1
-@@ -194,7 +217,7 @@
+     }
+-    if(currentPass==='final')finishPass.render(scene,camera,608/(camera.top-camera.bottom),current)
++    if(currentPass==='final')finishPass.render(scene,camera,608/(camera.top-camera.bottom),current,stages[current].drops)
      else renderer.render(scene,camera)
    }
    function dispose(){
@@ -109,7 +117,7 @@
      for(const s of stages)s.root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
      finishPass.dispose()
      key.shadow.map?.dispose()
-@@ -202,5 +225,5 @@
+@@ -202,5 +226,5 @@
      scene.clear()
    }
    update({frame:0})
@@ -169,7 +177,56 @@
        if(Math.abs(obj.position.x)>.88&&['door','window'].includes(obj.userData.kind))obj.position.z-=.135
 --- a/scenes/quay/finish.js
 +++ b/scenes/quay/finish.js
-@@ -19,7 +19,12 @@
+@@ -7,6 +7,48 @@
+   `
+   const scene=new T.Scene(),camera=new T.Camera(),quad=new T.Mesh(new T.PlaneGeometry(2,2))
+   scene.add(quad)
++  // Transparent splash meshes overlap on the rainy roof. Keep the stage's
++  // multisample lighting and depth, but blend rain at four fixed subpixels
++  // per pixel to avoid order-dependent multisample blending on the GPU.
++  const rain=new T.WebGLRenderTarget(1824,1216)
++  const night=new T.WebGLRenderTarget(912,608,{type:T.HalfFloatType,depthBuffer:false})
++  const prepare=new T.ShaderMaterial({vertexShader,depthFunc:T.AlwaysDepth,
++    uniforms:{depthMap:{value:target.depthTexture}},
++    fragmentShader:`
++      uniform sampler2D depthMap;
++      void main(){
++        gl_FragDepth=texelFetch(depthMap,ivec2(gl_FragCoord.xy)/2,0).r;
++        gl_FragColor=vec4(0.);
++      }`})
++  const resolve=new T.ShaderMaterial({vertexShader,depthTest:false,depthWrite:false,
++    uniforms:{base:{value:target.texture},drops:{value:rain.texture}},
++    fragmentShader:`
++      uniform sampler2D base,drops;
++      void main(){
++        ivec2 p=ivec2(gl_FragCoord.xy);
++        vec4 layer=texture2D(drops,gl_FragCoord.xy/vec2(912.,608.));
++        vec3 color=texelFetch(base,p,0).rgb*(1.-layer.a)+layer.rgb;
++        gl_FragColor=vec4(color,1.);
++      }`})
++  function rainPass(source,view,drops){
++    const background=source.background,mask=view.layers.mask,clear=renderer.autoClear
++    const shadows=renderer.shadowMap.autoUpdate
++    try{
++      for(const mesh of drops)mesh.layers.set(1)
++      renderer.setRenderTarget(target);renderer.render(source,view)
++      quad.material=prepare
++      renderer.setRenderTarget(rain);renderer.render(scene,camera)
++      source.background=null;view.layers.set(1)
++      renderer.autoClear=false;renderer.shadowMap.autoUpdate=false
++      renderer.render(source,view)
++      quad.material=resolve
++      renderer.setRenderTarget(night);renderer.render(scene,camera)
++    }finally{
++      for(const mesh of drops)mesh.layers.set(0)
++      source.background=background;view.layers.mask=mask
++      renderer.autoClear=clear;renderer.shadowMap.autoUpdate=shadows
++    }
++  }
+   const blurTargets=Array.from({length:2},()=>new T.WebGLRenderTarget(228,152,{
+     type:T.HalfFloatType,depthBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter
+   }))
+@@ -19,7 +61,12 @@
        varying vec2 uv0;
        vec3 readTap(vec2 p){
          vec3 c=texture2D(tex,p).rgb;
@@ -183,7 +240,7 @@
          return c;
        }
        void main(){
-@@ -58,7 +63,9 @@
+@@ -58,21 +105,26 @@
          }
          c*=1.-occ*.031;
          vec3 diffuseGlow=texture2D(bloom,uv0).rgb;
@@ -194,21 +251,28 @@
          gl_FragColor=vec4(c,1.);
          #include <colorspace_fragment>
        }`})
-@@ -66,12 +73,12 @@
+-  function render(source,view,scale,shot){
++  function render(source,view,scale,shot,drops){
      const prev=renderer.getRenderTarget()
-     renderer.setRenderTarget(target);renderer.render(source,view)
+-    renderer.setRenderTarget(target);renderer.render(source,view)
++    const stage=shot===1?night:target
++    if(shot===1)rainPass(source,view,drops)
++    else{renderer.setRenderTarget(target);renderer.render(source,view)}
      quad.material=blur
 -    blur.uniforms.tex.value=target.texture;blur.uniforms.axis.value.set(1/228,0);blur.uniforms.first.value=1
-+    blur.uniforms.tex.value=target.texture;blur.uniforms.axis.value.set(1/228,0);blur.uniforms.first.value=shot===1?2:1
++    blur.uniforms.tex.value=stage.texture;blur.uniforms.axis.value.set(1/228,0);blur.uniforms.first.value=shot===1?2:1
      renderer.setRenderTarget(blurTargets[0]);renderer.render(scene,camera)
      blur.uniforms.tex.value=blurTargets[0].texture;blur.uniforms.axis.value.set(0,1/152);blur.uniforms.first.value=0
      renderer.setRenderTarget(blurTargets[1]);renderer.render(scene,camera)
      quad.material=composite
 -    composite.uniforms.pxScale.value=scale;composite.uniforms.macro.value=shot===2?1:0;composite.uniforms.glow.value=shot===1?.25:shot===2?.13:.038
++    composite.uniforms.tex.value=stage.texture
 +    composite.uniforms.pxScale.value=scale;composite.uniforms.macro.value=shot===2?1:0;composite.uniforms.glow.value=shot===1?.52:shot===2?.13:.038
      renderer.setRenderTarget(prev);renderer.render(scene,camera)
    }
-   return {render,dispose(){for(const o of [target,...blurTargets,composite,blur,quad.geometry])o.dispose()}}
+-  return {render,dispose(){for(const o of [target,...blurTargets,composite,blur,quad.geometry])o.dispose()}}
++  return {render,dispose(){for(const o of [target,rain,night,prepare,resolve,...blurTargets,composite,blur,quad.geometry])o.dispose()}}
+ }
 --- a/scenes/quay/foam.js
 +++ b/scenes/quay/foam.js
 @@ -17,7 +17,7 @@

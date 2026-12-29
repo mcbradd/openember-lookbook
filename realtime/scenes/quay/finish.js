@@ -7,6 +7,48 @@ export function finish(T, renderer){
   `
   const scene=new T.Scene(),camera=new T.Camera(),quad=new T.Mesh(new T.PlaneGeometry(2,2))
   scene.add(quad)
+  // Transparent splash meshes overlap on the rainy roof. Keep the stage's
+  // multisample lighting and depth, but blend rain at four fixed subpixels
+  // per pixel to avoid order-dependent multisample blending on the GPU.
+  const rain=new T.WebGLRenderTarget(1824,1216)
+  const night=new T.WebGLRenderTarget(912,608,{type:T.HalfFloatType,depthBuffer:false})
+  const prepare=new T.ShaderMaterial({vertexShader,depthFunc:T.AlwaysDepth,
+    uniforms:{depthMap:{value:target.depthTexture}},
+    fragmentShader:`
+      uniform sampler2D depthMap;
+      void main(){
+        gl_FragDepth=texelFetch(depthMap,ivec2(gl_FragCoord.xy)/2,0).r;
+        gl_FragColor=vec4(0.);
+      }`})
+  const resolve=new T.ShaderMaterial({vertexShader,depthTest:false,depthWrite:false,
+    uniforms:{base:{value:target.texture},drops:{value:rain.texture}},
+    fragmentShader:`
+      uniform sampler2D base,drops;
+      void main(){
+        ivec2 p=ivec2(gl_FragCoord.xy);
+        vec4 layer=texture2D(drops,gl_FragCoord.xy/vec2(912.,608.));
+        vec3 color=texelFetch(base,p,0).rgb*(1.-layer.a)+layer.rgb;
+        gl_FragColor=vec4(color,1.);
+      }`})
+  function rainPass(source,view,drops){
+    const background=source.background,mask=view.layers.mask,clear=renderer.autoClear
+    const shadows=renderer.shadowMap.autoUpdate
+    try{
+      for(const mesh of drops)mesh.layers.set(1)
+      renderer.setRenderTarget(target);renderer.render(source,view)
+      quad.material=prepare
+      renderer.setRenderTarget(rain);renderer.render(scene,camera)
+      source.background=null;view.layers.set(1)
+      renderer.autoClear=false;renderer.shadowMap.autoUpdate=false
+      renderer.render(source,view)
+      quad.material=resolve
+      renderer.setRenderTarget(night);renderer.render(scene,camera)
+    }finally{
+      for(const mesh of drops)mesh.layers.set(0)
+      source.background=background;view.layers.mask=mask
+      renderer.autoClear=clear;renderer.shadowMap.autoUpdate=shadows
+    }
+  }
   const blurTargets=Array.from({length:2},()=>new T.WebGLRenderTarget(228,152,{
     type:T.HalfFloatType,depthBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter
   }))
@@ -69,17 +111,20 @@ export function finish(T, renderer){
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`})
-  function render(source,view,scale,shot){
+  function render(source,view,scale,shot,drops){
     const prev=renderer.getRenderTarget()
-    renderer.setRenderTarget(target);renderer.render(source,view)
+    const stage=shot===1?night:target
+    if(shot===1)rainPass(source,view,drops)
+    else{renderer.setRenderTarget(target);renderer.render(source,view)}
     quad.material=blur
-    blur.uniforms.tex.value=target.texture;blur.uniforms.axis.value.set(1/228,0);blur.uniforms.first.value=shot===1?2:1
+    blur.uniforms.tex.value=stage.texture;blur.uniforms.axis.value.set(1/228,0);blur.uniforms.first.value=shot===1?2:1
     renderer.setRenderTarget(blurTargets[0]);renderer.render(scene,camera)
     blur.uniforms.tex.value=blurTargets[0].texture;blur.uniforms.axis.value.set(0,1/152);blur.uniforms.first.value=0
     renderer.setRenderTarget(blurTargets[1]);renderer.render(scene,camera)
     quad.material=composite
+    composite.uniforms.tex.value=stage.texture
     composite.uniforms.pxScale.value=scale;composite.uniforms.macro.value=shot===2?1:0;composite.uniforms.glow.value=shot===1?.52:shot===2?.13:.038
     renderer.setRenderTarget(prev);renderer.render(scene,camera)
   }
-  return {render,dispose(){for(const o of [target,...blurTargets,composite,blur,quad.geometry])o.dispose()}}
+  return {render,dispose(){for(const o of [target,rain,night,prepare,resolve,...blurTargets,composite,blur,quad.geometry])o.dispose()}}
 }
