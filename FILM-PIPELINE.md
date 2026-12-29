@@ -131,6 +131,8 @@ node tests/film-player.cjs
 
 ## 7. Restart after each film
 
+**Forest Delivery → Salt Circuit.** Keep the stage and the subject in separate review passes. The first forest orbit exposed the edge of the ground, a flat snail and missing fruit backs. Check each at side and overhead angles, then restore the full composition to test contact. Test both a cut-local pose and the complete player. Isolated scene capture omits the shared fades, so an apparently missing last-frame fade needs a player check before editing scene code. Stage every dependency, including captured mesh helpers, before applying the patch.
+
 **Contour → Forest Delivery.** Put the greatest deformation and the unseen side in the first assembly test. A convincing first pose of the hand concealed intersecting fingertips during closure. Inspect the textured source mesh at maximum curl in Clay before changing the light. Factor tracked displacement into the camera when an object should stay planted. Probe the seat against actual support geometry at the beginning, middle and end. In a reconstructed forest, test backside volume and the ground boundary at ±45° before refining the directed light.
 
 **Last Orders → Contour.** Compile-only preparation missed first-use costs of mirrors, light shafts and render targets. Draw each cut through the real compositor behind the loader and wait for GPU completion before starting the clock. Confirm with a cold first loop alongside warmed cadence. Two 300 ms hitches were invisible in the warm test. Keep the frame maximum independent of shot buttons. Compare local pools of light as well as total warm area. Preserve a planted subject when reference drift at one end would force a slide.

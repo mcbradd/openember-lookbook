@@ -62,6 +62,9 @@ The film owner receives the source revision, approved calibration directory, cut
 | M3 · published | c5dcb1a passed the two-film public proof with 38 expected files and 44 observed browser responses. | Both approved studies linked. |
 | M4 · pilot findings | Corrected the ring seat, camera and shading. The first inspection exposed an invalid hand deformation at the end of Palm. | A separate hand repair and independent review remain. |
 | M5 · ready fixtures | Capture a directed, side, high and reverse view at 20, 90 and 180. Test the lid at 140 and lip at 157. Six geometry preflights passed on the original film data and failed on the absent ports. | Stage separate character and environment revisions. Hold integration for M4. |
+| M4 · first verdict | f393063, water_jury. Paper and both audio loops passed. The rectangular rock edge, smeared hand texture and loose closing grip blocked promotion. Sparse comparison missed 372 of 585 observations, including 112 unavailable. No physics correspondence was reliable. | Return Stone and Palm for independent retest. |
+| M5 · first candidate | 61 imported files. All three rig tests and the full per-shot player regression passed locally. Revised terrain, berries, eyelids and snail. | Live review required. |
+| M6 entry | Validate Pixal, six independent clocks and resources, camera movement across the mesa, pilot helmet edge and full-player fade. | Keep diagnostic captures distinct from the assembled edit. |
 | M4–M7 | Require the work and live evidence above. | Open |
 
 ### Calibration ledger

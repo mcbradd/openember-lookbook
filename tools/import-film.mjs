@@ -45,15 +45,15 @@ function preparePatch() {
   const patch = new URL(`./${slug}.patch`, import.meta.url)
   if (!existsSync(patch)) return
   const staging = mkdtempSync(join(tmpdir(), 'film-import-'))
-  const scenes = [...files.keys()].filter(name => name.startsWith('scenes/'))
+  const editable = [...files.keys()].filter(name => /^(scenes|capture)\//.test(name))
   try {
-    for (const name of scenes) {
+    for (const name of editable) {
       const target = join(staging, name)
       mkdirSync(dirname(target), {recursive: true})
       writeFileSync(target, files.get(name))
     }
     execFileSync('git', ['-c', 'core.autocrlf=false', 'apply', '--no-index', fileURLToPath(patch)], {cwd: staging})
-    for (const name of scenes) files.set(name, readFileSync(join(staging, name)))
+    for (const name of editable) files.set(name, readFileSync(join(staging, name)))
   } finally {
     rmSync(staging, {recursive: true, force: true})
   }
