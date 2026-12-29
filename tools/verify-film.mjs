@@ -25,7 +25,7 @@ function pages() {
 }
 
 function inventory() {
-  const paths = ['index.html', 'site.js', 'site.css', 'favicon.svg', 'manrope.woff2', 'barlow.woff2']
+  const paths = ['index.html', 'films/index.html', 'site.js', 'site.css', 'favicon.svg', 'manrope.woff2', 'barlow.woff2']
   for (const slug of slugs) {
     paths.push(slug + '/index.html', 'realtime/audio/' + slug + '.f32', 'realtime/scenes/' + slug + '.js')
   }
@@ -35,7 +35,13 @@ function inventory() {
     if (path.startsWith('realtime/data/') && !slugs.includes(path.split('/')[2])) continue
     if (path && !path.endsWith('/LICENSE')) paths.push(path)
   }
+  const tree = new Set(git('ls-tree', '-r', '--name-only', revision).toString().trim().split('\n'))
+  for (const slug of slugs) {
+    const html = git('cat-file', 'blob', revision + ':' + slug + '/index.html').toString()
+    if (!html.includes('content="noindex"')) paths.push('films/' + slug + '.webp')
+  }
   return [...new Set(paths)].map(path => {
+    assert(tree.has(path), 'Missing canonical path ' + path)
     const bytes = git('cat-file', 'blob', revision + ':' + path)
     return { path, sha256: hash(bytes), size: bytes.length }
   })
@@ -58,6 +64,51 @@ async function fetchAsset(asset, diagnostic = false) {
     }
   }
   return result
+}
+
+async function verifyLinks(browser) {
+  const page = await browser.newPage()
+  const docs = {}
+  proof.links = []
+  try {
+    for (const folder of ['', 'films/', ...slugs.map(slug => slug + '/')]) {
+      const path = folder + 'index.html'
+      const url = site + folder
+      const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(45000) })
+      const body = Buffer.from(await response.arrayBuffer())
+      const sha256 = hash(body)
+      proof.links.push({ url, sha256, status: response.status })
+      assert(response.ok && sha256 === proof.assets.find(asset => asset.path === path).sha256, url)
+      docs[folder] = body.toString()
+    }
+    const links = await page.evaluate(({ docs, slugs }) => {
+      const parse = folder => new DOMParser().parseFromString(docs[folder], 'text/html')
+      const gallery = parse('')
+      const collection = parse('films/')
+      return slugs.map(slug => {
+        const route = parse(slug + '/')
+        const card = collection.querySelector('.films a[id="' + slug + '"]')
+        return {
+          slug, staged: route.querySelector('meta[name="robots"]')?.content === 'noindex',
+          gallery: !!gallery.querySelector('a[href="films/"]'),
+          href: card?.getAttribute('href'), thumbnail: card?.querySelector('img')?.getAttribute('src'),
+          route: route.querySelector('[data-film]')?.dataset.film,
+          back: route.querySelector('a.return')?.getAttribute('href'),
+        }
+      })
+    }, { docs, slugs })
+    proof.navigation = links
+    for (const link of links) {
+      assert.equal(link.route, link.slug)
+      if (link.staged) continue
+      assert(link.gallery, 'Missing gallery link')
+      assert.equal(link.href, '../' + link.slug + '/')
+      assert.equal(link.thumbnail, link.slug + '.webp')
+      assert.equal(link.back, '../films/#' + link.slug)
+    }
+  } finally {
+    await page.close()
+  }
 }
 
 async function capture(browser, slug) {
@@ -133,6 +184,7 @@ try {
   }
   const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
   try {
+    await verifyLinks(browser)
     for (const slug of slugs) await capture(browser, slug)
   } finally {
     await browser.close()

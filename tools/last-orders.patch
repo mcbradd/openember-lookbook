@@ -1,0 +1,291 @@
+--- a/scenes/last-orders.js
++++ b/scenes/last-orders.js
+@@ -5,7 +5,7 @@
+ import {buildWater,buildWeather} from './quay/weather.js'
+ import {makeCat,poseCats} from './quay/cats.js'
+ 
+-const effectKinds = new Set(['water','foam','fish','rain','steam'])
++const effectKinds = new Set(['water','foam','rain','steam'])
+ const displayIds = {
+   'hull':0x2f8fb7,'deck':0x946722,'door':0xfe9837,'cup':0xaf419a,'plants':0x428434,
+   'ridge':0x6a7061,'roof':0xb04651,'awning':0xbd9873,'hut':0xc6c385,'food':0x52d9b0,
+@@ -57,6 +57,7 @@
+   const stages=[]
+   const clay=new T.MeshStandardMaterial({color:0xc2b7a9,roughness:.84,side:T.DoubleSide})
+   const wire=new T.MeshBasicMaterial({color:0xbad5e7,wireframe:true})
++  const depth=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide})
+   const ids=new Map(Object.entries(displayIds).map(([k,c])=>[k,new T.MeshBasicMaterial({color:c,side:T.DoubleSide})]))
+   for(let shot=0;shot<3;shot++){
+     const root=A.group(scene,['Closing time','Call','Counter'][shot])
+@@ -102,8 +103,18 @@
+                 #include <opaque_fragment>
+               `)
+             }
+-            shader.uniforms.quayScale={value:new T.Vector3(...grade[0])}
+-            shader.uniforms.quayLift={value:new T.Vector3(...grade[1])}
++            if(shot===2&&['food','counter'].includes(kind)){
++              // Compress hot highlights before the painted finish and bloom.
++              const shoulder=kind==='food'?.87:.67
++              shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
++                float peak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
++                outgoingLight*=${shoulder}/max(1.,peak);
++                #include <opaque_fragment>
++              `)
++            }
++            const ceramic=shot===2&&kind==='food'
++            shader.uniforms.quayScale={value:new T.Vector3(...(ceramic?[1.07,1.15,1.20]:grade[0]))}
++            shader.uniforms.quayLift={value:new T.Vector3(...(ceramic?[.055,.016,.009]:grade[1]))}
+             shader.fragmentShader='uniform vec3 quayScale;uniform vec3 quayLift;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+               vec3 pigment=sRGBTransferOETF(vec4(max(outgoingLight,vec3(0.)),1.)).rgb;
+               pigment=max(vec3(0.),pigment*quayScale+quayLift);
+@@ -122,7 +133,7 @@
+     root.visible=false
+   }
+   let current=-1, currentPass='final'
+-  function update({frame,shot=Math.floor(frame/80),light=0,pass='final'}) {
++  function update({frame,shot=Math.floor(frame/80),light=0,pass='final',intensity=1}) {
+     current=shot;currentPass=pass
+     const stage=stages[shot], night=shot===1,close=shot===2,local=frame-shot*80
+     stages.forEach((s,i)=>{s.root.visible=i===shot})
+@@ -153,22 +164,30 @@
+     lamps.forEach((l,i)=>l.intensity=(night?.63:close?.52:.17)*(i===2?(shot?2.05:1.35):1))
+     shadowFloor.material.color.set(night?0x080d29:0x966963)
+     shadowFloor.visible=pass==='final'&&!close
++    const effects=pass==='effects'
+     if(stage.pass!==pass){
+       for(const [o,m] of stage.parts){
+         const kind=o.userData.kind
+-        o.visible=(!o.userData.contact||pass==='final')&&(pass!=='effects'||effectKinds.has(kind))
+-        o.material=pass==='ids'?(ids.get(kind)||clay):pass==='mesh'?wire:pass==='clay'?clay:m
++        const mask=effects&&!effectKinds.has(kind)
++        o.visible=!o.userData.contact||pass==='final'
++        o.renderOrder=mask?-1:0
++        o.material=mask?depth:pass==='ids'?(ids.get(kind)||clay):pass==='mesh'?wire:pass==='clay'?clay:m
+       }
+       stage.pass=pass
+     }
+     const t=local/16
+-    stage.weather(t);stage.foam?.(frame);poseCats(stage.cats,shot,frame,az)
++    for(const [o] of stage.parts){
++      if(['rain','foam','steam'].includes(o.userData.kind))o.visible=intensity>0
++    }
++    stage.weather(t,intensity);stage.foam?.(frame,intensity);poseCats(stage.cats,shot,frame,az)
++    stage.water.m.uniforms.intensity.value=intensity
++    stage.water.m.uniforms.isolated.value=effects
+     stage.water.m.uniforms.clock.value=t
+     stage.water.m.uniforms.turn.value=light
+   }
+   function render(){
+     const {water,parts}=stages[current]
+-    if(currentPass==='final'){
++    if(currentPass==='final'||currentPass==='effects'){
+       // Render the same geometry from the physical mirror camera. Distortion
+       // is applied in the water surface's world normal field after projection.
+       mirrored.copy(camera)
+@@ -179,6 +198,9 @@
+       mirrored.up.copy(A.vec(0,1,0).applyQuaternion(camera.quaternion));mirrored.up.y*=-1
+       mirrored.lookAt(mirroredTarget);mirrored.updateMatrixWorld()
+       const u=water.m.uniforms, previous=renderer.getRenderTarget(),floor=shadowFloor.visible
++      // Reflections need the original finishes even when the direct view is a depth mask.
++      const masks=parts.filter(([o])=>o.material===depth)
++      for(const [o,m] of masks)o.material=m
+       const hidden=parts.filter(([o])=>o.visible&&['water','water-base','foam'].includes(o.userData.kind))
+       for(const [o] of hidden)o.visible=false
+       shadowFloor.visible=false
+@@ -186,6 +208,7 @@
+       scene.background=new T.Color(current===0?0x419fae:0x102a4b)
+       renderer.setRenderTarget(mirrorTarget);renderer.render(scene,mirrored);renderer.setRenderTarget(previous)
+       scene.background=background
++      for(const [o] of masks)o.material=depth
+       shadowFloor.visible=floor;for(const [o] of hidden)o.visible=true
+       u.mirror.value.multiplyMatrices(mirrored.projectionMatrix,mirrored.matrixWorldInverse)
+       u.reflection.value=mirrorTarget.texture;u.mirrored.value=1
+@@ -194,7 +217,7 @@
+     else renderer.render(scene,camera)
+   }
+   function dispose(){
+-    for(const resource of [...A.resources,clay,wire,...ids.values(),shadowFloor.material,shadowFloor.geometry,mirrorTarget])resource.dispose()
++    for(const resource of [...A.resources,clay,wire,depth,...ids.values(),shadowFloor.material,shadowFloor.geometry,mirrorTarget])resource.dispose()
+     for(const s of stages)s.root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
+     finishPass.dispose()
+     key.shadow.map?.dispose()
+@@ -202,5 +225,5 @@
+     scene.clear()
+   }
+   update({frame:0})
+-  return {scene,camera,orbitTarget,update,render,dispose}
++  return {scene,camera,orbitTarget,update,render,dispose,handlesIntensity:true}
+ }
+--- a/scenes/quay/boat.js
++++ b/scenes/quay/boat.js
+@@ -53,7 +53,7 @@
+     const j=(i+1)%68
+     lipTris.push(i*2,j*2,j*2+1,i*2,j*2+1,i*2+1)
+   }
+-  const rimTop=skin(root,lipVerts,lipTris,c('#7b98bc','#79819f','#aba0a8'),'hull')
++  const rimTop=skin(root,lipVerts,lipTris,c('#7b98bc','#79819f','#727a94'),'hull')
+   rimTop.material.side=T.DoubleSide
+   const keel=[],keelTriangles=[]
+   for(let i=0;i<=64;i++){
+@@ -217,11 +217,11 @@
+   for(const [x,y,z] of [[close?-.977:-.958,close?1.672:1.655,close?.476:.493],[.97,1.65,.50],[-1.075,1.73,-1.433],[1.076,1.73,-1.433]])lantern(x,y,z)
+   // Dishes include concave bowls with food inside and raised ceramic rims.
+   function dish(x,y,z,r,bowl=false,food='noodles'){
+-    const h=bowl?r*.64:r*.19
++    const h=bowl?r*.64:r*(close?.28:.19)
+     const path=[[0,0],[r*.65,0],[r*.88,.20*h],[r,h*.85],[r*.98,h],[r*.88,h],[r*.82,.57*h],[r*.57,.24*h],[0,.24*h]]
+     const g=new T.LatheGeometry(path.map(([a,b])=>new T.Vector2(a,b)),36)
+     mesh(root,g,c('#fff8e4','#f9e5ca','#fff2df'),'food',[x,y,z])
+-    cyl(root,[x,y+h*.61,z],r*.84,r*.82,h*.15,food==='stew'?'#8a391c':'#ffd68d','food',30)
++    cyl(root,[x,y+h*.61,z],r*.84,r*.82,h*.15,food==='stew'?'#8a391c':close?'#cf8039':'#ffd68d','food',30)
+     if(food==='stew'){
+       for(let i=0;i<12;i++){
+         const a=rand()*6.28,d=r*.7*Math.sqrt(rand())
+@@ -235,8 +235,8 @@
+         const t=i/64,a=t*Math.PI*6.5+.07*Math.sin(t*19)
+         pts.push([x+Math.cos(a)*t*r*.78,y+h*.82+.004*t,z+Math.sin(a)*t*r*.74])
+       }
+-      rope(root,pts,r*.060,'#fff2c0','food',72)
+-      if(food==='egg')egg(root,[x,y+h*.9,z],[r*.28,r*.08,r*.22],'#e88422','food')
++      rope(root,pts,r*(close?.069:.060),'#fff2c0','food',72)
++      if(food==='egg')egg(root,[x,y+h*(close?1.02:.9),z],[r*.28,r*.08,r*.22],'#e88422','food')
+     }
+   }
+   dish(close?-.556:-.539,1.077,close?.357:.337,.151,true,'stew')
+@@ -288,10 +288,13 @@
+     for(const dx of [-.28,.28])for(const dz of [-.275,.275])box(root,[x+dx,.287,z+dz],[.058,.52,.058],umber,'crate',.007)
+   }
+   A.contact(root,[-.17,deckY+.006,.79],.235,.215,.64)
++  if(close)A.contact(root,[-.174,deckY+.007,.79],.144,.145,.89)
+   A.contact(root,[-.63,deckY+.006,.61],.198,.198,.65)
+   A.contact(root,[0,deckY+.004,.40],.97,.35,.59)
+   for(const x of [-.98,.84])A.contact(root,[x,deckY+.005,.31],.21,.27,.58)
+-  for(const [x,z,r] of [[-.539,.337,.17],[-.138,.271,.21],[.264,.255,.21]])A.contact(root,[x+.020,1.078,z-.009],r*1.24,r*1.22,.63)
++  const dishes=close?[[-.556,.357,.151],[-.188,.330,.194],[.188,.355,.190]]:
++    [[-.539,.337,.17],[-.138,.271,.21],[.264,.255,.21]]
++  for(const [x,z,r] of dishes)A.contact(root,[x+.020,1.078,z-.009],r*1.24,r*1.22,close?.84:.63)
+   if(close){
+     for(const obj of root.children){
+       if(Math.abs(obj.position.x)>.88&&['door','window'].includes(obj.userData.kind))obj.position.z-=.135
+--- a/scenes/quay/foam.js
++++ b/scenes/quay/foam.js
+@@ -17,7 +17,7 @@
+   A.resources.add(mat)
+   const obj=A.mesh(parent,geo,mat,'foam')
+   obj.userData.animated=true;obj.frustumCulled=false;obj.castShadow=false
+-  return frame=>{
++  return (frame,intensity)=>{
+     let b=keys.findIndex(([f])=>f>=frame)
+     if(b<0)b=keys.length-1
+     const a=Math.max(0,b-1)
+@@ -35,7 +35,7 @@
+         return .5*((2*v1)+(-v0+v2)*t+(2*v0-5*v1+4*v2-v3)*t2+(-v0+3*v1-3*v2+v3)*t2*t)
+       }
+       for(let j=0;j<N;j++){
+-        const x=at(j,0),z=at(j,1),width=at(j,2)*strength
++        const x=at(j,0),z=at(j,1),width=at(j,2)*strength*intensity
+         const j0=Math.max(0,j-1),j1=Math.min(N-1,j+1)
+         const dx=at(j1,0)-at(j0,0),dz=at(j1,1)-at(j0,1),l=Math.hypot(dx,dz)||1
+         const nx=-dz/l,nz=dx/l
+--- a/scenes/quay/weather.js
++++ b/scenes/quay/weather.js
+@@ -10,7 +10,8 @@
+   gl_Position=projectionMatrix*viewMatrix*p;
+ }`
+ const frag = `
+-uniform float clock;
++uniform float clock, intensity;
++uniform bool isolated;
+ uniform float shot;
+ uniform float turn;
+ uniform float mirrored;
+@@ -56,6 +57,7 @@
+   } else {
+     color*=.24+2.1*pow(.5+.5*rip,2.65);
+   }
++  vec3 base=isolated?sRGBTransferEOTF(vec4(10.,18.,35.,255.)/255.).rgb:mix(water,shadowWater,insideShadow*.91);
+   vec3 eye=normalize(cameraPosition-place);
+   vec3 n=normalize(vec3(.055*cos(p.x*8.+sin(p.y*3.)+t),1.,.12*rip));
+   vec2 uv=refl.xy/max(.01,refl.w)*.5+.5;
+@@ -74,28 +76,27 @@
+         float dx=length((p-image)*vec2(2.9,1.4));
+         stripe=max(stripe,exp(-dx*dx*(i==2?.82:1.56)));
+       }
+-    }else{
+-      float center=dot(vec2(1.69,.41),across)+.044*sin(along*5.+t);
+-      stripe=exp(-pow((transverse-center)*8.3,2.));
+-    }
+-    float small=sin(along*(shot<1.5?15.:34.)+t*2.+2.65*sin(transverse*10.+along*4.+t)+.76*sin(transverse*23.+along*5.1));
++    }
++    float small=sin(along*15.+t*2.+2.65*sin(transverse*10.+along*4.+t)+.76*sin(transverse*23.+along*5.1));
+     float spark=smoothstep(.49,.89,small+.32*rip)*smoothstep(.20,.84,stripe)*(.67+.33*sin(along*15.+t*.85));
+     if(shot>1.5){
+-      float cell=floor(along*6.2);
+-      float rnd=fract(sin(cell*173.19+27.354)*15731.841);
+-      float rnd2=fract(sin(cell*81.633-8.313)*2697.761);
+-      float center=dot(vec2(1.69,.41),across)+.053*sin(cell*2.15+t*.84)+.055*(rnd2-.5);
+-      float core=.17+.63*rnd+.075*sin(t*1.22+cell*9.);
+-      center+=.064*sin(cell*4.3+t*.4);
+-      float a=(transverse-center)/(.025+.104*rnd2);
+-      float b=(fract(along*6.2)-core)/(.060+.18*rnd2);
+-      float ellipse=a*a+b*b;
+-      spark=((1.-smoothstep(.40,1.45,ellipse))*(.66+.29*sin(t*1.61+cell*6.13))+.14*exp(-ellipse*.83))*smoothstep(.035,.31,rnd+.10*sin(t+cell));
++      // Bend the lantern image with overlapping wave fronts. Short crests
++      // split into separate flecks as they travel through the light.
++      float x=transverse-dot(vec2(1.69,.41),across);
++      float swell=sin(along*6.1+t*.66)+.58*sin(along*13.7-t*.91);
++      float phase=along*35.+swell*1.62+1.17*sin(x*16.+along*7.+t*1.24)
++        +.61*sin(x*24.-along*11.+t*.91);
++      float edge=x-.075*swell-.043*sin(along*22.-t*1.35);
++      float width=.115+.054*sin(along*9.-t*.83);
++      float reach=1.-smoothstep(.54,1.24,abs(edge)/width);
++      float rough=sin(x*33.+along*24.+t)+.48*cos(x*47.-along*18.-t*.5);
++      float crest=sin(phase)+.21*rough+.18*sin(along*17.+t*.61);
++      spark=smoothstep(.67,.94,crest)*reach*smoothstep(-.85,.16,rough+.74*swell);
+     }
+     color=mix(color,vec3(1.,.68,.24),clamp(spark*1.8,0.,1.));
+   }
+   color=mix(color,froth,frothMask*(shot<.5?.96:.80));
+-  gl_FragColor=vec4(color,1.);
++  gl_FragColor=vec4(max(vec3(0.),mix(base,color,intensity)),1.);
+   #include <colorspace_fragment>
+ }`
+ function hash(i){return ((Math.sin(i*353.651+27.11)*39564.197)%1+1)%1}
+@@ -132,7 +133,7 @@
+   const sdf=new T.DataTexture(data,sdfSize,sdfSize,T.RedFormat)
+   sdf.magFilter=T.LinearFilter;sdf.minFilter=T.LinearFilter;sdf.needsUpdate=true;A.resources.add(sdf)
+   const m=new T.ShaderMaterial({uniforms:{
+-    clock:{value:0},shot:{value:shot},turn:{value:0},mirrored:{value:0},
++    intensity:{value:1},isolated:{value:false},clock:{value:0},shot:{value:shot},turn:{value:0},mirrored:{value:0},
+     mirror:{value:new T.Matrix4()},reflection:{value:null},hullSdf:{value:sdf},
+     water:{value:new T.Color(close?'#074a82':night?'#155674':'#64c8c9')},
+     shadowWater:{value:new T.Color(close?'#062755':night?'#083651':'#148ca1')},
+@@ -181,7 +182,7 @@
+       steam.frustumCulled=false;steam.castShadow=false;steam.receiveShadow=false
+       strands.push({steam,mat,pts,rings,sides,x:[-.556,.188,-.188][i],z:[.357,.355,.330][i],i})
+     }
+-    return time=>{
++    return (time,intensity)=>{
+       for(const {steam,mat,pts,rings,sides,x,z,i} of strands){
+         for(let h=0;h<rings;h++){
+           const u=h/(rings-1),phase=u*8-time*2.8+i
+@@ -195,7 +196,7 @@
+           }
+         }
+         steam.geometry.attributes.position.needsUpdate=true
+-        mat.uniforms.weight.value=(i===2?.038:.21)*(.75+.25*Math.sin(time*1.8+i))
++        mat.uniforms.weight.value=intensity*(i===2?.038:.21)*(.75+.25*Math.sin(time*1.8+i))
+       }
+     }
+   }
+@@ -247,7 +248,9 @@
+     const y=dock?.448+(x+2.08)*.37:roof?2.735-.64*Math.abs(z+.51): Math.abs(x)<1.02 && z>.42 && z<1.81?.61:.009
+     return {x,z,y,roof,dock,period:.43+hash(i*5+3)*.35,offset:hash(i*5+4),len:.19+.48*hash(i*5+5)}
+   })
+-  return time=>{
++  return (time,intensity)=>{
++    dropM.opacity=.37*intensity
++    splashM.opacity=.72*intensity
+     fish.position.set(-1.59-.09*Math.sin(time*1.7),.04,1.13+.17*Math.sin(time))
+     fish.rotation.y=-1.34+.26*Math.sin(time)
+     for(let i=0;i<count;i++){

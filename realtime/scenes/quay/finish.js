@@ -1,0 +1,78 @@
+/** Screen-space contact shading and camera lens diffusion. Both use this view's depth and light. */
+export function finish(T, renderer){
+  const target=new T.WebGLRenderTarget(912,608,{type:T.HalfFloatType,depthBuffer:true,samples:4})
+  target.depthTexture=new T.DepthTexture(912,608,T.UnsignedIntType)
+  const vertexShader=`
+    varying vec2 uv0;void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}
+  `
+  const scene=new T.Scene(),camera=new T.Camera(),quad=new T.Mesh(new T.PlaneGeometry(2,2))
+  scene.add(quad)
+  const blurTargets=Array.from({length:2},()=>new T.WebGLRenderTarget(228,152,{
+    type:T.HalfFloatType,depthBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter
+  }))
+  const blur=new T.ShaderMaterial({depthWrite:false,depthTest:false,vertexShader,uniforms:{
+    tex:{value:null},axis:{value:new T.Vector2()},first:{value:1}},
+    fragmentShader:`
+      uniform sampler2D tex;
+      uniform vec2 axis;
+      uniform float first;
+      varying vec2 uv0;
+      vec3 readTap(vec2 p){
+        vec3 c=texture2D(tex,p).rgb;
+        if(first>.5)c*=smoothstep(.60,1.40,max(c.r,max(c.g,c.b)))*smoothstep(.07,.29,c.r-1.18*c.g);
+        return c;
+      }
+      void main(){
+        vec3 c=readTap(uv0)*.195;
+        for(int k=1;k<=5;k++){
+          float f=float(k), w=exp(-f*f*.117)*.195;
+          c+=(readTap(uv0+axis*f)+readTap(uv0-axis*f))*w;
+        }
+        gl_FragColor=vec4(c,1.);
+      }`})
+  const composite=new T.ShaderMaterial({depthTest:false,depthWrite:false,vertexShader,uniforms:{
+    tex:{value:target.texture},depthMap:{value:target.depthTexture},bloom:{value:blurTargets[1].texture},
+    pxScale:{value:100},glow:{value:.10},macro:{value:0}},
+    fragmentShader:`
+      uniform sampler2D tex,depthMap,bloom;
+      uniform float pxScale,glow,macro;
+      varying vec2 uv0;
+      float depth(vec2 p){return texture2D(depthMap,p).r*89.95;}
+      void main(){
+        vec3 c=texture2D(tex,uv0).rgb;
+        vec2 pixel=vec2(1./912.,1./608.);
+        float here=depth(uv0);
+        float lens=.53+macro*min(2.,max(0.,abs(here-15.75)-.91)*.97);
+        vec3 neighbors=texture2D(tex,uv0+pixel*vec2(.7,.7)*lens).rgb+texture2D(tex,uv0+pixel*vec2(-.7,.7)*lens).rgb+
+          texture2D(tex,uv0+pixel*vec2(.7,-.7)*lens).rgb+texture2D(tex,uv0+pixel*vec2(-.7,-.7)*lens).rgb;
+        c=mix(c,neighbors*.25,.63);
+        vec2 grad=vec2(dFdx(here)*912., dFdy(here)*608.);
+        float occ=0.;
+        for(int i=0;i<20;i++){
+          float f=float(i)+.5;
+          float r=.031+.221*sqrt(f/20.);
+          float a=f*2.39996;
+          vec2 off=vec2(cos(a),sin(a))*pixel*r*pxScale;
+          float d=here+clamp(dot(grad,off),-r*4.,r*4.)-depth(uv0+off);
+          occ+=smoothstep(.008,r*.61+.009,d)*(1.-smoothstep(.25,1.1,d));
+        }
+        c*=1.-occ*.031;
+        vec3 diffuseGlow=texture2D(bloom,uv0).rgb;
+        c+=diffuseGlow*glow;
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }`})
+  function render(source,view,scale,shot){
+    const prev=renderer.getRenderTarget()
+    renderer.setRenderTarget(target);renderer.render(source,view)
+    quad.material=blur
+    blur.uniforms.tex.value=target.texture;blur.uniforms.axis.value.set(1/228,0);blur.uniforms.first.value=1
+    renderer.setRenderTarget(blurTargets[0]);renderer.render(scene,camera)
+    blur.uniforms.tex.value=blurTargets[0].texture;blur.uniforms.axis.value.set(0,1/152);blur.uniforms.first.value=0
+    renderer.setRenderTarget(blurTargets[1]);renderer.render(scene,camera)
+    quad.material=composite
+    composite.uniforms.pxScale.value=scale;composite.uniforms.macro.value=shot===2?1:0;composite.uniforms.glow.value=shot===1?.25:shot===2?.13:.038
+    renderer.setRenderTarget(prev);renderer.render(scene,camera)
+  }
+  return {render,dispose(){for(const o of [target,...blurTargets,composite,blur,quad.geometry])o.dispose()}}
+}

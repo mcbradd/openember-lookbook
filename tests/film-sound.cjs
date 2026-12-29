@@ -31,6 +31,10 @@ class Stereo extends AudioWorkletProcessor {
   process(inputs, outputs) {
     const channels = inputs[0]
     const [left, right] = outputs[0]
+    if (!this.used) this.start = currentFrame
+    if (this.next !== undefined && this.next !== currentFrame)
+      this.port.postMessage({gap: {expected: this.next, actual: currentFrame}})
+    this.next = currentFrame + left.length
     if (channels.length === 2) {
       left.set(channels[0])
       right.set(channels[1])
@@ -40,7 +44,7 @@ class Stereo extends AudioWorkletProcessor {
       this.block[this.used++] = right[i]
     }
     if (this.used === this.block.length) {
-      this.port.postMessage({start: currentFrame + left.length - 8192, block: this.block, mono: this.mono},
+      this.port.postMessage({start: this.start, end: this.next, block: this.block, mono: this.mono},
         [this.block.buffer])
       this.block = new Float32Array(8192 * 2)
       this.used = 0
@@ -67,9 +71,14 @@ async function install(code) {
     })
     connect.call(node, this.destination)
     node.port.onmessage = ({data}) => {
+      if (data.gap) {
+        meter.gaps.push({quantum: data.gap})
+        return
+      }
       meter.base ??= data.start
       const expected = meter.base + 8192 * meter.blocks.length
-      if (data.start !== expected) meter.gaps.push({expected, actual: data.start})
+      if (data.start !== expected || data.end !== expected + 8192)
+        meter.gaps.push({block: meter.blocks.length, expected, actual: data.start, end: data.end})
       meter.mono = data.mono
       meter.blocks.push(data.block)
     }
@@ -90,7 +99,7 @@ async function install(code) {
   const raf = window.requestAnimationFrame.bind(window)
   window.requestAnimationFrame = callback => raf(stamp => {
     const previous = meter.rows.at(-1)
-    if (previous && !previous.next) {
+    if (previous && !previous.next && previous.stamp !== stamp) {
       previous.next = performance.now()
       previous.uncertainty += (previous.next - previous.wall) / 1000
     }
@@ -101,11 +110,16 @@ async function install(code) {
     const wall = performance.now()
     const audio = meter.context.getOutputTimestamp()
     if (!audio.performanceTime) meter.gaps.push({missingTimestamp: wall})
+    const frameLabel = Number(document.querySelector('[data-control=frame]').value)
+    if (frameLabel !== state.frame) meter.gaps.push({frameLabel, frame: state.frame})
     const clock = (audio.contextTime + (wall - audio.performanceTime) / 1000) * 48000
     if (state.frame < prior.frame) meter.wraps++
     if (meter.wraps >= 1 && meter.wraps <= 3) {
-      meter.rows.push({frame: state.frame, wall, stamp, clock, uncertainty: 128 / 48000,
-        audioTime: audio.contextTime, audioWall: audio.performanceTime})
+      if (previous && (audio.contextTime < previous.audioTime || audio.performanceTime < previous.audioWall))
+        meter.gaps.push({clockRegression: state.frame})
+      const mappingDelta = previous ? (clock - previous.clock) / 48000 - (wall - previous.wall) / 1000 : 0
+      meter.rows.push({frame: state.frame, frameLabel, wall, stamp, clock, uncertainty: 128 / 48000,
+        audioTime: audio.contextTime, audioWall: audio.performanceTime, mappingDelta})
     }
   })
 }
@@ -132,6 +146,8 @@ async function verify(browser, film, edit) {
     const served = await response
     assert.ok(served.ok())
     assert.ok(pcm.equals(await served.body()), 'Delivered PCM differs')
+    const warmupStart = process.env.PROBE_SHORT_WARMUP === '1' ? edit.frames - 20 : 0
+    if (warmupStart) await page.evaluate(index => atelierPlayer.seek(index), warmupStart)
     const started = new Date().toISOString()
     await page.click('[data-action=play]')
     await page.waitForFunction(() => soundProbe.wraps >= 3 && soundProbe.rows.at(-1)?.next &&
@@ -162,7 +178,7 @@ async function verify(browser, film, edit) {
     const mutations = controls(edit, pcm, graph, rows, reference.cues, result)
     const passed = result.passed && !errors.length && capture.channels === 2 && capture.sampleRate === 48000 &&
       capture.sources === 1 && !capture.gaps.length && capture.mono === 0 && Object.values(mutations).every(Boolean)
-    return {...result, passed, film, route, started, ended, revision, errors, mutations, base,
+    return {...result, passed, film, route, started, ended, revision, errors, mutations, base, warmupStart,
       sha256: hash(pcm), sampleRate: capture.sampleRate, channels: capture.channels, samplesPerChannel: edit.samples,
       transport: capture, graphSha256: hash(graph)}
   } finally {
