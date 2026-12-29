@@ -223,7 +223,7 @@ async function show(i,update=true,launch=false){
   sizeStage()
   if(fallback)return
   try{
-    const {createStage}=await import('./stage.js?v=35')
+    const {createStage}=await import('./stage.js?v=36')
     if(ticket!==token)return
     if(!stage)stage=createStage(canvas)
     if(!await stage.select(index)||ticket!==token)return

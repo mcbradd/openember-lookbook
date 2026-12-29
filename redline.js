@@ -1,8 +1,8 @@
 import {rainSurface} from './redline-rain.js?v=1'
 import {createSpace,createProgramBatch} from './space.js?v=12'
 import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=13'
-import {carLayer, roofContacts} from './redline-car.js?v=15'
-import {fxLayers} from './redline-fx.js?v=15'
+import {carLayer, roofContacts} from './redline-car.js?v=16'
+import {fxLayers} from './redline-fx.js?v=16'
 import {createExposure} from './redline-post.js?v=6'
 
 // World coordinates are metres. The garage and the motorway are deliberately
@@ -971,15 +971,15 @@ void main(){
    pixel=vec4(film(vec3(ground<1e5&&!faced?.015:.027)),1.);return;
  }
  vec3 color;
- if(!faced&&ground<1e5){
-   color=roadColor(reflection,ro+dir*ground,ro,dir,uv);
-   if(ground>31.){
-     color=mix(color,streetView(ro,dir,city(ro,dir)),smoothstep(64.,215.,ground));
-   }
- }else if(faced){
+ if(faced){
    color=garageColor(p,dir);
  }else{
-   color=streetView(ro,dir,city(ro,dir));
+   bool onRoad=ground<1e5;
+   if(onRoad)color=roadColor(reflection,ro+dir*ground,ro,dir,uv);
+   if(!onRoad||ground>31.){
+     vec3 street=streetView(ro,dir,city(ro,dir));
+     color=onRoad?mix(color,street,smoothstep(64.,215.,ground)):street;
+   }
  }
  color=roadside(ro,dir,faced?wall:ground,color);
  // High service light over the far shoulder. Use the same station
@@ -1060,7 +1060,7 @@ const rubber={vertex:rubberVertex,fragment:rubberFragment,draw(gl,small,pass,u,m
 
 export async function createRedline(gl,field){
  const car=carLayer(gl,motionGLSL,fixtures)
- const effects=fxLayers(gl,motionGLSL,fixtures,roofContacts(512),car)
+ const effects=fxLayers(gl,motionGLSL,fixtures,()=>roofContacts(512),car)
  let motion
  const layers=[{fragment:backdrop,reflect:true},rubber,car,...effects].map(layer=>({
    ...layer,draw(gl,small,pass,u){
@@ -1072,7 +1072,14 @@ export async function createRedline(gl,field){
  const batch=createProgramBatch(gl)
  const render=createSpace(gl,field,layers,batch)
  const expose=createExposure(gl,batch,redlineMotion)
- await batch.finish()
+ // Submit every link before tessellating the car and tracing roof contacts.
+ // With KHR_parallel_shader_compile the driver can work during preparation.
+ const linked=batch.finish()
+ try{
+   for(const layer of layers)layer.prepare?.()
+ }finally{
+   await linked
+ }
  return (time,x,y,pass,energy,controls={})=>{
    const {shot=-1,tap}=controls
    const directed=shot>=0

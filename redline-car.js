@@ -2860,7 +2860,7 @@ void main(){
 }`
 
 export function carLayer(gl,scene,lighting){
-  const {vertices,indices}=assemble()
+  let geometry,main,wire
   function upload(buffer){
     const vao=gl.createVertexArray()
     gl.bindVertexArray(vao)
@@ -2872,15 +2872,20 @@ export function carLayer(gl,scene,lighting){
     }
     return vao
   }
-  const main=upload(vertices)
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW)
-  gl.bindVertexArray(null)
-  gl.bindBuffer(gl.ARRAY_BUFFER,null)
-  let wire
+  function prepare(){
+    if(main)return
+    geometry=assemble()
+    main=upload(geometry.vertices)
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,geometry.indices,gl.STATIC_DRAW)
+    gl.bindVertexArray(null)
+    gl.bindBuffer(gl.ARRAY_BUFFER,null)
+  }
   return {
-    vertex:scene+carVertex,fragment:scene+lighting+carFragment,reflect:true,
+    vertex:scene+carVertex,fragment:scene+lighting+carFragment,reflect:true,prepare,
     draw(gl,small,pass){
+      if(!main)prepare()
+      const {vertices,indices}=geometry
       gl.enable(gl.DEPTH_TEST)
       gl.depthFunc(gl.LESS)
       gl.depthMask(true)

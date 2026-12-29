@@ -1264,18 +1264,24 @@ function finish(gl){
 }
 
 export function fxLayers(gl,scene,lighting,contact,car){
- const vao=gl.createVertexArray()
- gl.bindVertexArray(vao)
- gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
- const hits=new Float32Array(contact.flatMap(({position,normal})=>[...position,...normal]))
- gl.bufferData(gl.ARRAY_BUFFER,hits,gl.STATIC_DRAW)
- for(let i=0;i<2;i++){
-   gl.enableVertexAttribArray(i)
-   gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12)
-   gl.vertexAttribDivisor(i,1)
+ let vao,contactCount
+ function prepare(){
+   if(vao)return
+   const points=typeof contact==='function'?contact():contact
+   contactCount=points.length
+   const hits=new Float32Array(points.flatMap(({position,normal})=>[...position,...normal]))
+   vao=gl.createVertexArray()
+   gl.bindVertexArray(vao)
+   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+   gl.bufferData(gl.ARRAY_BUFFER,hits,gl.STATIC_DRAW)
+   for(let i=0;i<2;i++){
+     gl.enableVertexAttribArray(i)
+     gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12)
+     gl.vertexAttribDivisor(i,1)
+   }
+   gl.bindVertexArray(null)
+   gl.bindBuffer(gl.ARRAY_BUFFER,null)
  }
- gl.bindVertexArray(null)
- gl.bindBuffer(gl.ARRAY_BUFFER,null)
  // A depth-only repeat of the car's production vertex path avoids relying
  // on driver-specific depth formats when copying the default framebuffer.
  const depth=gl.createTexture(),target=gl.createFramebuffer()
@@ -1349,9 +1355,10 @@ export function fxLayers(gl,scene,lighting,contact,car){
    }
  }
  const rain={
-   vertex:scene+emission+waterVertex,fragment:waterFragment,
+   vertex:scene+emission+waterVertex,fragment:waterFragment,prepare,
    draw(gl,small,pass,u,m){
      if(pass===1||pass>=4)return
+     if(!vao)prepare()
      begin(gl,true)
      if(m.directed&&m.slip>0){
        gl.uniform1i(u.source,0)
@@ -1363,7 +1370,7 @@ export function fxLayers(gl,scene,lighting,contact,car){
      gl.uniform1i(u.source,1)
      // Opposite arms keep the crown balanced at the smaller budget.
      const step=m.directed?4:small?2:1
-     for(let j=0;j<4;j+=step)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,j*4,4,contact.length)
+     for(let j=0;j<4;j+=step)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,j*4,4,contactCount)
      finish(gl)
    }
  }
