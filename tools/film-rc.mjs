@@ -42,7 +42,7 @@ if (live) {
   pages('pages-before')
   add('delivery', 'verify', ['tools/verify-film.mjs', ...films])
 }
-add('unit', 'unit', ['--test', ...['clock', 'inspection', 'evidence', 'rigs', 'rebuild']
+add('unit', 'unit', ['--test', ...['clock', 'scenes', 'inspection', 'evidence', 'rigs', 'rebuild']
   .map(test => 'tests/film-' + test + '.test.mjs')])
 add('unit', 'rebuild', ['tools/rebuild-films.mjs', '--check'])
 add('sound', 'controls', ['tests/film-sound-controls.cjs'])

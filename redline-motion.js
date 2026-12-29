@@ -952,6 +952,24 @@ for(let i=1;i<=duration*hz;i++){
   states.push([...spin,ride[0]+noseUp,ride[1],ride[2]+lift-launchCG*noseUp])
 }
 
+// Adjacent shutter samples may straddle a tick in either direction.
+// Keep two read-only windows. A seek must never overwrite an earlier pose.
+const windows=[]
+function motionWindow(tick){
+  const cached=windows.find(window=>window.tick===tick)
+  if(cached)return cached
+  const track=new Float32Array(96*4),rack=new Float32Array(96*2)
+  for(let i=0;i<96;i++){
+    const j=clamp(tick+2-i,0,knots.length-1)
+    track.set(knots[j],4*i)
+    rack.set(rackKnots[j],2*i)
+  }
+  const window={tick,track,rack}
+  windows.push(window)
+  if(windows.length>2)windows.shift()
+  return window
+}
+
 export function redlineMotion(time){
   const t=clamp(time,0,duration),frame=t*24
   const [x,z,yaw,slip]=sampleAt(t)
@@ -967,12 +985,7 @@ export function redlineMotion(time){
   const state=states[k].map((a,i)=>mix(a,states[k+1][i],h-k))
   const wheelSpin=state.slice(0,4),suspension=state.slice(4)
   const wheelSteer=curve(rackKnots,t*10)
-  const track=new Float32Array(96*4),rack=new Float32Array(96*2),tick=Math.floor(t*10)
-  for(let i=0;i<96;i++){
-    const j=clamp(tick+2-i,0,knots.length-1)
-    track.set(knots[j],4*i)
-    rack.set(rackKnots[j],2*i)
-  }
+  const {track,rack}=motionWindow(Math.floor(t*10))
   return {camera,target,lens:f/352,center:[.5+cropX/800,.5-cropY/352],car:[x,0,z],yaw,pan,tilt,bank,
     steer:(wheelSteer[0]+wheelSteer[1])*.5,wheelSteer,rack,suspension,wheelSpin,spin:(wheelSpin[2]+wheelSpin[3])*.5,
     slip:clamp(slip,0,1),lamp:envelope(beam,frame),brake:envelope(tail,frame),

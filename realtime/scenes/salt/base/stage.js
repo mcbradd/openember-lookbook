@@ -5,15 +5,15 @@ export function interpolate(rows, frame) {
   const t=Math.max(0,Math.min(1,(frame-a[0])/(b[0]-a[0] || 1)))
   return a.map((value,i)=>value+(b[i]-value)*t)
 }
-export async function fetchData(url,kind) {
-  const res=await fetch(url)
+export async function fetchData(url,kind,signal) {
+  const res=await fetch(url,{signal})
   if(!res.ok)throw Error('Missing Salt station asset '+url)
   return res[kind]()
 }
-export async function loadStage({THREE:T,renderer,assetURL},shot) {
+export async function loadStage({THREE:T,renderer,assetURL,signal},shot) {
   const url=name=>assetURL('data/salt-circuit/station/'+shot+'/'+name)
   const [surface,data,motion]=await Promise.all([
-    fetchData(url('surface.json'),'json'),fetchData(url('surface.bin'),'arrayBuffer'),fetchData(url('motion.json'),'json')
+    fetchData(url('surface.json'),'json',signal),fetchData(url('surface.bin'),'arrayBuffer',signal),fetchData(url('motion.json'),'json',signal)
   ])
   const scene=new T.Scene(),resources=new Set(),entries=[],loader=new T.TextureLoader()
   const groups={head:new T.Group(),suit:new T.Group(),set:new T.Group()};scene.add(...Object.values(groups))
@@ -32,21 +32,27 @@ export async function loadStage({THREE:T,renderer,assetURL},shot) {
     retain(mesh.geometry,...Object.values(mats));groups[group].add(mesh);entries.push({mesh,mats})
     return mesh
   }
+  // Decode in parallel, then allocate IDs in authored order. Material and
+  // object IDs break depth ties, so network completion must never choose them.
+  function dispose(){resources.forEach(item=>item.dispose())}
   const loaded=await Promise.allSettled(surface.objects.map(async part=>{
+    const map=part.map ? await loader.loadAsync(url(part.map)):null
+    if(map){map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;retain(map)}
+    return map
+  }))
+  const error=loaded.find(row=>row.status==='rejected')
+  if(error||signal?.aborted){dispose();throw error?.reason??signal.reason}
+  for(const [index,part] of surface.objects.entries()){
+    const map=loaded[index].value
     const geometry=new T.BufferGeometry();retain(geometry)
     geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(data,...part.pos),3))
     geometry.setAttribute('uv',new T.BufferAttribute(new Uint16Array(data,...part.uv),2,true))
     geometry.setIndex(new T.BufferAttribute(new Uint32Array(data,...part.index),1))
     geometry.computeVertexNormals()
-    const map=part.map ? await loader.loadAsync(url(part.map)):null
-    if(map){map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;retain(map)}
     const material=new T.MeshPhysicalMaterial({map,color:map?0xffffff:new T.Color(...part.color.map(v=>v/255)).convertSRGBToLinear(),
       envMapIntensity:.025,roughness:part.name.includes('shell')?.54:.9,metalness:0,specularIntensity:.015,side:T.DoubleSide})
     const mesh=new T.Mesh(geometry,material);mesh.name=part.name;register(mesh,material,part.group)
-  }))
-  function dispose(){resources.forEach(item=>item.dispose())}
-  const error=loaded.find(row=>row.status==='rejected')
-  if(error){dispose();throw error.reason}
+  }
   const orbitTarget=shot==='pilot'?new T.Vector3(.236,1.617,-.925):new T.Vector3(-4.90,.73,-24)
   function update({frame,light=0,pass='final'}){
     const c=interpolate(motion.cameras,frame)

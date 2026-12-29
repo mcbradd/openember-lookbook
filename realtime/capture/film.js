@@ -1,8 +1,8 @@
 import { makeEyes } from './eyes.js'
 import { extendWoodland } from './woodland-set.js'
 /** Load closed, painted world-space surfaces and their calibrated camera and skeletal motion. */
-async function fetchData(url, kind) {
-  const response = await fetch(url)
+async function fetchData(url, kind, signal) {
+  const response = await fetch(url, {signal})
   if (!response.ok) throw new Error(`Failed to load ${url} (${response.status})`)
   return response[kind]()
 }
@@ -20,10 +20,10 @@ function bracket(times, t) {
   return [a, b, (t - times[a]) / (times[b] - times[a])]
 }
 
-async function loadShot({ THREE: T, assetURL }, slug, key) {
+async function loadShot({ THREE: T, assetURL, signal }, slug, key) {
   const path = name => assetURL(`data/${slug}/${key}/${name}`)
   const [spec, buffer] = await Promise.all([
-    fetchData(path('shot.json'), 'json'), fetchData(path('mesh.bin'), 'arrayBuffer')
+    fetchData(path('shot.json'), 'json', signal), fetchData(path('mesh.bin'), 'arrayBuffer', signal)
   ])
   const view = (Type, [offset, count]) => new Type(buffer, offset, count)
   const root = new T.Group()
@@ -34,6 +34,7 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
   const ready = await Promise.allSettled(spec.objects.map(async (part, index) => {
     const map = await loader.loadAsync(path(part.albedo))
     resources.add(map)
+    signal?.throwIfAborted()
     map.colorSpace = T.SRGBColorSpace
     map.flipY = false
     map.anisotropy = 4
@@ -172,6 +173,7 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
   const cast=slug==='forest-delivery' ? forestCast(T,root,spec,resources) : null
   const cameraTimes = spec.cameras.map(p => p[0])
   const pos = new T.Vector3()
+  let previous
   return {
     root, background: dressing?.background, woodland: !!spec.dressing, fov: spec.fov, target: new T.Vector3(...spec.target),
     pose(camera, frame, pass, light) {
@@ -183,9 +185,10 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
       camera.quaternion.fromArray(left,4).slerp(scratch.fromArray(right,4),mix)
       for (const object of objects) {
         object.mesh.material = object.materials[pass] || object.materials.final
-        object.animate?.(frame)
+        if(frame!==previous)object.animate?.(frame)
       }
-      cast?.(frame,pass,light)
+      cast?.(frame,pass,light,frame!==previous)
+      previous=frame
     },
     dispose() { dressing?.dispose(); resources.forEach(resource => resource.dispose()) }
   }
@@ -547,10 +550,12 @@ function forestCast(T,root,spec,resources) {
     }
     updates.push(snailRig(T,cast,root))
   }
-  return (frame,pass,angle)=>{
+  return (frame,pass,angle,moving)=>{
     sun.set(.5,.91,.21).normalize().applyAxisAngle(axis,angle)
-    for(const source of tracked)source.updateMatrixWorld(true)
-    for(const step of updates)step(frame)
+    if(moving){
+      for(const source of tracked)source.updateMatrixWorld(true)
+      for(const step of updates)step(frame)
+    }
     for(const {mesh,passes} of actors)mesh.material=passes[pass]||passes.final
   }
 }

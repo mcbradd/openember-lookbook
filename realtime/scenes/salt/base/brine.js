@@ -24,5 +24,12 @@ export function brine(stage) {
   }
   const water=new Reflector(geometry,{textureWidth:1024,textureHeight:576,multisample:0,clipBias:.00015,shader})
   water.rotation.x=-Math.PI/2;scene.add(water);retain(water,geometry)
-  return p=>{water.material.uniforms.intensity.value=p.intensity;water.material.uniforms.clock.value=p.time;water.material.uniforms.mode.value=['final','clay','mesh','ids','effects'].indexOf(p.pass)}
+  const reflect=water.onBeforeRender,skip=()=>{}
+  return p=>{
+    const u=water.material.uniforms
+    u.intensity.value=p.intensity
+    u.clock.value=p.time
+    u.mode.value=['final','clay','mesh','ids','effects'].indexOf(p.pass)
+    water.onBeforeRender=p.intensity>0&&(p.pass==='final'||p.pass==='effects')?reflect:skip
+  }
 }

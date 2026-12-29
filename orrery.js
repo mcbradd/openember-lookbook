@@ -1,5 +1,5 @@
-import {createSpace,createProgramBatch} from './space.js?v=11'
-import {instrument} from './orrery-instrument.js?v=1'
+import {createSpace,createProgramBatch} from './space.js?v=12'
+import {instrument} from './orrery-instrument.js?v=2'
 import {room,corona} from './orrery-observatory.js?v=1'
 
 const vertex = `#version 300 es
@@ -149,7 +149,8 @@ export async function createOrrery(gl,field){
     const height=gl.canvas.clientHeight
     const compact=height?Math.max(0,Math.min(1,(760-height)/190)):0
     const t=wrap(directed?shot:time)
-    const offsets=mobile||w*h>2500000?pair:grid
+    const {width=w,height:fullHeight=h}=controls.quality??{}
+    const offsets=mobile||width*fullHeight>2500000?pair:grid
     const count=offsets.length
     const edge=Math.max(0,Math.min(w,Math.ceil(split*w-.5)))
 

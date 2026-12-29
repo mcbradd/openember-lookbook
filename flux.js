@@ -1,3 +1,5 @@
+import {createProgramBatch} from './space.js?v=12'
+
 // Flux. A closed space curve carries a twisting bundle of glass-like filaments.
 // All geometry comes from the vertex and instance indices. No model or textures.
 const sides=48;
@@ -220,30 +222,16 @@ void main() {
     pixel=vec4(c,1.);
 }`;
 
-export function createFlux(gl) {
+export async function createFlux(gl) {
     const resources = [];
     const hdr = !!gl.getExtension('EXT_color_buffer_float');
-    function program(v,f) {
-        const p = gl.createProgram();
+    const batch=createProgramBatch(gl);
+    const programs=[batch.add(curve,shade),batch.add(screen,blur),batch.add(screen,resolve)];
+    await batch.finish();
+    const [knot,down,finish]=programs.map(({p,u})=>{
         resources.push(()=>gl.deleteProgram(p));
-        for(const [kind,src] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){
-            const shader=gl.createShader(kind);
-            gl.shaderSource(shader,src);
-            gl.compileShader(shader);
-            if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
-            gl.attachShader(p,shader);
-            gl.deleteShader(shader);
-        }
-        gl.linkProgram(p);
-        if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
-        const locations = {};
-        for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){
-            const name=gl.getActiveUniform(p,i).name;
-            locations[name]=gl.getUniformLocation(p,name);
-        }
-        return {use:()=>gl.useProgram(p),...locations};
-    }
-    const knot = program(curve,shade), down = program(screen,blur), finish = program(screen,resolve);
+        return {use:()=>gl.useProgram(p),...u};
+    });
     const depth = gl.createRenderbuffer();
     resources.push(()=>gl.deleteRenderbuffer(depth));
     const targets = ['fullSize','nearGlow','midGlow','farGlow','haze','mist'].map((name,i)=>{
@@ -265,8 +253,8 @@ export function createFlux(gl) {
     });
     gl.bindTexture(gl.TEXTURE_2D,null);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-    let strike=-10, origin=0, lastTap
-    const draw = (time,x,y,pass,energy=.65,yaw=0,pitch=0,shape=.5,split=.5,trail=.65,tap)=>{
+    let strike=-10, origin=0, lastTap, samples
+    const draw = (time,x,y,pass,energy=.65,yaw=0,pitch=0,shape=.5,split=.5,trail=.65,tap,quality)=>{
         const w=gl.drawingBufferWidth, h=gl.drawingBufferHeight;
         if(!w || !h)return;
         gl.activeTexture(gl.TEXTURE0);
@@ -295,7 +283,7 @@ export function createFlux(gl) {
         gl.clearColor(0,0,0,1);
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
         knot.use();
-        const small=Math.min(w,h)<600, segments=small?192:320;
+        const small=Math.min(quality?.width??w,quality?.height??h)<600, segments=small?192:320;
         gl.uniform1i(knot.segments,segments);
         gl.uniform2f(knot.size,w,h); gl.uniform2f(knot.pointer,x,y);
         gl.uniform2f(knot.orbit,yaw,pitch);
@@ -311,7 +299,7 @@ export function createFlux(gl) {
             gl.uniform1i(knot.mode,1);
             gl.uniform2f(knot.impulse,0.,10.);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,(segments+1)*2,sides);
-            const samples=hdr?new Float32Array(pw*ph*4):new Uint8Array(pw*ph*4);
+            samples??=hdr?new Float32Array(128*128*4):new Uint8Array(128*128*4);
             gl.readPixels(0,0,pw,ph,gl.RGBA,hdr?gl.FLOAT:gl.UNSIGNED_BYTE,samples);
             let nearest=Infinity;
             for(let i=0;i<pw*ph;i++){

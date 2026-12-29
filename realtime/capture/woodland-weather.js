@@ -29,8 +29,9 @@ export function woodlandWeather(T, scene) {
     x:(random()-.5)*8.4,y:(random()-.5)*4.0,z:-4.3-random()*6.1,
     phase:random()*Math.PI*2, size:.003+random()*.009
   }))
+  let rainTime,rainCount,pollenTime,pollenCount
   return {
-    update({shot,frame=0,localTime=frame/24,pass='final',intensity=1}, strength=intensity) {
+    update({shot,frame=0,localTime=(frame-shot*80)/16,pass='final',intensity=1}, strength=intensity) {
       const amount=Math.min(2,Math.max(0,strength))
       mist.count=Math.round(114*amount)
       grains.count=Math.round(32*amount)
@@ -43,7 +44,8 @@ export function woodlandWeather(T, scene) {
       pollenPaint.opacity=(isolated ? .86 : .56)*Math.min(1,amount)
       mist.visible=shot===1 && (pass==='final'||pass==='effects')
       grains.visible=shot!==1 && (pass==='final'||pass==='effects')
-      if(mist.visible) {
+      if(mist.visible&&(rainTime!==localTime||rainCount!==mist.count)) {
+        rainTime=localTime;rainCount=mist.count
         drops.slice(0,mist.count).forEach((d,i)=>{
           const start=d.drip ? .89 : d.y
           const travel=start+1.20
@@ -57,7 +59,8 @@ export function woodlandWeather(T, scene) {
         })
         mist.instanceMatrix.needsUpdate=true
       }
-      if(grains.visible) {
+      if(grains.visible&&(pollenTime!==localTime||pollenCount!==grains.count)) {
+        pollenTime=localTime;pollenCount=grains.count
         pollen.slice(0,grains.count).forEach((p,i)=>{
           const t=localTime*.52+p.phase
           pose.position.set(p.x+.13*Math.sin(t),p.y+.09*Math.sin(t*1.2),p.z+.09*Math.cos(t*.8))

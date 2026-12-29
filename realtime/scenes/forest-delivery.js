@@ -7,7 +7,12 @@ export async function createFilm(context) {
   return {
     ...film,
     handlesIntensity: true,
-    update(pose) { film.update(pose); weather.update(pose, Math.max(0,Math.min(2,pose.intensity ?? 1))) },
+    update(pose) {
+      const frame=pose.presentationFrame??pose.frame
+      const sample={...pose,frame,localTime:(frame-pose.shot*80)/16}
+      film.update(sample)
+      weather.update(sample,Math.max(0,Math.min(2,pose.intensity??1)))
+    },
     dispose() { weather.dispose(); film.dispose() }
   }
 }

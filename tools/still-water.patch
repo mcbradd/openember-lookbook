@@ -1,15 +1,27 @@
 --- a/scenes/still-water.js
 +++ b/scenes/still-water.js
-@@ -19,7 +19,7 @@
+@@ -3,8 +3,8 @@
+ import {landscape} from './ink/landscape.js'
+ import {crests,lake,margin,mist} from './ink/water.js'
+
+-export async function createFilm({THREE:T,renderer,assetURL}) {
+-  const response=await fetch(assetURL('data/still-water/measurements.json'))
++export async function createFilm({THREE:T,renderer,assetURL,signal}) {
++  const response=await fetch(assetURL('data/still-water/measurements.json'),{signal})
+   if(!response.ok) throw Error('Still Water motion data unavailable')
+   const measured=await response.json()
+   measured.eye=Object.entries(measured.tracks).filter(([n])=>Number(n)<80).map(([n,v])=>[Number(n),...v])
+@@ -19,7 +19,8 @@
    basis.add(land,fog,cast);scene.add(water)
    const orbitTarget=new T.Vector3()
    let prior=-1, mode='final'
 -  function update({frame,shot,time,light,pass}) {
-+  function update({frame,shot,time,light,pass,intensity=1}) {
++  function update({frame:index,presentationFrame:frame=index,shot,light,pass,intensity=1}) {
++    const time=frame/16
      const zoom=[.96235,1.002,1][shot],tx=[15.16,-1.07,0][shot],ty=[11.07,-.43,0][shot]
      const ox=(480-tx)/zoom-480, oy=272-(272-ty)/zoom
      const forward=new T.Vector3(0,Math.sin(pitch),Math.cos(pitch))
-@@ -33,14 +33,18 @@
+@@ -33,14 +34,18 @@
      }
      cast.scale.setScalar(1/zoom);cast.position.set(ox,oy,-oy/Math.tan(pitch))
      const code=['final','clay','mesh','ids','effects'].indexOf(pass)
@@ -30,7 +42,7 @@
      surface.wireframe=pass==='mesh';fog.material.wireframe=pass==='mesh'
      water.material.uniforms.phase.value=time;water.material.uniforms.shot.value=shot
      border.material.uniforms.shot.value=shot
-@@ -70,5 +74,5 @@
+@@ -70,5 +75,5 @@
      for(const w of waveSets)w.dispose()
      surface.dispose();fog.material.dispose();border.material.dispose();water.dispose()
    }
@@ -92,10 +104,19 @@
        [398,290,386,313,371,328],[384,302,373,325,360,339],
        [371,309,356,332,348,347],[460,224,473,220,480,234]]
      for(const [ax,ay,mx,my,tx,ty] of etches){
+@@ -175,7 +176,7 @@
+ ]
+ function flying(b,frame) {
+   const [ex,ey,ax,ay,bx,by,dx,dy]=at(flightPose,frame)
+-  const d=lakeDepth(474), k=frame===159?35:0
++  const d=lakeDepth(474), k=35*clamp(frame-158)
+   const phase=frame<116?frame-80:frame<149?at([[116,0],[119,1.6],[120,2.5],[123,5.0],[126,10],[129,13],[132,16],[135,19],[138,22.7],[140,25],[145,32],[149,36]],frame)[0]:(frame-149)*1.25
+   const last=clamp((frame-154)/5)**1.6
+   wing(b,phase,1,d,frame>=149?dx-17:0,frame>=149?dy+4:0,frame>=116 && frame<=140?at([[116,10],[118,39],[120,61],[123,61],[126,22],[129,11],[135,0],[140,0]],frame)[0]:0,frame>=116&&frame<129?at([[116,0],[120,32],[124,19],[129,0]],frame)[0]:0,last)
 --- a/scenes/ink/water.js
 +++ b/scenes/ink/water.js
 @@ -3,7 +3,7 @@
- 
+
  export function lake(T) {
    const water=new Reflector(new T.PlaneGeometry(6100,5400),{textureWidth:960,textureHeight:544,multisample:0,
 -    color:0xffffff,shader:{name:'Carved water',uniforms:{tDiffuse:{value:null},color:{value:null},textureMatrix:{value:null},phase:{value:0},shot:{value:0},pass:{value:0},light:{value:0}},
@@ -165,7 +186,7 @@
 +        if(hash(floor(pos*1.31)+vec3(17.,39.,3.))>alpha*intensity)discard; gl_FragColor=vec4(col,1.);}`})
    return new T.Mesh(b.geometry(T),m)
  }
- 
+
 @@ -134,13 +158,17 @@
  export function crests(T,groups,shot) {
    const mesh=new T.Group()
@@ -186,16 +207,30 @@
          gl_FragColor=vec4(color,1.);}`})
    // One draw call per shot. Per-crest displacement is updated in this
    // buffer only when the sample changes.
-@@ -167,7 +195,8 @@
+@@ -167,7 +195,13 @@
    }
    const g=b.geometry(T),vertices=g.attributes.position,baseline=new Float32Array(vertices.array)
    const solid=new T.Mesh(g,rubber);solid.frustumCulled=false;mesh.add(solid)
 -  return {mesh,update(frame,light,mode){
++  let previous
 +  return {mesh,update(frame,light,mode,intensity){
 +    rubber.uniforms.intensity.value=intensity
++    rubber.uniforms.light.value=light;rubber.uniforms.mode.value=mode
++    rubber.wireframe=mode===2
++    if(previous===frame)return
++    previous=frame
      for(const {start,end,keys} of samples) {
        if(!keys.length) continue
        const [dx,dy]=at(keys,frame)
+@@ -175,7 +209,6 @@
+         vertices.setXYZ(i,baseline[3*i]+dx/z0,baseline[3*i+1]-dy/z0,baseline[3*i+2]+dy/z0/Math.tan(.23))
+       }
+     }
+-    vertices.needsUpdate=true;rubber.uniforms.light.value=light;rubber.uniforms.mode.value=mode
+-    rubber.wireframe=mode===2
++    vertices.needsUpdate=true
+   },dispose(){g.dispose();rubber.dispose()}}
+ }
 --- a/scenes/ink/carving.js
 +++ b/scenes/ink/carving.js
 @@ -106,6 +106,8 @@

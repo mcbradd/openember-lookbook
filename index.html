@@ -16,12 +16,75 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="barlow.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="modulepreload" href="stage.js?v=34">
-  <link rel="stylesheet" href="site.css?v=11">
+  <script>
+  // Choose the poster before the preload scanner encounters any scene modules.
+  // The renderer IDs stay fixed, independently of the order of the thumbnails.
+  const galleryEntry=(()=>{
+    const shots=[
+      {name:'Ashfall',frames:240,focus:59,technique:'Volumetric smoke & molten rock',alt:"A volcanic eruption reflected in an astronaut’s visor."},
+      {name:'Undertow',focus:54,technique:'Bioluminescence & creature animation',alt:'A tiny diver swims below a luminous, winged sea creature.'},
+      {name:'Flux',focus:65,technique:'3D filaments & meteor trails',alt:'Ribbons of electric blue and magenta light twist through a cloud of sparks.'},
+      {name:'Redline',frames:360,focus:46,technique:'Drift smoke & wet reflections',alt:'A scarlet prototype car sits under red neon in the rain.'},
+      {name:'Monolith',focus:76,technique:'Portal, cloth & water reflections',alt:'A traveler faces a stone portal that opens onto a sunlit valley above a stormy lake.'},
+      {name:'Eclipse',focus:64,technique:'Gravitational lensing & stellar plasma',alt:'A black hole bends a glowing disc of gold and violet gas into a halo.'},
+      {name:'Bloom',focus:64,technique:'Procedural growth & translucent petals',alt:'A coral flower unfolds around a cluster of golden stamens.'},
+      {name:'Orrery',frames:360,focus:64,technique:'Mechanical motion & solar flares',alt:'A mechanical orrery surrounds a glowing sun with nested brass rings.'}
+    ]
+    const names=shots.map(shot=>shot.name.toLowerCase())
+    const order=[3,0,1,2,4,5,6,7]
+    function resolve(){
+      const hash=location.hash.slice(1)
+      const requested=hash||new URLSearchParams(location.search).get('shot')||''
+      const id=names.indexOf(requested.toLowerCase())
+      const launch=!hash&&!!shots[id]?.frames
+      return {id:id>=0&&(hash||launch)?id:order[0],launch}
+    }
+    const poster=new Image(1800,800)
+    poster.id='poster'
+    poster.fetchPriority='high'
+    function fit(id,launch,stillCamera=false){
+      const portrait=Math.min(1,Math.max(0,(1-innerWidth/innerHeight)*2))
+      const shift=portrait*[0,.092,0,.136,.092,.07,.07,.07][id]
+      const span=Math.min(1,.46+innerWidth/innerHeight*.51)-shift*1.96
+      const square=id===0&&innerWidth<=679&&innerHeight>=innerWidth
+      const ratio=square?1:id===7?16/9:25/11
+      // Keep the fitted camera still above the gallery controls if WebGL fails.
+      // Resizing it to fill the portrait crop would trigger a second download.
+      const cameraWidth=innerWidth-16
+      const height=stillCamera?Math.min(span,cameraWidth/(ratio*innerHeight)):span
+      poster.style.height=launch?'100%':(height*100)+'%'
+      poster.style.top=launch?'0':((shift+(span-height)/2)*100)+'%'
+      poster.style.maskImage=!launch&&!stillCamera&&shift>0?'linear-gradient(transparent,black 15%,black 78%,transparent)':''
+      // object-fit:cover can require a wider source than the visible portrait crop.
+      const width=launch||stillCamera?cameraWidth*Math.max(1,2.25/ratio):Math.max(innerWidth,span*innerHeight*2.25)
+      const sizes=Math.ceil(width)+'px'
+      if(poster.sizes!==sizes)poster.sizes=sizes
+    }
+    function select(id,pass,launch,stillCamera=false){
+      const base=names[id]+'-pass'+pass
+      const src=base+'.webp?v='+(id===7?1:id===3?32:21)
+      fit(id,launch,stillCamera)
+      if(poster.getAttribute('src')===src)return
+      poster.alt=shots[id].alt
+      if(pass===0){
+        const widths=names[id]==='eclipse'?[450]:[450,576]
+        poster.srcset=[...widths.map(w=>base+'-'+w+'.webp '+w+'w'),src+' 1800w'].join(', ')
+      }else poster.removeAttribute('srcset')
+      poster.src=src
+    }
+    poster.onerror=()=>{if(poster.srcset)poster.removeAttribute('srcset')}
+    const initial=resolve()
+    select(initial.id,0,initial.launch)
+    return {shots,names,order,resolve,initial,poster,fit,select}
+  })()
+  </script>
+  <link rel="modulepreload" href="stage.js?v=35">
+  <link rel="stylesheet" href="shared.css?v=1">
+  <link rel="stylesheet" href="site.css?v=12">
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"ProfilePage","mainEntity":{"@type":"Person","name":"Bradd McBrearty","jobTitle":"Technical Art Director","url":"https://mcbradd.github.io/openember-lookbook/","sameAs":["https://bradd.artstation.com/resume","https://www.linkedin.com/in/braddmcbrearty/"]}}
   </script>
-  <script type="module" src="site.js?v=39"></script>
+  <script type="module" src="site.js?v=40"></script>
 </head>
 <body>
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -41,7 +104,16 @@
 
   <main id="studio" aria-label="Interactive VFX portfolio">
     <div id="stage">
-      <img id="poster" fetchpriority="high" src="redline-pass0.webp?v=32" alt="A scarlet prototype car sits under red neon in the rain.">
+      <script>
+        {
+          const {id,launch}=galleryEntry.initial
+          const studio=document.getElementById('studio')
+          studio.style.setProperty('--focus',galleryEntry.shots[id].focus+'%')
+          if(launch)studio.classList.add('cinema','immersive',galleryEntry.names[id])
+          document.getElementById('stage').append(galleryEntry.poster)
+        }
+      </script>
+      <noscript><img id="poster" width="1800" height="800" fetchpriority="high" src="redline-pass0.webp?v=32" alt="A scarlet prototype car sits under red neon in the rain."></noscript>
       <canvas id="film" aria-hidden="true"></canvas>
     </div>
     <div id="shade"></div>
@@ -57,12 +129,12 @@
     </div>
 
     <header class="bar">
-      <a class="identity" href="./" aria-label="Bradd McBrearty home">
+      <a class="identity" href="./" aria-label="Bradd McBrearty Technical Art Director, Home">
         <svg class="monogram" viewBox="0 0 75 40" aria-hidden="true" fill="currentColor">
           <path d="M0 39 11 1h20c10 0 12 11 3 18 6 6 0 20-11 20H0Zm13-8h10c5 0 6-8 2-8h-10Zm4-15h10c4 0 6-7 2-7H19Z" fill-rule="evenodd"/>
           <path d="M34 39 45 1h9l2 17L67 1h8L64 39H54l5-17-9 12-2-12-5 17Z"/>
         </svg>
-        <span>Bradd McBrearty<small>Technical Art Director</small></span>
+        <span>Bradd McBrearty <small>Technical Art Director</small></span>
       </a>
       <nav aria-label="Main">
         <a class="wide" href="films/">Films</a>
@@ -107,6 +179,23 @@
       </div>
     </footer>
 
+    <script>
+      {
+        const {shots,initial,order}=galleryEntry
+        const position=order.indexOf(initial.id)
+        document.getElementById('title').textContent=shots[initial.id].name
+        document.getElementById('technique').textContent=shots[initial.id].technique
+        if(shots[initial.id].frames){
+          const play=document.getElementById('sequence')
+          play.disabled=true
+          play.hidden=false
+          play.lastChild.textContent='Loading 3D…'
+        }
+        document.getElementById('current').textContent=String(position+1).padStart(2,'0')
+        document.querySelector('#strip [aria-current]').removeAttribute('aria-current')
+        document.querySelectorAll('#strip button')[position].setAttribute('aria-current','true')
+      }
+    </script>
     <section hidden id="lab" aria-labelledby="breakTitle">
       <div class="labHead">
         <div class="labTitle">
@@ -174,11 +263,12 @@
         <button id="again">Replay</button>
       </div>
     </div>
+    <p id="loadingShot" role="status">Loading 3D…</p>
     <button hidden id="exit" class="circle" aria-label="Leave immersive view"><svg><use href="#close"/></svg></button>
 
     <noscript>
-      <style>.actions, .bar nav, #deck {display:none} #hero {bottom:37%}</style>
-      <div class="simple"><a href="reel.mp4">Watch original reel</a><a href="https://bradd.artstation.com">Production work</a><a href="mailto:bradd.mcbrearty@gmail.com">Contact Bradd</a></div>
+      <style>.actions,.bar nav,.narrow,#deck,#technique::after {display:none!important} #hero {bottom:37%} .simple {flex-wrap:wrap;gap:14px} #studio {--focus:46%}</style>
+      <div class="simple"><a href="films/">Films</a><a href="reel.mp4">Watch original reel</a><a href="https://bradd.artstation.com">Production work</a><a href="mailto:bradd.mcbrearty@gmail.com">Contact Bradd</a></div>
     </noscript>
   </main>
 
@@ -221,7 +311,7 @@
     <h2 id="aboutTitle">Bradd McBrearty</h2>
     <p>I'm a technical art director working across real-time effects, animation and tools for artists. I like figuring out how to keep the scale of a shot when the screen fits in your hand.</p>
     <p>My production work includes audio-reactive effects for <i>Tetris Beat</i> and lighting and camera tools for <i>Saw X: Survive the Obby</i>.</p>
-    <p>The eight browser studies are independent experiments made with AI assistance. All eight interactive scenes are generated in code. The original reel uses OpenAI-generated artwork. Codex assisted with implementation and Sound generated the reel score.</p>
+    <p>The eight browser studies are independent experiments made with AI assistance. All eight interactive scenes are generated in code. The original reel uses AI-generated artwork. Codex assisted with implementation and Sound generated the reel score.</p>
     <div class="links">
       <button data-open="reel"><svg><use href="#start"/></svg>Watch original reel</button>
       <a href="https://bradd.artstation.com/resume" target="_blank" rel="noopener">Résumé <svg><use href="#out"/></svg></a>

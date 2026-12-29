@@ -1,5 +1,5 @@
-import {createSpace} from './space.js?v=8'
-import {grid,inputs,surfaces} from './geometry.js'
+import {createStudy} from './space.js?v=12'
+import {grid,inputs,createSurfaces} from './geometry.js?v=2'
 
 const world=`
 vec2 center(){return mix(vec2(.709,.463),vec2(.544,.626),tall());}
@@ -260,9 +260,13 @@ void main(){
  float water=ray.y<0.&&mirrored==0?-ro.y/ray.y:1.e5;
  vec3 hit=p+t*v;
  float radius=length(hit.xy);
- if(t>0.&&t<water&&radius<1.519){
+ bool aperture=t>0.&&t<water&&radius<1.519;
+ if(aperture){
    vec4 clip=project(ro+t*ray);
    gl_FragDepth=.5+.5*clip.z/clip.w;
+ }
+ if(before()||pass==4){pixel=finish(vec3(.026,.032,.042));return;}
+ if(aperture){
    c=haven(hit+vec3(0.,2.48,0.),v);
    float glow=charge(atan(hit.y,hit.x+.00001));
    c+=vec3(1.62,.864,.132)*exp(-sq((radius-1.342)*12.))*glow;
@@ -275,7 +279,6 @@ void main(){
      c+=vec3(.71,.311,.038)*charge(a)*exp(-sq((radius-1.39)*2.2))*(.13+shaft*shaft);
    }
  }
- if(before()||pass==4)c=vec3(.026,.032,.042);
  if(pass==2)c*=.16;
  pixel=finish(c);
 }`
@@ -463,12 +466,13 @@ void main(){
 }`
 
 export function createMonolith(gl,field){
- return createSpace(gl,field,[
+ const surfaces=createSurfaces(gl)
+ return createStudy(gl,field,[
   {fragment:vista,reflect:true,draw(gl){gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.ALWAYS);gl.drawArrays(gl.TRIANGLES,0,3)}},
   {vertex:relic,fragment:rock,reflect:true,draw(gl,small,pass,u){
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LESS)
-    surfaces(gl,u,[[0,15,23,33],[1,16,94],[2,6,9,82],[3,24,67],[4,6,34],[5,9,14],[6,33,6],[7,6,12,2],[8,7,12,2],[9,5,2,small?192:361],[10,7,9,172],[11,26,1,25]])
+    surfaces(u,pass,[[0,15,23,33],[1,16,94],[2,6,9,82],[3,24,67],[4,6,34],[5,9,14],[6,33,6],[7,6,12,2],[8,7,12,2],[9,5,2,small?192:361],[10,7,9,172],[11,26,1,25]])
   }},
   {vertex:shower,fragment:droplet,draw(gl,small,pass){
     if(pass===1||pass===4)return

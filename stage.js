@@ -1,13 +1,13 @@
 // All studies share one context. Only compile a scene on its first visit.
 const scenes=[
-  async()=> (await import('./ashfall.js?v=23')).createAshfall,
-  async()=> (await import('./undertow.js?v=21')).createUndertow,
-  async()=> (await import('./flux.js?v=21')).createFlux,
-  async()=> (await import('./redline.js?v=32')).createRedline,
-  async()=> (await import('./monolith.js?v=21')).createMonolith,
-  async()=> (await import('./eclipse.js?v=21')).createEclipse,
-  async()=> (await import('./bloom.js?v=21')).createBloom,
-  async()=> (await import('./orrery.js?v=1')).createOrrery
+  async()=> (await import('./ashfall.js?v=24')).createAshfall,
+  async()=> (await import('./undertow.js?v=22')).createUndertow,
+  async()=> (await import('./flux.js?v=22')).createFlux,
+  async()=> (await import('./redline.js?v=33')).createRedline,
+  async()=> (await import('./monolith.js?v=22')).createMonolith,
+  async()=> (await import('./eclipse.js?v=22')).createEclipse,
+  async()=> (await import('./bloom.js?v=22')).createBloom,
+  async()=> (await import('./orrery.js?v=2')).createOrrery
 ]
 
 export function createStage(canvas){
@@ -45,8 +45,8 @@ export function createStage(canvas){
   function draw(t,x,y,pass=0,energy=.65,controls={}){
     if(shot<0)return
     if(shot===2){
-      const {yaw,pitch,steering,split,amount,tap}=controls
-      return studies[2](t,x,y,pass,energy,yaw,pitch,steering,split,amount,tap)
+      const {yaw,pitch,steering,split,amount,tap,quality}=controls
+      return studies[2](t,x,y,pass,energy,yaw,pitch,steering,split,amount,tap,quality)
     }
     return studies[shot](t,x,y,pass,energy,controls)
   }

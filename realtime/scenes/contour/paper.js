@@ -47,7 +47,7 @@ export function makePaper(ctx,root,wood,print) {
   const basePoints=heads.map(([u,v,s],i)=>planePoint(u,v,22+i%3*4))
   // The common stalk branches out beyond the paper edge and has round-solid tips.
   for(let i=0;i<heads.length;i++){
-    const [u,v,s]=heads[i],h=basePoints[i],end=planePoint(948+(i%3)*13,376+(i%4)*8,6)
+    const [u,v,s]=heads[i],h=basePoints[i],end=planePoint(948+(i%3)*13,376+(i%4)*8,1.5)
     const fork=planePoint(u+(948-u)*.44,v+(383-v)*.31,18+i%3)
     const path=new T.CatmullRomCurve3([h,fork,end])
     const blade=add(root,'dry stalk',new T.TubeGeometry(path,13,1.10,7,false),stem)
@@ -66,7 +66,24 @@ export function makePaper(ctx,root,wood,print) {
       leaf.scale.set(s*.35,s*(j<6?.78:.67),s*.24);leaf.castShadow=true
     }
   }
-  return {planePoint}
+  // Move and scale about the directed eye together. This seats the lowest
+  // gold on the raised print while preserving every projected ring vertex.
+  const normal=new T.Vector3(0,1.04,1),axis=new T.Vector3(),inverse=new T.Quaternion()
+  const supports=[]
+  function seat(body,eye){
+    if(!supports.length)body.traverse(m=>{
+      if(m.name==='chased gold shoulders'||m.name==='rolled shank edge')supports.push(m.geometry.attributes.position.array)
+    })
+    axis.copy(normal).applyQuaternion(inverse.copy(body.quaternion).invert()).multiply(body.scale)
+    let low=Infinity
+    for(const p of supports)for(let i=0;i<p.length;i+=3)low=Math.min(low,p[i]*axis.x+p[i+1]*axis.y+p[i+2]*axis.z)
+    const fromEye=normal.dot(eye)
+    // The curved stock peaks 6.3 units above the walnut at the centre.
+    const scale=(fromEye+64-6.3)/(fromEye-normal.dot(body.position)-low)
+    body.position.sub(eye).multiplyScalar(scale).add(eye)
+    body.scale.multiplyScalar(scale)
+  }
+  return {planePoint,seat}
 }
 
 

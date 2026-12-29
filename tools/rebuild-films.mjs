@@ -32,7 +32,7 @@ if (output) {
 
 const start = performance.now()
 const files = new Map()
-const shared = ['favicon.svg', 'site.css', 'barlow.woff2', 'manrope.woff2',
+const shared = ['favicon.svg', 'shared.css', 'barlow.woff2', 'manrope.woff2',
   'barlowcondensed-LICENSE.txt', 'manrope-LICENSE.txt', 'realtime/film.css',
   'realtime/player.js', 'realtime/compositor.js', 'realtime/clock.mjs', 'realtime/inspection.mjs']
 const importer = 'tools/import-film.mjs'
@@ -101,7 +101,7 @@ try {
   const gallery = `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Private film preview</title><link rel="stylesheet" href="../site.css">
+<title>Private film preview</title><link rel="stylesheet" href="../shared.css">
 <link rel="stylesheet" href="../realtime/film.css">
 <main class="collection"><section><h1>Private film preview</h1><div class="films">
 ${cards.join('\n')}

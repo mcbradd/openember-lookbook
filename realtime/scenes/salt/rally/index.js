@@ -107,10 +107,13 @@ export async function createRally({THREE:T,renderer,assetURL},far){
  const depthPass=new T.WebGLRenderTarget(768,432,{depthTexture:new T.DepthTexture(768,432)})
  const viewport=new T.Vector2()
  scene.traverse(o=>{if(o.isMesh&&(o.layers.test(ortho.layers)||o.name==='Cut salt crust'||o.name==='Evaporite floor'||o.name==='crystals'))o.layers.enable(2)})
- let passName,shadowDirty=true,lastFrame,lastLight
- function update({frame,localFrame,light:angle=0,pass='final',intensity}){
+ const depthView=new T.Matrix4(),depthLens=new T.Matrix4()
+ let passName,shadowDirty=true,lastFrame,lastLight,powderFrame,depthFrame
+ function update({frame,localFrame,light:angle=0,pass='final',intensity,continuous}){
    const cut=far?339:253,n=localFrame??(frame-cut)
-   const i=n%3===1?n-1:n,t=i/24,edit=cut+i,pos=track(t)
+   // The source print duplicates every third take. In continuous mode the
+   // stage and wheel integrators follow their own uninterrupted 24 Hz time.
+   const i=!continuous&&n%3===1?n-1:n,t=i/24,edit=cut+i,pos=track(t)
    const moving=edit!==lastFrame
    rig.root.position.set(pos.x,0,pos.z);rig.root.rotation.y=pos.yaw;rig.root.updateMatrixWorld(true);uniforms.toRig.value.copy(rig.root.matrixWorld).invert()
    const bounce=.007*Math.sin(t*12.8+.5)+.005*Math.sin(t*20.4)
@@ -141,7 +144,7 @@ export async function createRally({THREE:T,renderer,assetURL},far){
    uniforms.shadowMatrix.value.multiplyMatrices(ortho.projectionMatrix,ortho.matrixWorldInverse)
    uniforms.phase.value=t;uniforms.lightAngle.value=angle
    uniforms.intensity.value=intensity
-   if(moving)powder.update(t)
+   if(intensity>0&&edit!==powderFrame){powder.update(t);powderFrame=edit}
    if(pass!==passName){
      uniforms.mode.value=['final','clay','mesh','ids','effects'].indexOf(pass)
      for(const [o,mat] of items)o.material=({final:mat,clay,mesh:wire,ids:id(mat),effects})[pass]||mat
@@ -157,12 +160,20 @@ export async function createRally({THREE:T,renderer,assetURL},far){
      renderer.render(scene,ortho);renderer.setRenderTarget(old);scene.overrideMaterial=oldOverride;renderer.autoClear=auto;shadowDirty=false
    }
    powder.visibility()
-   const previous=renderer.getRenderTarget(),saved=scene.overrideMaterial,mask=camera.layers.mask
-   uniforms.viewDepth.value=depthPass.depthTexture;camera.getWorldDirection(uniforms.cameraDir.value)
-   renderer.getDrawingBufferSize(viewport);uniforms.viewSize.value.copy(viewport)
-   camera.layers.set(2);scene.overrideMaterial=depth
-   renderer.setRenderTarget(depthPass);renderer.clear();renderer.render(scene,camera)
-   renderer.setRenderTarget(previous);camera.layers.mask=mask;scene.overrideMaterial=saved
+   // Layer 2 is the solid rig, mineral and terrain only. Its override
+   // material is invariant across passes and light or intensity changes.
+   if(uniforms.intensity.value>0){
+     uniforms.viewDepth.value=depthPass.depthTexture;camera.getWorldDirection(uniforms.cameraDir.value)
+     renderer.getDrawingBufferSize(viewport);uniforms.viewSize.value.copy(viewport)
+     if(depthFrame!==lastFrame||!depthLens.equals(camera.projectionMatrix)||!depthView.equals(camera.matrixWorldInverse)){
+       const previous=renderer.getRenderTarget(),saved=scene.overrideMaterial,mask=camera.layers.mask
+       camera.layers.set(2);scene.overrideMaterial=depth
+       try{
+         renderer.setRenderTarget(depthPass);renderer.clear();renderer.render(scene,camera)
+         depthFrame=lastFrame;depthLens.copy(camera.projectionMatrix);depthView.copy(camera.matrixWorldInverse)
+       }finally{renderer.setRenderTarget(previous);camera.layers.mask=mask;scene.overrideMaterial=saved}
+     }
+   }
    renderer.render(scene,camera)
  }
  function dispose(){

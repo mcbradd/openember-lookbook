@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import {atTime, films, poseAt, sampleRate, stepFrame} from './clock.mjs'
+import {presentationAt, films, poseAt, sampleRate, stepFrame} from './clock.mjs'
 import {resetView, sliderOwnsKey, updateView} from './inspection.mjs'
 import {compositor} from './compositor.js'
 
@@ -12,12 +12,14 @@ const find = selector => root.querySelector(selector)
 const button = name => find('[data-action="' + name + '"]')
 const slider = name => find('[data-control="' + name + '"]')
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
+const reference = new URLSearchParams(location.search).get("timing") === "source"
 const initial = resetView({...poseAt(slug, 0), playing: false, sound: false, ready: false})
 let state = {...initial}
 let canvas = find('canvas')
 let session, renderer, layers, film, pending, failedImport = false
 let audio, mix, source, loadingSound = false, soundError = false
 let preview = false, resumeWhenVisible = false
+let rate = 1
 let start = 0, raf = 0, offset = 0, interval = 1000 / 60, priorTick, renderTime = 0
 
 function status(message = '', retry = false) {
@@ -65,6 +67,7 @@ function refresh() {
   for (const node of root.querySelectorAll('[data-split-only]')) node.hidden = state.pass !== 'split'
   range('intensity', Math.round(100 * state.intensity), '%')
   range('light', Math.round(state.light * 180 / Math.PI), '°')
+  range('rate', rate, '×')
   range('split', Math.round(100 * state.split), '%')
   showTime()
 }
@@ -72,7 +75,9 @@ function refresh() {
 // Derive the inspection orbit from the directed camera anew at every pose.
 // The scene can change cameras, lenses and pivots at a cut.
 function render(pass, view = state) {
-  const pose = {...poseAt(slug, view.frame), light: view.light, intensity: view.intensity, pass}
+  const pose = {...poseAt(slug, view.frame),
+    presentationFrame: view.presentationFrame ?? view.frame,
+    continuous: Boolean(view.continuous), yaw: view.yaw, pitch: view.pitch, light: view.light, intensity: view.intensity, pass}
   film.update(pose)
   const {camera, orbitTarget} = film
   if (view.yaw || view.pitch) {
@@ -126,7 +131,7 @@ function clock() {
 }
 
 function elapsed(lead = 0) {
-  return offset + Math.max(0, clock() - start + lead)
+  return offset + rate * Math.max(0, clock() - start + lead)
 }
 
 function tick(stamp) {
@@ -137,8 +142,10 @@ function tick(stamp) {
   // Choose the nearest display opportunity. Never move the origin after a
   // delayed frame, and never schedule a second source at a picture wrap.
   const lead = Math.min(1000 / edit.fps, renderTime + interval / 2)
-  const pose = atTime(slug, elapsed(lead / 1000))
-  if (pose.frame !== state.frame) draw(pose)
+  const pose = presentationAt(slug, elapsed(lead / 1000))
+  pose.continuous = !reference
+  if (reference) pose.presentationFrame = pose.frame
+  if (pose.presentationFrame !== (state.presentationFrame ?? state.frame)) draw(pose)
   if (state.playing) raf = requestAnimationFrame(tick)
 }
 
@@ -154,7 +161,7 @@ function pause() {
   resumeWhenVisible = false
   if (!state.playing) return
   // Freeze the actual presented index even when the next boundary is near.
-  offset = state.time
+  offset = (state.presentationFrame ?? state.frame) / edit.fps
   stop()
   refresh()
 }
@@ -167,6 +174,7 @@ function play() {
     source = audio.createBufferSource()
     source.buffer = mix
     source.loop = true
+    source.playbackRate.value = rate
     source.connect(audio.destination)
     start = (Math.round(audio.currentTime * sampleRate) + 1280) / sampleRate
     source.start(start, offset)
@@ -187,6 +195,8 @@ function seek(index) {
   const resume = state.playing
   preview = false
   stop()
+  pose.continuous = false
+  pose.presentationFrame = pose.frame
   offset = pose.time
   draw(pose)
   if (resume) play()
@@ -261,6 +271,7 @@ function release() {
   state = {...initial}
   loadingSound = soundError = preview = resumeWhenVisible = false
   offset = renderTime = 0
+  rate = 1
   interval = 1000 / 60
   delete root.dataset.inspected
   refresh()
@@ -433,6 +444,14 @@ slider('frame').oninput = event => {
   seek(frame)
 }
 slider('light').oninput = event => setLight(event.target.valueAsNumber * Math.PI / 180)
+slider('rate').oninput = event => {
+  const next = event.target.valueAsNumber
+  const resume = state.playing
+  pause()
+  rate = next
+  if (resume) play()
+  else refresh()
+}
 slider('split').oninput = event => setSplit(event.target.valueAsNumber / 100)
 slider('intensity').oninput = event => setIntensity(event.target.valueAsNumber / 100)
 
@@ -472,7 +491,7 @@ window.atelierPlayer = {
   open, seek, play, pause, step, orbit, reset, setPass, setLight, setIntensity, setSplit, sound, capture, release,
   get canvas() { return canvas },
   get state() {
-    return {...state, elapsed: state.playing ? elapsed() % duration : offset, interval, renderTime}
+    return {...state, rate, elapsed: state.playing ? elapsed() % duration : offset, interval, renderTime}
   }
 }
 open()

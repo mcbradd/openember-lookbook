@@ -93,6 +93,14 @@ export function createProgramBatch(gl){
   return {add,finish}
 }
 
+// A study without a custom post pass can submit all of its layers together.
+export async function createStudy(gl,field,layers){
+  const batch=createProgramBatch(gl)
+  const render=createSpace(gl,field,layers,batch)
+  await batch.finish()
+  return render
+}
+
 export function createSpace(gl,field,layers,batch){
   // An optional half-resolution reflected camera for horizontal surfaces.
   const reflect=layers.some(layer=>layer.reflect)
@@ -109,10 +117,13 @@ export function createSpace(gl,field,layers,batch){
     }
     return {...item,draw,reflect}
   })
-  return (time,x,y,pass,energy,{tap,amount=.65,steering=.5,yaw=0,pitch=0,split=.5,framing,neck})=>{
+  return (time,x,y,pass,energy,{tap,amount=.65,steering=.5,yaw=0,pitch=0,split=.5,framing,neck,quality})=>{
     const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight
+    // Adaptive pixel scaling must leave the study's geometry unchanged.
+    const axis=Math.min(quality?.width??width,quality?.height??height)
     function render(mirrored){
       const w=mirrored?Math.ceil(width/2):width,h=mirrored?Math.ceil(height/2):height
+      const small=(mirrored?Math.ceil(axis/2):axis)<650
       gl.activeTexture(gl.TEXTURE3)
       if(mirrored){
         gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
@@ -160,7 +171,7 @@ export function createSpace(gl,field,layers,batch){
         if(u.strike)gl.uniform3f(u.strike,tap?.x??0,tap?.y??0,tap?time-tap.time:10)
         for(const [k,v] of Object.entries({time,amount,steering,energy,split}))
           if(u[k])gl.uniform1f(u[k],v)
-        if(draw)draw(gl,Math.min(w,h)<650,pass,u)
+        if(draw)draw(gl,small,pass,u)
         else gl.drawArrays(gl.TRIANGLES,0,3)
       }
     }

@@ -146,7 +146,7 @@ async function inspect(page, card, mobile) {
   await play.press('Space')
   assert.equal((await state()).playing, false)
   await button('split').press('Enter')
-  for (const control of ['frame', 'light', 'intensity', 'split']) {
+  for (const control of ['frame', 'light', 'intensity', 'rate', 'split']) {
     const slider = page.locator('[data-control=' + control + ']')
     const before = await state()
     await slider.press('ArrowLeft')

@@ -3,8 +3,8 @@ import {finish,lakeDepth,pitch} from './ink/carving.js'
 import {landscape} from './ink/landscape.js'
 import {crests,lake,margin,mist} from './ink/water.js'
 
-export async function createFilm({THREE:T,renderer,assetURL}) {
-  const response=await fetch(assetURL('data/still-water/measurements.json'))
+export async function createFilm({THREE:T,renderer,assetURL,signal}) {
+  const response=await fetch(assetURL('data/still-water/measurements.json'),{signal})
   if(!response.ok) throw Error('Still Water motion data unavailable')
   const measured=await response.json()
   measured.eye=Object.entries(measured.tracks).filter(([n])=>Number(n)<80).map(([n,v])=>[Number(n),...v])
@@ -19,7 +19,8 @@ export async function createFilm({THREE:T,renderer,assetURL}) {
   basis.add(land,fog,cast);scene.add(water)
   const orbitTarget=new T.Vector3()
   let prior=-1, mode='final'
-  function update({frame,shot,time,light,pass,intensity=1}) {
+  function update({frame:index,presentationFrame:frame=index,shot,light,pass,intensity=1}) {
+    const time=frame/16
     const zoom=[.96235,1.002,1][shot],tx=[15.16,-1.07,0][shot],ty=[11.07,-.43,0][shot]
     const ox=(480-tx)/zoom-480, oy=272-(272-ty)/zoom
     const forward=new T.Vector3(0,Math.sin(pitch),Math.cos(pitch))

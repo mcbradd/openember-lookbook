@@ -1,4 +1,4 @@
-import {createSpace} from './space.js?v=8'
+import {createStudy} from './space.js?v=12'
 
 // Trace a curved path through a hot, differentially rotating disc. This
 // stylized central force is a visual approximation, not a GR integrator.
@@ -113,7 +113,7 @@ void main(){
    // keeps the foreground visible even when the eye is exactly edge-on.
    vec3 mid=(old+p)*.5;
    float rad=length(mid.xz);
-   if(rad>1.85&&rad<7.8&&abs(mid.y)<1.35){
+   if(pass!=4&&rad>1.85&&rad<7.8&&abs(mid.y)<1.35){
      float z=abs(mid.y);
      // Integrate the step footprint into the profile. Without this, sampling
      // a thin layer at discrete midpoints produces bands on steep rays.
@@ -134,13 +134,22 @@ void main(){
      vec3 contact=mix(old,p,old.y/(old.y-p.y));
      float radius=length(contact);
      if(radius>1.85&&radius<7.8){
-       float alpha;
-       vec3 color=disk(contact,ray,radius,passes,alpha);
-       c+=light*alpha*color;
-       light*=1.-alpha;
+       if(pass!=4){
+         float alpha;
+         vec3 color=disk(contact,ray,radius,passes,alpha);
+         c+=light*alpha*color;
+         light*=1.-alpha;
+       }
        passes+=1.;
      }
    }
+ }
+ float vignette=1.-.54*smoothstep(.48,1.42,length(v));
+ if(pass==4){
+   c=vec3(.14,.47,.83)*exp(-nearest*.5)+vec3(.9,.33,.061)*passes*.52+
+     vec3(.21,.67,.76)*exp(-abs(fract(nearest*4.)-.5)*25.)*(trapped?0.:1.);
+   pixel=vec4(film(c*vignette),1.);
+   return;
  }
  if(!trapped&&pass!=2){
    // Approximate the remaining weak deflection beyond the last step rather
@@ -161,9 +170,6 @@ void main(){
    float falloff=.36*exp(-ring*46.)+.051*exp(-ring*6.);
    c+=rim*light*(.67+side*.86)*falloff*energy;
  }
- if(pass==4)c=vec3(.14,.47,.83)*exp(-nearest*.5)+vec3(.9,.33,.061)*passes*.52+
-   vec3(.21,.67,.76)*exp(-abs(fract(nearest*4.)-.5)*25.)*(trapped?0.:1.);
- float vignette=1.-.54*smoothstep(.48,1.42,length(v));
  pixel=vec4(film(c*vignette),1.);
 }`
-export function createEclipse(gl,field){return createSpace(gl,field,[{fragment}])}
+export function createEclipse(gl,field){return createStudy(gl,field,[{fragment}])}

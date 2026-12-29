@@ -25,7 +25,7 @@ function pages() {
 }
 
 function inventory() {
-  const paths = ['index.html', 'films/index.html', 'site.js', 'site.css', 'favicon.svg', 'manrope.woff2', 'barlow.woff2']
+  const paths = ['index.html', 'films/index.html', 'site.js', 'site.css', 'shared.css', 'favicon.svg', 'manrope.woff2', 'barlow.woff2']
   for (const slug of slugs) {
     paths.push(slug + '/index.html', 'realtime/audio/' + slug + '.f32', 'realtime/scenes/' + slug + '.js')
   }
@@ -36,6 +36,7 @@ function inventory() {
     if (path && !path.endsWith('/LICENSE')) paths.push(path)
   }
   const tree = new Set(git('ls-tree', '-r', '--name-only', revision).toString().trim().split('\n'))
+  for (const path of tree) if (/^(films\/[\w-]+|[\w-]+-pass0-\d+)\.webp$/.test(path)) paths.push(path)
   for (const slug of slugs) {
     const html = git('cat-file', 'blob', revision + ':' + slug + '/index.html').toString()
     if (!html.includes('content="noindex"')) paths.push('films/' + slug + '.webp')

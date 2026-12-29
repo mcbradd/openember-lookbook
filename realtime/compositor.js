@@ -51,14 +51,14 @@ export function compositor(renderer, slug, {width, height, frames, fps}) {
     draw(state, render) {
       if (state.pass !== 'split') {
         render(state.pass)
-        finish(state.frame)
+        finish(state.presentationFrame ?? state.frame)
         return
       }
       render('clay')
-      finish(state.frame)
+      finish(state.presentationFrame ?? state.frame)
       renderer.copyFramebufferToTexture(clay)
       render('final')
-      finish(state.frame)
+      finish(state.presentationFrame ?? state.frame)
       wipe.uniforms.boundary.value = state.split * width
       overlay(wipe)
     },

@@ -176,7 +176,7 @@ const flightPose=[
 ]
 function flying(b,frame) {
   const [ex,ey,ax,ay,bx,by,dx,dy]=at(flightPose,frame)
-  const d=lakeDepth(474), k=frame===159?35:0
+  const d=lakeDepth(474), k=35*clamp(frame-158)
   const phase=frame<116?frame-80:frame<149?at([[116,0],[119,1.6],[120,2.5],[123,5.0],[126,10],[129,13],[132,16],[135,19],[138,22.7],[140,25],[145,32],[149,36]],frame)[0]:(frame-149)*1.25
   const last=clamp((frame-154)/5)**1.6
   wing(b,phase,1,d,frame>=149?dx-17:0,frame>=149?dy+4:0,frame>=116 && frame<=140?at([[116,10],[118,39],[120,61],[123,61],[126,22],[129,11],[135,0],[140,0]],frame)[0]:0,frame>=116&&frame<129?at([[116,0],[120,32],[124,19],[129,0]],frame)[0]:0,last)

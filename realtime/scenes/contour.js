@@ -11,10 +11,32 @@ function sample(keys,t){
   const mix=a===b?0:Math.max(0,Math.min(1,(t-p[0])/(q[0]-p[0])))
   return p.slice(1).map((v,i)=>v+(q[i+1]-v)*mix)
 }
-export async function createFilm({THREE:T,renderer,assetURL}){
+// Static, world-space basalt. Reject only runs whose padded box the beam
+// misses, then let Three intersect the original triangles in source order.
+export function basaltProbe(T,lava){
+  const g=lava.geometry,p=g.attributes.position,index=g.index
+  const blocks=[],point=new T.Vector3(),hits=[]
+  for(let start=0;start<index.count;start+=192){
+    const count=Math.min(192,index.count-start),box=new T.Box3()
+    for(let i=start;i<start+count;i++)box.expandByPoint(point.fromBufferAttribute(p,index.getX(i)))
+    blocks.push({box:box.expandByScalar(.01),start,count})
+  }
+  return hit=>{
+    const {start,count}=g.drawRange
+    hits.length=0
+    try{
+      for(const block of blocks)if(hit.ray.intersectsBox(block.box)){
+        g.setDrawRange(block.start,block.count)
+        lava.raycast(hit,hits)
+      }
+    }finally{g.setDrawRange(start,count)}
+    return hits.sort((a,b)=>a.distance-b.distance)[0]
+  }
+}
+export async function createFilm({THREE:T,renderer,assetURL,signal}){
   const base='data/contour/'
   const load=async(name,method='json')=>{
-    const res=await fetch(assetURL(base+name))
+    const res=await fetch(assetURL(base+name),{signal})
     if(!res.ok)throw new Error('Failed to load Contour '+name)
     return res[method]()
   }
@@ -103,18 +125,23 @@ export async function createFilm({THREE:T,renderer,assetURL}){
   pores.colorSpace=T.SRGBColorSpace
   const lavaMat=new T.MeshPhysicalMaterial({map:pores,specularIntensity:.007,roughness:.86,side:T.DoubleSide})
   const lava=add(roots[0],'vesicular basalt',g,lavaMat);lava.receiveShadow=true
+  const probe=basaltProbe(T,lava)
   const wallUniforms={base:{value:0},origin:{value:[new T.Vector2(),new T.Vector2()]},axis:{value:[new T.Vector2(),new T.Vector2()]},beam:{value:[new T.Vector3(),new T.Vector3()]},lamp,level,isolated}
-  const wallMat=new T.ShaderMaterial({uniforms:wallUniforms,side:T.DoubleSide,
+  const wallMat=new T.ShaderMaterial({uniforms:wallUniforms,side:T.BackSide,
     vertexShader:'varying vec3 w;void main(){ w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
     fragmentShader:`varying vec3 w;uniform vec2 origin[2];uniform vec2 axis[2];uniform vec3 beam[2];uniform float lamp;uniform float base;uniform float level;uniform float isolated;
       void main(){vec3 c=vec3(base,base*.81,base*.72)*(1.-isolated);
-        for(int i=0;i<2;i++){vec2 delta=w.xy-origin[i];float distance=dot(delta,axis[i])/max(.01,dot(axis[i],axis[i]));float side=delta.x-axis[i].x*distance;
+        // The virtual beam receiver stays on the surveyed studio plane.
+        vec3 ray=w-cameraPosition;
+        float travel=(-1087.5-cameraPosition.z)/min(-.001,ray.z);
+        vec2 receiver=cameraPosition.xy+ray.xy*travel;
+        if(ray.z<0.&&travel>0.)for(int i=0;i<2;i++){vec2 delta=receiver-origin[i];float distance=dot(delta,axis[i])/max(.01,dot(axis[i],axis[i]));float side=delta.x-axis[i].x*distance;
           float width=beam[i].x+max(-20.,distance)*.09;
           float b=beam[i].y*exp(-.5*pow((side+sin(lamp)*300.)/max(8.,width),2.))*exp(-max(-60.,distance)*beam[i].z);
           c+=level*vec3(b,b*.80,b*.58);}
         gl_FragColor=vec4(clamp(c,0.,1.),1.);
       }`})
-  const wall=add(roots[0],'studio cyclorama',new T.BoxGeometry(12000,6500,25),wallMat);wall.position.z=-1100
+  const wall=add(roots[0],'studio cyclorama',new T.BoxGeometry(6400,6400,6400),wallMat)
   const rings=roots.map((r,i)=>makeSignet(ctx,r,i))
   const updateHand=createPalm(T,add,roots[1],skinSpec,skinBuffer,maps[0])
   const hand=objects.at(-1)
@@ -206,7 +233,24 @@ export async function createFilm({THREE:T,renderer,assetURL}){
   const palmDepth=[[80,-29],[85,-23],[90,-18],[95,-9],[100,4],[110,24],[120,79],
     [126,127],[135,170],[137,174],[140,182],[145,187],[150,192],[159,190]]
   const lightsOff=new T.Color(0x000000)
-  function update({frame,shot=Math.floor(frame/80),pass='final',light=0,intensity=1}){
+  const directedEye=new T.Vector3(),normal=new T.Vector3(0,1.04,1).normalize()
+  const radial=new T.Vector3(),rightAxis=new T.Vector3(),turn=new T.Quaternion(),tilt=new T.Quaternion()
+  // Paper's tabletop obeys z + 1.04*y = -64. Rotate around its own normal
+  // and span the available elevation on each side of the original eye.
+  // Leave twelve degrees above the support even at full downward travel.
+  function paperOrbit(yaw,pitch){
+    radial.subVectors(directedEye,orbitTarget)
+    rightAxis.crossVectors(normal,radial).normalize()
+    const elevation=Math.asin(normal.dot(radial)/radial.length())
+    const sweep=pitch>0?elevation-Math.PI/15:Math.PI*.48-elevation
+    tilt.setFromAxisAngle(rightAxis,sweep*pitch/(Math.PI/3))
+    turn.setFromAxisAngle(normal,yaw).multiply(tilt)
+    camera.position.copy(radial).applyQuaternion(turn).add(orbitTarget)
+    camera.quaternion.copy(turn)
+    camera.updateMatrixWorld()
+  }
+  let beamFrame,beamHit,dustFrame,shadowShot,shadowFrame,shadowAngle,shadowPass
+  function update({frame:index,presentationFrame:frame=index,shot=Math.floor(frame/80),pass='final',light=0,intensity=1}){
     roots.forEach((r,i)=>r.visible=i===shot)
     lamp.value=light
     level.value=intensity
@@ -238,7 +282,11 @@ export async function createFilm({THREE:T,renderer,assetURL}){
       }
       const gx=u+37-(frame/79)*42,gy=v+h*.80
       coord.set(gx/456-1,1-gy/304);hit.setFromCamera(coord,camera)
-      const where=hit.intersectObject(lava)[0]
+      if(frame!==beamFrame){
+        beamHit=probe(hit)
+        beamFrame=frame
+      }
+      const where=beamHit
       if(where){
         beam.center.value.copy(where.point)
         const rotation=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),where.face.normal)
@@ -255,11 +303,12 @@ export async function createFilm({THREE:T,renderer,assetURL}){
       beam.strength.value=intensity*Math.max(0,1-(frame-85)/32)
     }else{
       const support=paper.planePoint(u,v+h*.58,8);z=support.z;yaw=-.56
-      for(let i=0;i<seeds.length;i++){
+      directedEye.copy(camera.position)
+      if(dustFrame!==frame)for(let i=0;i<seeds.length;i++){
         const [x,y,depth,phase]=seeds[i],t=(frame-160)/16
         dustP[3*i]=x+4*t+5*Math.sin(phase+t*.54);dustP[3*i+1]=y+t*3+6*Math.cos(phase+t*.68);dustP[3*i+2]=depth+3*Math.sin(phase+t*.3)
       }
-      dustG.attributes.position.needsUpdate=true
+      if(dustFrame!==frame){dustG.attributes.position.needsUpdate=true;dustFrame=frame}
     }
     const size=shot===0?114:h*.5*(1-z/focal)
     if(shot===0){
@@ -273,6 +322,7 @@ export async function createFilm({THREE:T,renderer,assetURL}){
       ring.body.rotateY(yaw)
     }
     ring.body.scale.set(size*(shot===2?1.17:1),size,size)
+    if(shot===2)paper.seat(ring.body,directedEye)
     ring.dim(shot===1?Math.max(.12,1-(frame-86)/49):1)
     orbitTarget.copy(ring.body.position)
     const angle=light+(shot===0?-.63+(frame/79)*.69:-.7)
@@ -307,9 +357,15 @@ export async function createFilm({THREE:T,renderer,assetURL}){
       prevPass=pass
     }
   }
-  return {scene,camera,orbitTarget,update,handlesIntensity:true,render(){
+  return {scene,camera,orbitTarget,update,handlesIntensity:true,render({shot,frame,presentationFrame=frame,yaw=0,pitch=0,light=0}){
+    if(shot===2&&(yaw||pitch))paperOrbit(yaw,pitch)
     const previous=renderer.shadowMap.enabled
     renderer.shadowMap.enabled=prevPass==='final'||prevPass==='clay'
+    if(renderer.shadowMap.enabled){
+      sun.shadow.autoUpdate=false
+      sun.shadow.needsUpdate=shot!==shadowShot||presentationFrame!==shadowFrame||light!==shadowAngle||prevPass!==shadowPass
+      shadowShot=shot;shadowFrame=presentationFrame;shadowAngle=light;shadowPass=prevPass
+    }
     const clear=renderer.autoClear
     const background=scene.background
     try{
@@ -328,6 +384,7 @@ export async function createFilm({THREE:T,renderer,assetURL}){
       renderer.shadowMap.enabled=previous
     }
   },dispose(){
+    sun.shadow.dispose()
     for(const m of objects)for(const mat of [].concat(m.userData.final))materials.add(mat)
     for(const mat of [plain,meshMat,goldWire,gemWire,surfaceWire,depth,black,...ids.values(),...materials])mat.dispose()
     for(const m of objects)m.userData.wire?.dispose()

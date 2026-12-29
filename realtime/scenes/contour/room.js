@@ -1,7 +1,7 @@
 /** Fit each diffuse material to a separate member of the solid sash window. */
 export function makeRoom(ctx,root,textures){
   const {T,at,add}=ctx
-  const enclosure=add(root,'room return',new T.CylinderGeometry(2800,2800,8000,72),
+  const enclosure=add(root,'room return',new T.CylinderGeometry(4300,4300,8600,72),
     new T.MeshBasicMaterial({color:0x0a0604,side:T.BackSide}))
   enclosure.position.z=400
   const slabs=[
@@ -17,7 +17,10 @@ export function makeRoom(ctx,root,textures){
     const geo=new T.BoxGeometry(1,1,1),p=geo.attributes.position,uv=geo.attributes.uv
     for(let i=0;i<p.count;i++){
       const u=p.getX(i)+.5,v=.5-p.getY(i),x=l+u*(r-l),y=t+v*(b-t)-x*slope
-      const z=depth+(p.getZ(i)-.5)*thick,pt=at(x,y,z)
+      // Expand the complete window assembly about the directed eye. This
+      // preserves its registered image and puts even the sill behind the
+      // entire inspection sphere, keeping every solid reveal in place.
+      const z=1450+2*(depth+(p.getZ(i)-.5)*thick-1450),pt=at(x,y,z)
       p.setXYZ(i,pt.x,pt.y,pt.z);if(key==='plaster')uv.setXY(i,(x+250)/1480,(y+230)/1110)
       else uv.setXY(i,(x-left)/(r-left),v)
     }

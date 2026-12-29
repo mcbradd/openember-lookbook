@@ -1,9 +1,9 @@
 import {rainSurface} from './redline-rain.js?v=1'
-import {createSpace,createProgramBatch} from './space.js?v=11'
-import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=12'
+import {createSpace,createProgramBatch} from './space.js?v=12'
+import {redlineMotion, motionGLSL, installMotion} from './redline-motion.js?v=13'
 import {carLayer, roofContacts} from './redline-car.js?v=15'
-import {fxLayers} from './redline-fx.js?v=14'
-import {createExposure} from './redline-post.js?v=5'
+import {fxLayers} from './redline-fx.js?v=15'
+import {createExposure} from './redline-post.js?v=6'
 
 // World coordinates are metres. The garage and the motorway are deliberately
 // oblique to each other. All cameras, including the one below the road, use

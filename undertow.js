@@ -1,5 +1,5 @@
-import {createSpace} from './space.js?v=8'
-import {grid,inputs,surfaces} from './geometry.js'
+import {createStudy} from './space.js?v=12'
+import {grid,inputs,createSurfaces} from './geometry.js?v=2'
 
 const water=`
 float swim(){return time*.78;}
@@ -70,6 +70,8 @@ float cone(vec3 p){
 const ocean=water+`
 out vec4 pixel;
 void main(){
+ if(before()||pass==4){pixel=vec4(film(vec3(.018,.03,.045)),1.);return;}
+ if(pass==2){pixel=vec4(film(vec3(.0004)),1.);return;}
  vec3 ro=camera(),z=normalize(eye());
  vec2 q=(gl_FragCoord.xy/resolution-anchor())*frame()/focal();
  vec3 ray=undo(normalize(vec3(q.x,q.y*z.z-z.y,-q.y*z.y-z.z)));
@@ -97,8 +99,6 @@ void main(){
    vec3 bed=ro-ray*(ro.y+7.)/ray.y;
    c+=vec3(.016,.069,.084)*exp(-.022*dot(bed.xz,bed.xz))*cloud(bed*1.9)*(.28+caustic(bed));
  }
- if(before()||pass==4)c=vec3(.018,.03,.045);
- if(pass==2)c=vec3(.0004);
  pixel=vec4(film(c),1.);
 }`
 const animal=water+grid+`
@@ -410,20 +410,21 @@ void main(){
  pixel=vec4(color*exp(-dot(p,p)*4.9),0.);
 }`
 export function createUndertow(gl,field){
+ const surfaces=createSurfaces(gl)
  const jellyCount=small=>small?52:82
- return createSpace(gl,field,[
+ return createStudy(gl,field,[
   {fragment:ocean},
   {vertex:animal,fragment:skin,draw(gl,small,pass,u){
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LESS)
-    surfaces(gl,u,[[0,small?92:124,small?156:234],[1,64,42,2],[2,68,9,13],[3,34,48,2],[4,24,56,2],[5,9,12,14],[6,5,6,24]])
+    surfaces(u,pass,[[0,small?92:124,small?156:234],[1,64,42,2],[2,68,9,13],[3,34,48,2],[4,24,56,2],[5,9,12,14],[6,5,6,24]])
     if(pass!==4){
       gl.depthMask(false)
       gl.enable(gl.BLEND)
       gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
     }
     const count=jellyCount(small)
-    surfaces(gl,u,[[7,8,20,count],[8,8,4,count*6]])
+    surfaces(u,pass,[[7,8,20,count],[8,8,4,count*6]])
   }},
   {vertex:lampVertex,fragment:lampVolume,draw(gl,small,pass){
     if(pass!==1&&pass!==4)gl.drawArrays(gl.TRIANGLES,0,6*48)

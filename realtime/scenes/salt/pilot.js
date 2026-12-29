@@ -289,7 +289,13 @@ async function eyes(stage,optics) {
     controls.push(...await Promise.all([lid(true),lid(false)]))
   }
   const keys=[[66,0],[107,.04],[119,.66],[121,.91],[125,.95],[127,.88],[131,.77],[137,.63]]
-  return frame=>{const closure=interpolate(keys,frame)[1];for(const move of controls)move(closure)}
+  let previous
+  return frame=>{
+    const closure=interpolate(keys,frame)[1]
+    if(closure===previous)return
+    for(const move of controls)move(closure)
+    previous=closure
+  }
 }
 export async function createShot(context){
   const stage=await loadStage(context,'pilot')

@@ -100,5 +100,5 @@ export function cloudVolume(T,scene,u,far){
   for(let k=0;k<N;k++){voxels[2*k]=Math.min(255,Math.round(255*(1-Math.exp(-mass[k]))));voxels[2*k+1]=mass[k]>.0001?Math.min(255,255*air[k]/mass[k]):0}
   field.needsUpdate=true
  }
- return {update,dispose(){field.dispose();turbul.dispose()}}
+ return {update,volume,dispose(){field.dispose();turbul.dispose()}}
 }

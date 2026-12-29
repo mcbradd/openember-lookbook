@@ -52,7 +52,9 @@ export async function createFilm(context) {
     update(pose) {
       if (!shots[pose.shot]) throw new RangeError('Unknown Salt Circuit shot ' + pose.shot)
       current = shots[pose.shot]
-      current.update({...pose,intensity:pose.intensity??1})
+      const frame=pose.presentationFrame??pose.frame
+      const localFrame=pose.localFrame+(frame-pose.frame)
+      current.update({...pose,frame,localFrame,time:frame/24,localTime:localFrame/24,intensity:pose.intensity??1})
     },
     render(pose) {
       clearGround(current)

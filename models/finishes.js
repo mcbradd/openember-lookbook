@@ -92,7 +92,8 @@ vec3 lightSpace(vec3 p){
 }
 `
 
-export function suitPasses(gl,draw,vertex,fragment){
+export function suitPasses(gl,draw,vertex,fragment,pose){
+  const shadowPose=new Float64Array(pose.length).fill(NaN)
   const ink=markings(gl)
   const size=matchMedia('(pointer: coarse)').matches?1024:2048
   const texture=gl.createTexture()
@@ -114,6 +115,7 @@ export function suitPasses(gl,draw,vertex,fragment){
   return [
     {vertex,fragment:'void main(){}',draw(gl,small,pass,u){
       if(pass===1||pass===4)return
+      if(pose.every((value,i)=>value===shadowPose[i]))return
       gl.uniform1i(u.castShadow,1)
       gl.bindFramebuffer(gl.FRAMEBUFFER,target)
       gl.viewport(0,0,size,size)
@@ -121,6 +123,7 @@ export function suitPasses(gl,draw,vertex,fragment){
       gl.enable(gl.POLYGON_OFFSET_FILL)
       gl.polygonOffset(1.3,2)
       draw(gl,small,0)
+      shadowPose.set(pose)
       gl.disable(gl.POLYGON_OFFSET_FILL)
       gl.bindFramebuffer(gl.FRAMEBUFFER,null)
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)

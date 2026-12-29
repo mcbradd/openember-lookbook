@@ -1,5 +1,5 @@
-import {suitPasses,lightProjection,finishes} from './models/finishes.js?v=3'
-import {createSpace} from './space.js?v=10'
+import {suitPasses,lightProjection,finishes} from './models/finishes.js?v=4'
+import {createStudy} from './space.js?v=12'
 import {hardware,metalInputs,loadMesh} from './models/loader.js?v=8'
 
 const scene=`
@@ -74,6 +74,7 @@ vec3 plume(vec3 ro,vec3 rd,float maxT,vec3 sky,vec3 core,float blast){
    float billow=cloud(warp);
    float dist=length(v.xz)+1.84*(billow-.5);
    float density=smoothstep(.223,.651,billow-.083*dist+.027*h+.11)*smoothstep(-3.5,.7,v.y);
+   if(density==0.)continue;
    // Probe the same field toward the light. The opaque center absorbs
    // the glow and thinner, rolling edges pick up a scattering rim.
    float scatter=sat(.44+2.93*(billow-cloud(warp+vec3(.34,.32,.31))));
@@ -726,13 +727,16 @@ void main(){
 }`
 export async function createAshfall(gl,field){
  const draw=await loadMesh(gl,'pressure')
- const render=createSpace(gl,field,[
+ // The lamp is fixed in world space. Only pose() and orient() move the
+ // shadow caster. A paused camera orbit leaves their inputs unchanged.
+ const pose=new Float64Array(6)
+ const render=await createStudy(gl,field,[
   {fragment:sky,draw(gl){
    gl.enable(gl.DEPTH_TEST)
    gl.depthFunc(gl.ALWAYS)
    gl.drawArrays(gl.TRIANGLES,0,3)
   }},
-  ...suitPasses(gl,draw,suit,material),
+  ...suitPasses(gl,draw,suit,material,pose),
   {vertex:debris,fragment:cinder,draw(gl,small,pass){
    if(pass===1||pass===4)return
    gl.depthMask(false)
@@ -765,6 +769,12 @@ export async function createAshfall(gl,field){
  return (time,x,y,pass,energy,controls)=>{
    const {shot=-1,pitch=0}=controls
    const [a,d,u,v,b,nx,ny]=shot>=0?track(shot):[55,4.87,.712,.598,0,0,0]
+   pose[0]=time
+   pose[1]=x
+   pose[2]=y
+   pose[3]=nx
+   pose[4]=ny
+   pose[5]=controls.tap?time-controls.tap.time:10
    render(time,x,y,pass,energy,{...controls,pitch:pitch+b,neck:[nx,ny],framing:[a*Math.PI/180,d,u,v]})
  }
 }

@@ -1,10 +1,13 @@
-import {createSpace} from './space.js?v=8'
+import {parameterGrid,createSurfaces} from './geometry.js?v=2'
+import {createStudy} from './space.js?v=12'
 
 // A flower grown in object coordinates. Every petal, stamen, seed and leaf
 // has a parameterized surface. Geometry stays independent of the camera.
 const garden=`
 out vec4 pixel;
 void main(){
+ if(before()||pass==4){pixel=vec4(film(vec3(.03,.04,.05)),1.);return;}
+ if(pass==2){pixel=vec4(film(vec3(.001)),1.);return;}
  vec2 uv=gl_FragCoord.xy/resolution;
  vec2 p=(uv-anchor())*frame();
  vec2 q=p+vec2(orbit.x,-orbit.y)*.043;
@@ -26,8 +29,6 @@ void main(){
    vec3 hue=mix(vec3(.019,.132,.126),vec3(.48,.235,.06),smoothstep(.94,.99,seed));
    c+=hue*bokeh*smoothstep(.79,1.,seed)*(.085+.42*light);
  }
- if(before()||pass==4)c=vec3(.03,.04,.05);
- if(pass==2)c=vec3(.001);
  pixel=vec4(film(c),1.);
 }`
 const camera=`
@@ -62,8 +63,7 @@ vec3 stamen(float id,float u,float t,float age){
  return vec3(dir*(.17*sqrt(tier)+(.17+lean)*u*u),.28+(rod-kick*.47)*u);
 }
 `
-const vertex=camera+lighting+filament+`
-uniform highp int kind;
+const vertex=camera+lighting+filament+parameterGrid+`
 out vec2 param;
 out vec3 normal,world,bary,tangent;
 flat out float seed,layer;
@@ -109,12 +109,7 @@ void main(){
  seed=hash(id+191.);
  material=kind;
  layer=kind==0?id/56.:kind==4?0.:kind==3?id/92.:id/143.;
- int corner=gl_VertexID%6;
- int face=gl_VertexID/6;
- int width=kind==0||kind==4?20:kind==1?6:8;
- int lengthSteps=kind==0||kind==4?36:kind==1?9:6;
- vec2 offset=vec2(corner==1||corner==4||corner==5,corner==2||corner==3||corner==5);
- param=(vec2(face/width,face%width)+offset)/vec2(lengthSteps,width);
+ param=gridPoint(bary);
  vec3 p=surface(param,id,seed,layer);
  #ifdef SHADOW_PASS
  gl_Position=vec4(lightView(view(p)),1.);
@@ -127,7 +122,6 @@ void main(){
  tangent=view(normalize(du));
  world=view(p);
  gl_Position=project(world);
- bary=vec3(corner%3==0,corner%3==1,corner%3==2);
  #endif
 }`
 const fragment=lighting+`
@@ -239,13 +233,8 @@ void main(){
  pixel=vec4(vec3(1.,.65,.23)*alpha*k,0.);
 }`
 export function createBloom(gl,field){
- const parts=[[0,36*20,56],[1,9*6,143],[2,6*8,143],[3,6*8,92],[4,36*20,11],[5,6*8,1]]
- function flower(u){
-   for(const [part,cells,count] of parts){
-     gl.uniform1i(u.kind,part)
-     gl.drawArraysInstanced(gl.TRIANGLES,0,cells*6,count)
-   }
- }
+ const parts=[[0,36,20,56],[1,9,6,143],[2,6,8,143],[3,6,8,92],[4,36,20,11],[5,6,8,1]]
+ const flower=createSurfaces(gl)
  // Compare depths from the moving key. Render the same opened surfaces from
  // this light before either half of Split, including the thin stamens.
  const depth=gl.createTexture(),shadow=gl.createFramebuffer()
@@ -262,7 +251,7 @@ export function createBloom(gl,field){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null)
  gl.bindTexture(gl.TEXTURE_2D,null)
  gl.activeTexture(gl.TEXTURE0)
- return createSpace(gl,field,[
+ return createStudy(gl,field,[
   {fragment:garden},
   {vertex:'#define SHADOW_PASS\n'+vertex,fragment:'void main(){}',draw(gl,small,pass,u){
     if(pass===1||pass===4)return
@@ -271,7 +260,7 @@ export function createBloom(gl,field){
     gl.clear(gl.DEPTH_BUFFER_BIT)
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LESS)
-    flower(u)
+    flower(u,pass,parts)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)
   }},
@@ -281,7 +270,7 @@ export function createBloom(gl,field){
     gl.activeTexture(gl.TEXTURE2)
     gl.bindTexture(gl.TEXTURE_2D,depth)
     gl.uniform1i(u.canopy,2)
-    flower(u)
+    flower(u,pass,parts)
     gl.bindTexture(gl.TEXTURE_2D,null)
     gl.activeTexture(gl.TEXTURE1)
   }},

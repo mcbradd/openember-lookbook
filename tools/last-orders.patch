@@ -3,13 +3,39 @@
 @@ -5,7 +5,7 @@
  import {buildWater,buildWeather} from './quay/weather.js'
  import {makeCat,poseCats} from './quay/cats.js'
- 
+
 -const effectKinds = new Set(['water','foam','fish','rain','steam'])
 +const effectKinds = new Set(['water','foam','rain','steam'])
  const displayIds = {
    'hull':0x2f8fb7,'deck':0x946722,'door':0xfe9837,'cup':0xaf419a,'plants':0x428434,
    'ridge':0x6a7061,'roof':0xb04651,'awning':0xbd9873,'hut':0xc6c385,'food':0x52d9b0,
-@@ -57,6 +57,7 @@
+@@ -13,19 +13,12 @@
+   'stool':0x673880,'dock':0x939977,'crate':0xc56f30,'ginger':0xff713c,'blue':0x718fef,
+   'foam':0xb2dfdc,'water':0x175d82,'water-base':0x08495c,'fish':0x3bde98,'rain':0x9aaaff,'steam':0xf1e5f1
+ }
+-export async function createFilm({THREE:T,renderer,assetURL}) {
+-  const res=await fetch(assetURL('data/last-orders/stage.json'))
+-  if(!res.ok)throw Error('Could not load the Last Orders camera fit')
+-  const tracks=await res.json()
+-  const finishResponse=await fetch(assetURL('data/last-orders/palette.json'))
+-  if(!finishResponse.ok)throw Error('Could not load the painted finishes')
+-  const palettes=await finishResponse.json()
+-  const wakeResponse=await fetch(assetURL('data/last-orders/foam.json'))
+-  if(!wakeResponse.ok)throw Error('Could not load the water paths')
+-  const wakes=await wakeResponse.json()
+-  const tileResponse=await fetch(assetURL('data/last-orders/tile.json'))
+-  if(!tileResponse.ok)throw Error('Could not load the miniature water block')
+-  const tiles=await tileResponse.json()
++export async function createFilm({THREE:T,renderer,assetURL,signal}) {
++  const [tracks,palettes,wakes,tiles]=await Promise.all(['stage','palette','foam','tile'].map(async name=>{
++    const res=await fetch(assetURL('data/last-orders/'+name+'.json'),{signal})
++    if(!res.ok)throw Error('Could not load Last Orders '+name)
++    return res.json()
++  }))
+   const finishPass=finish(T,renderer)
+   const A=atelier(T),scene=new T.Scene()
+   const camera=new T.OrthographicCamera(-4.56,4.56,3.04,-3.04,.05,90)
+@@ -57,6 +50,7 @@
    const stages=[]
    const clay=new T.MeshStandardMaterial({color:0xc2b7a9,roughness:.84,side:T.DoubleSide})
    const wire=new T.MeshBasicMaterial({color:0xbad5e7,wireframe:true})
@@ -17,7 +43,7 @@
    const ids=new Map(Object.entries(displayIds).map(([k,c])=>[k,new T.MeshBasicMaterial({color:c,side:T.DoubleSide})]))
    for(let shot=0;shot<3;shot++){
      const root=A.group(scene,['Closing time','Call','Counter'][shot])
-@@ -102,8 +103,18 @@
+@@ -102,8 +96,18 @@
                  #include <opaque_fragment>
                `)
              }
@@ -38,22 +64,40 @@
              shader.fragmentShader='uniform vec3 quayScale;uniform vec3 quayLift;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
                vec3 pigment=sRGBTransferOETF(vec4(max(outgoingLight,vec3(0.)),1.)).rgb;
                pigment=max(vec3(0.),pigment*quayScale+quayLift);
-@@ -118,11 +129,12 @@
+@@ -118,18 +122,29 @@
        }
        parts.push([o,o.material])
      })
 -    stages.push({root,cats,water,weather,foam,parts,pass:null})
 +    const drops=parts.map(([o])=>o).filter(o=>o.userData.kind==='rain')
-+    stages.push({root,cats,water,weather,foam,parts,drops,pass:null})
++    const effects=parts.filter(([o])=>['rain','foam','steam'].includes(o.userData.kind))
++    const hidden=parts.filter(([o])=>['water','water-base','foam'].includes(o.userData.kind))
++    const masks=parts.filter(([o])=>!effectKinds.has(o.userData.kind))
++    stages.push({root,cats,water,weather,foam,parts,drops,effects,hidden,masks,pass:null})
      root.visible=false
    }
    let current=-1, currentPass='final'
 -  function update({frame,shot=Math.floor(frame/80),light=0,pass='final'}) {
-+  function update({frame,shot=Math.floor(frame/80),light=0,pass='final',intensity=1}) {
++  function update({frame:index,presentationFrame:frame=index,shot=Math.floor(frame/80),light=0,pass='final',intensity=1}) {
      current=shot;currentPass=pass
      const stage=stages[shot], night=shot===1,close=shot===2,local=frame-shot*80
      stages.forEach((s,i)=>{s.root.visible=i===shot})
-@@ -153,22 +165,30 @@
+-    let cam=tracks.camera[frame]
++    const base=Math.floor(frame)
++    let cam=tracks.camera[base]
+     if(close){
+       const t=local/79
+       cam=[.728,.477,319.37,334.7+1.1*Math.sin(t*5),536.05+2*Math.sin(t*4.7)]
++    }else if(frame>base&&local<79){
++      const next=tracks.camera[base+1]
++      cam=cam.map((v,i)=>{
++        const diff=next[i]-v
++        return v+(frame-base)*(i<2?Math.atan2(Math.sin(diff),Math.cos(diff)):diff)
++      })
+     }
+     const [az,el,scale,u,v]=cam
+     const ca=Math.cos(az),sa=Math.sin(az),ce=Math.cos(el),se=Math.sin(el)
+@@ -153,22 +168,33 @@
      lamps.forEach((l,i)=>l.intensity=(night?.63:close?.52:.17)*(i===2?(shot?2.05:1.35):1))
      shadowFloor.material.color.set(night?0x080d29:0x966963)
      shadowFloor.visible=pass==='final'&&!close
@@ -72,33 +116,38 @@
      }
      const t=local/16
 -    stage.weather(t);stage.foam?.(frame);poseCats(stage.cats,shot,frame,az)
-+    for(const [o] of stage.parts){
-+      if(['rain','foam','steam'].includes(o.userData.kind))o.visible=intensity>0
++    for(const [o] of stage.effects)o.visible=intensity>0
++    if(stage.frame!==frame||stage.intensity!==intensity){
++      stage.weather(t,intensity);stage.foam?.(frame,intensity)
++      stage.frame=frame;stage.intensity=intensity
 +    }
-+    stage.weather(t,intensity);stage.foam?.(frame,intensity);poseCats(stage.cats,shot,frame,az)
++    // Pass changes reset object visibility including eyes and lids.
++    poseCats(stage.cats,shot,frame,az)
 +    stage.water.m.uniforms.intensity.value=intensity
 +    stage.water.m.uniforms.isolated.value=effects
      stage.water.m.uniforms.clock.value=t
      stage.water.m.uniforms.turn.value=light
    }
    function render(){
-     const {water,parts}=stages[current]
+-    const {water,parts}=stages[current]
 -    if(currentPass==='final'){
++    const stage=stages[current],{water}=stage
 +    if(currentPass==='final'||currentPass==='effects'){
        // Render the same geometry from the physical mirror camera. Distortion
        // is applied in the water surface's world normal field after projection.
        mirrored.copy(camera)
-@@ -179,6 +199,9 @@
+@@ -179,22 +205,26 @@
        mirrored.up.copy(A.vec(0,1,0).applyQuaternion(camera.quaternion));mirrored.up.y*=-1
        mirrored.lookAt(mirroredTarget);mirrored.updateMatrixWorld()
        const u=water.m.uniforms, previous=renderer.getRenderTarget(),floor=shadowFloor.visible
+-      const hidden=parts.filter(([o])=>o.visible&&['water','water-base','foam'].includes(o.userData.kind))
 +      // Reflections need the original finishes even when the direct view is a depth mask.
-+      const masks=parts.filter(([o])=>o.material===depth)
++      const masks=currentPass==='effects'?stage.masks:[]
 +      for(const [o,m] of masks)o.material=m
-       const hidden=parts.filter(([o])=>o.visible&&['water','water-base','foam'].includes(o.userData.kind))
++      const hidden=stage.hidden.filter(([o])=>o.visible)
        for(const [o] of hidden)o.visible=false
        shadowFloor.visible=false
-@@ -186,15 +209,16 @@
+       const background=scene.background
        scene.background=new T.Color(current===0?0x419fae:0x102a4b)
        renderer.setRenderTarget(mirrorTarget);renderer.render(scene,mirrored);renderer.setRenderTarget(previous)
        scene.background=background
@@ -117,7 +166,7 @@
      for(const s of stages)s.root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
      finishPass.dispose()
      key.shadow.map?.dispose()
-@@ -202,5 +226,5 @@
+@@ -202,5 +232,5 @@
      scene.clear()
    }
    update({frame:0})

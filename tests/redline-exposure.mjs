@@ -8,7 +8,7 @@ const {createExposure}=await import('data:text/javascript;base64,'+source.toStri
 const near=(a,b)=>assert(Math.abs(a-b)<1e-10,a+' != '+b)
 const allowed=f=>Math.round(f)%12!==7
 
-function capture(width,coarse){
+function capture(width,coarse,quality){
   const height=Math.round(width*.44)
   let draws,edges,links=0
   const pose=(t,sampleX=0,sampleY=0)=>{
@@ -50,7 +50,7 @@ function capture(width,coarse){
     expose(f/24,(t,x,y)=>{
       draws.push({time:24*t-f,x:x*width,y:y*height,alpha:1,span:0})
       return pose(t,x,y)
-    },{})
+    },{quality})
     assert(!blending)
     // Undo the running mean to recover each draw's final contribution.
     let rest=1
@@ -103,3 +103,16 @@ for(const [width,grid,peak] of [[800,4,11],[1904,2,7],[2100,1,3]]){
   console.log(width,'maximum draws',peak,'coarse pointer 1')
 }
 assert.deepEqual(jumps,[],'Discontinuous shutter samples '+JSON.stringify(jumps))
+
+// A resolution cut must not increase the number of scene draws.
+for(const pixels of [479999,480000,480001,1699999,1700000,1700001]){
+  const quality={width:pixels,height:1}
+  const parked=pixels<480000?4:pixels<1700000?2:1
+  const peak=pixels<480000?11:pixels<1700000?7:3
+  for(const width of [2100,1904,800,1904,2100]){
+    const render=capture(width,false,quality)
+    assert.equal(render(0).count,parked)
+    assert.equal(render(288).count,peak)
+    assert.equal(capture(width,true,quality)(288).count,1)
+  }
+}

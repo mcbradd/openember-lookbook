@@ -4,19 +4,36 @@ const samples = 6200
 // The editor rounds the source stamps before selecting the last stamp for each output.
 export const sourceFrame = frame => Math.floor((frame+.5)*30/24)
 
+// Preserve the edit's discrete choices. In between, sample the original
+// integrator, including on the two-source-frame jumps in this conversion.
+export function exposureFrame(localFrame) {
+  const index=Math.floor(localFrame)
+  const a=sourceFrame(index),b=sourceFrame(Math.min(37,index+1))
+  return a+(b-a)*(localFrame-index)
+}
+
 export function emitter(initial, noise) {
   const position = new Float64Array(count*3)
   const velocity = new Float64Array(count*3)
   let tick = 0
-  function reset() {
-    position.fill(0)
-    for (let i=0; i<count; i++) velocity.set(initial.subarray(i*6,i*6+3),i*3)
-    tick = 0
-  }
-  reset()
+  for (let i=0; i<count; i++) velocity.set(initial.subarray(i*6,i*6+3),i*3)
+  // Twelve contiguous samples form the open shutter. Retaining them avoids
+  // replaying the whole simulation for every overlapping 60 Hz exposure.
+  const shutter=Array.from({length:12},()=>({data:new Float64Array(count*4),used:0}))
+  const checkpoints=[]
+  const lastNoise=noise.length/samples-17
   return function simulate(frame, emit) {
-    if (tick > frame*12) reset()
-    while (tick < (frame+1)*12) {
+    if(!Number.isFinite(frame)||frame<0||frame>lastNoise)throw RangeError('Invalid spark exposure')
+    const start=Math.round(frame*12),end=start+12
+    if(tick>end){
+      const key=Math.floor(start/96)
+      position.set(checkpoints[key].position);velocity.set(checkpoints[key].velocity)
+      tick=key*96
+    }
+    while (tick < end) {
+      if(tick%96===0&&!checkpoints[tick/96])checkpoints[tick/96]={position:position.slice(),velocity:velocity.slice()}
+      const sample=shutter[tick%12]
+      sample.used=0
       const time = Math.floor(tick/12)/30 + tick%12/360
       for (let i=0; i<count; i++) {
         const age = time - initial[i*6+3]
@@ -33,25 +50,38 @@ export function emitter(initial, noise) {
           velocity[p+2] *= .72
           position[p+1] *= -.38
         }
-        if (tick >= frame*12 && age < initial[i*6+4]) {
+        if (tick >= start && age < initial[i*6+4]) {
           const heat = 2.8*(1-age/initial[i*6+4])**2
-          emit(position[p],position[p+1],position[p+2],heat,0)
+          sample.data[sample.used++]=position[p]
+          sample.data[sample.used++]=position[p+1]
+          sample.data[sample.used++]=position[p+2]
+          sample.data[sample.used++]=heat
         }
       }
       tick++
     }
+    for(let j=start;j<end;j++){
+      const {data,used}=shutter[j%12]
+      for(let i=0;i<used;i+=4)emit(data[i],data[i+1],data[i+2],data[i+3],0)
+    }
     const u = frame/30 - .32
     const radius = u < 0 ? .18-u*2 : (1-Math.exp(-u*2.2))*6.2
     const power = u < 0 ? .3 : 2.9*Math.exp(-4*u)
-    const offset = (frame+Math.min(frame,16))*samples
+    const left=Math.floor(frame),right=Math.ceil(frame),mix=frame-left
+    const offset=k=>(k+Math.min(k,16))*samples
+    const a0=offset(left),a1=offset(right)
+    // Frame 15 has the last column field. Never borrow ring noise from 16.
+    const b0=a0+samples,b1=offset(Math.min(15,right))+samples
     const column = 2*Math.exp(-Math.abs(u)*16)
     for (let i=0; i<samples; i++) {
       const a = i*2*Math.PI/(samples-1)
-      const r = radius*(1+.007*Math.sin(47*a+u*3)+.004*Math.sin(81*a))+noise[offset+i]
+      const grain=noise[a0+i]+mix*(noise[a1+i]-noise[a0+i])
+      const r = radius*(1+.007*Math.sin(47*a+u*3)+.004*Math.sin(81*a))+grain
       emit(r*Math.cos(a),.013+.04*Math.sin(13*a+u*8),r*Math.sin(a),0,power)
       if (u < .2) {
         const h = i*6/(samples-1)
-        const x = Math.sin(h*4+u*30)*Math.sin(h*15)*.043+noise[offset+samples+i]
+        const jitter=noise[b0+i]+mix*(noise[b1+i]-noise[b0+i])
+        const x = Math.sin(h*4+u*30)*Math.sin(h*15)*.043+jitter
         emit(x,h,0,0,column)
       }
     }
@@ -75,9 +105,9 @@ void main(){
   flux=energy*gain*intensity;
 }`
 
-export async function createShot({THREE, renderer, assetURL}) {
+export async function createShot({THREE, renderer, assetURL, signal}) {
   const load = async (name,Type) => {
-    const response = await fetch(assetURL('data/salt-circuit/sim/'+name+'.bin'))
+    const response = await fetch(assetURL('data/salt-circuit/sim/'+name+'.bin'),{signal})
     if (!response.ok) throw Error('Missing emitter data '+name)
     return new Type(await response.arrayBuffer())
   }
@@ -113,6 +143,8 @@ export async function createShot({THREE, renderer, assetURL}) {
     }
   }
   const optics = glow(THREE,renderer)
+  let prepared,fieldFrame,fieldTurn,fieldIntensity
+  const fieldView=new THREE.Matrix4()
   return {
     scene,camera,orbitTarget,
     update({localFrame, light, pass,intensity}) {
@@ -120,16 +152,30 @@ export async function createShot({THREE, renderer, assetURL}) {
       camera.quaternion.identity()
       material.uniforms.turn.value = light
       material.uniforms.intensity.value=intensity
-      size = 0
-      simulate(sourceFrame(localFrame),emit)
-      geometry.setDrawRange(0,size)
-      position.needsUpdate = energy.needsUpdate = true
+      const frame=exposureFrame(localFrame)
+      if(prepared!==frame){
+        size = 0
+        simulate(frame,emit)
+        geometry.setDrawRange(0,size)
+        for(const attribute of [position,energy]){
+          attribute.clearUpdateRanges()
+          attribute.addUpdateRange(0,size*attribute.itemSize)
+          attribute.needsUpdate=true
+        }
+        prepared=frame
+      }
       optics.mode.value = ['final','clay','mesh','ids','effects'].indexOf(pass)
     },
     render() {
       const previous = renderer.getRenderTarget()
-      renderer.setRenderTarget(optics.field)
-      renderer.render(scene,camera)
+      camera.updateMatrixWorld()
+      const {turn,intensity}=material.uniforms
+      if(fieldFrame!==prepared||fieldTurn!==turn.value||fieldIntensity!==intensity.value||!fieldView.equals(camera.matrixWorldInverse)){
+        renderer.setRenderTarget(optics.field)
+        renderer.render(scene,camera)
+        fieldView.copy(camera.matrixWorldInverse)
+        fieldFrame=prepared;fieldTurn=turn.value;fieldIntensity=intensity.value
+      }
       optics.draw(previous)
     },
     dispose() {
@@ -208,11 +254,12 @@ function glow(THREE,renderer) {
   const large = blur(11)
   const finish = shader(`
     vec2 sum=vec2(0.);
-    for(int i=-3;i<=3;i++)for(int j=-3;j<=3;j++){
+    if(mode!=4)for(int i=-3;i<=3;i++)for(int j=-3;j<=3;j++){
       vec2 v=vec2(i,j);
       sum+=texture2D(field,st+v/vec2(1280.,720.)).rg*exp(-dot(v,v)/1.4112)/4.4335;
     }
-    vec2 halo=texture2D(narrow,st).rg*2.+texture2D(broad,st).rg*8.;
+    vec2 halo=vec2(0.);
+    if(mode==0||mode==4)halo=texture2D(narrow,st).rg*2.+texture2D(broad,st).rg*8.;
     vec2 energy=sum+halo;
     vec3 rgb=energy.x*vec3(1.,.27,.038)+energy.y*vec3(.05,.54,.9);
     vec3 color=sqrt(1.-exp(-rgb));
@@ -231,14 +278,16 @@ function glow(THREE,renderer) {
   return {
     field, mode:uniforms.mode,
     draw(previous) {
-      draw(box,low)
-      for (const [filter,output] of [[small,narrow],[large,broad]]) {
-        uniforms.inputField.value = low.texture
-        uniforms.stepUV.value.set(1/320,0)
-        draw(filter,temp)
-        uniforms.inputField.value = temp.texture
-        uniforms.stepUV.value.set(0,1/180)
-        draw(filter,output)
+      if(uniforms.mode.value===0||uniforms.mode.value===4){
+        draw(box,low)
+        for (const [filter,output] of [[small,narrow],[large,broad]]) {
+          uniforms.inputField.value = low.texture
+          uniforms.stepUV.value.set(1/320,0)
+          draw(filter,temp)
+          uniforms.inputField.value = temp.texture
+          uniforms.stepUV.value.set(0,1/180)
+          draw(filter,output)
+        }
       }
       draw(finish,composite)
       uniforms.inputField.value = composite.texture

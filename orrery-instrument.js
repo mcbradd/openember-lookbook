@@ -13,9 +13,14 @@ const bezel = 0, meridian = 1, ecliptic = 2, rail = 3, carriage = 4, solar = 5, 
 const brass = 0, gold = 1, bronze = 2, enamel = 3, ruby = 4, dial = 5, scale = 6, steel = 7
 
 function makeInstrument(){
-  const data = []
+  const data = [],indices=[]
+  function pointIndex(v){
+    const index=data.length/8
+    data.push(...v)
+    return index
+  }
   function triangle(a,b,c){
-    for(const v of [a,b,c]) data.push(...v)
+    indices.push(a,b,c)
   }
   function turnProfile(part,material,profile,steps=192,center=origin,axis=zAxis,start=0,sweep=tau,closed=true){
     const u = unit(cross(Math.abs(axis[1])>.9?zAxis:[0,1,0],axis))
@@ -30,15 +35,18 @@ function makeInstrument(){
       const normal = unit([k-h,r-s])
       function point(dir,radius,height){
         const p = add(add(center,axis,height),dir,radius)
-        return [...p,...add(dir.map(x=>x*normal[0]),axis,normal[1]),part,material]
+        return pointIndex([...p,...add(dir.map(x=>x*normal[0]),axis,normal[1]),part,material])
       }
+      // Share only within a smooth strip. Each bevel and the final seam
+      // keep their own normals, material, joint and endpoint coordinates.
+      let a=point(directions[0],r,h),d=point(directions[0],s,k)
       for(let i=0;i<steps;i++){
-        const a = point(directions[i],r,h)
         const b = point(directions[i+1],r,h)
         const c = point(directions[i+1],s,k)
-        const d = point(directions[i],s,k)
         if(r) triangle(a,b,c)
         if(s) triangle(a,c,d)
+        a=b
+        d=c
       }
     }
   }
@@ -67,7 +75,8 @@ function makeInstrument(){
       for(const side of [0,1]){
         const dir = radial(a+side*span)
         const normal = cross(zAxis,dir).map(x=>x*(side?1:-1))
-        const corners = [[r,-thickness],[r+width,-thickness],[r+width,thickness],[r,thickness]].map(([s,h])=>[...add(add(origin,dir,s),zAxis,h),...normal,part,bronze])
+        const corners = [[r,-thickness],[r+width,-thickness],[r+width,thickness],[r,thickness]].map(([s,h])=>
+          pointIndex([...add(add(origin,dir,s),zAxis,h),...normal,part,bronze]))
         triangle(corners[0],corners[1],corners[2])
         triangle(corners[0],corners[2],corners[3])
       }
@@ -152,7 +161,7 @@ function makeInstrument(){
     const profile = Array.from({length:97},(_,i)=>[r*Math.sin(i*Math.PI/96),-r*Math.cos(i*Math.PI/96)])
     turnProfile(part,enamel,profile,144,origin,zAxis,0,tau,false)
   }
-  return new Float32Array(data)
+  return {vertices:new Float32Array(data),indices:new Uint32Array(indices)}
 }
 const vertex = optics + `
 layout(location=0) in vec3 localPoint;
@@ -388,11 +397,8 @@ void main(){
 }
 `
 
-const meshes=new WeakMap()
-function draw(gl){
-  // A restored context keeps its identity but loses its vertex arrays.
-  if(!meshes.has(gl)||!gl.isVertexArray(meshes.get(gl).vao)){
-    const vertices=makeInstrument()
+function buildInstrument(gl){
+  function bind(vertices){
     const vao=gl.createVertexArray()
     gl.bindVertexArray(vao)
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
@@ -401,13 +407,44 @@ function draw(gl){
       gl.enableVertexAttribArray(index)
       gl.vertexAttribPointer(index,components,gl.FLOAT,false,32,offset)
     }
-    meshes.set(gl,{vao,count:vertices.length/8})
+    return vao
   }
-  const {vao,count}=meshes.get(gl)
+  let {vertices,indices}=makeInstrument()
+  const count=indices.length
+  const solid=bind(vertices)
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW)
+  let wire
+  return pass=>{
+    if(pass===4){
+      if(!wire){
+        // Only Mesh needs gl_VertexID to enumerate individual corners.
+        const expanded=new Float32Array(count*8)
+        for(let i=0;i<count;i++){
+          const start=indices[i]*8
+          for(let j=0;j<8;j++)expanded[8*i+j]=vertices[start+j]
+        }
+        wire=bind(expanded)
+        vertices=indices=null
+      }
+      gl.bindVertexArray(wire)
+      gl.drawArrays(gl.TRIANGLES,0,count)
+    }else{
+      gl.bindVertexArray(solid)
+      gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,0)
+    }
+  }
+}
+
+const meshes=new WeakMap()
+function draw(gl,small,pass){
+  if(!meshes.has(gl)){
+    meshes.set(gl,buildInstrument(gl))
+    gl.canvas.addEventListener('webglcontextlost',()=>meshes.delete(gl),{once:true})
+  }
   gl.enable(gl.DEPTH_TEST)
   gl.depthFunc(gl.LESS)
-  gl.bindVertexArray(vao)
-  gl.drawArrays(gl.TRIANGLES,0,count)
+  meshes.get(gl)(pass)
   gl.bindVertexArray(null)
 }
 

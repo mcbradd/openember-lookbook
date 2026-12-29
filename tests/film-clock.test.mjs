@@ -104,3 +104,23 @@ test('invalid inputs throw before coercion or inherited property lookup', () => 
     assert.throws(() => stepFrame(slug, 0, invalid))
   }
 })
+
+import {presentationAt} from '../realtime/clock.mjs'
+import {test as checkPresentation} from 'node:test'
+import {strict as verifyPresentation} from 'node:assert'
+import {films as edits} from '../realtime/clock.mjs'
+for (const [slug, edit] of Object.entries(edits)) {
+  checkPresentation(slug + ' fractional samples preserve cut ownership and loop phase', () => {
+    for (let i=0;i<edit.frames;i++) {
+      const pose = presentationAt(slug, (i+.5)/edit.fps)
+      verifyPresentation.equal(pose.frame,i)
+      verifyPresentation.ok(Math.abs(pose.presentationFrame-i-.5)<1e-9)
+      verifyPresentation.equal(pose.shot,edit.cuts.findLastIndex(c=>c<=i))
+    }
+    for (let loop=1;loop<=100;loop++) {
+      const end=loop*edit.frames/edit.fps
+      verifyPresentation.equal(presentationAt(slug,end).presentationFrame,0)
+      verifyPresentation.equal(presentationAt(slug,end-1/48000).frame,edit.frames-1)
+    }
+  })
+}

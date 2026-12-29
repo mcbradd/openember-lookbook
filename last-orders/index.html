@@ -4,9 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090a0b">
+  <meta name="description" content="Look for the kitten beneath a red awning in Last Orders, a 15-second interactive film by Bradd McBrearty. Pause to explore the lantern light from different angles.">
   <title>Last Orders — Bradd McBrearty</title>
   <link rel="icon" href="../favicon.svg">
-  <link rel="stylesheet" href="../site.css?v=11">
+  <link rel="preload" href="../barlow.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../manrope.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../shared.css?v=1">
   <link rel="stylesheet" href="../realtime/film.css">
   <script type="importmap">
     {"imports":{"three":"../realtime/vendor/three.module.js","three/addons/":"../realtime/vendor/addons/"}}
@@ -85,6 +88,10 @@
           <label>
             <span>Relight <output data-value="light">0°</output></span>
             <input type="range" data-control="light" min="-180" max="180" value="0">
+          </label>
+          <label>
+            <span>Speed <output data-value="rate">1×</output></span>
+            <input type="range" data-control="rate" min="0.1" max="2" value="1" step="0.05">
           </label>
           <label data-split-only hidden>
             <span>Divider <output data-value="split">50%</output></span>

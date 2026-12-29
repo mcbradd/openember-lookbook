@@ -93,6 +93,6 @@ export function dust(T,scene,far,uniforms,path,W,L,emission){
     }
     grains.count=count;grains.instanceMatrix.needsUpdate=true;if(grains.instanceColor)grains.instanceColor.needsUpdate=true
   }
-  function visibility(){grains.visible=uniforms.intensity.value>0}
+  function visibility(){volume.volume.visible=grains.visible=uniforms.intensity.value>0}
   return {update,visibility,dispose:volume.dispose}
 }

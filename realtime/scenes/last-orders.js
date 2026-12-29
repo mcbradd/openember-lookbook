@@ -13,19 +13,12 @@ const displayIds = {
   'stool':0x673880,'dock':0x939977,'crate':0xc56f30,'ginger':0xff713c,'blue':0x718fef,
   'foam':0xb2dfdc,'water':0x175d82,'water-base':0x08495c,'fish':0x3bde98,'rain':0x9aaaff,'steam':0xf1e5f1
 }
-export async function createFilm({THREE:T,renderer,assetURL}) {
-  const res=await fetch(assetURL('data/last-orders/stage.json'))
-  if(!res.ok)throw Error('Could not load the Last Orders camera fit')
-  const tracks=await res.json()
-  const finishResponse=await fetch(assetURL('data/last-orders/palette.json'))
-  if(!finishResponse.ok)throw Error('Could not load the painted finishes')
-  const palettes=await finishResponse.json()
-  const wakeResponse=await fetch(assetURL('data/last-orders/foam.json'))
-  if(!wakeResponse.ok)throw Error('Could not load the water paths')
-  const wakes=await wakeResponse.json()
-  const tileResponse=await fetch(assetURL('data/last-orders/tile.json'))
-  if(!tileResponse.ok)throw Error('Could not load the miniature water block')
-  const tiles=await tileResponse.json()
+export async function createFilm({THREE:T,renderer,assetURL,signal}) {
+  const [tracks,palettes,wakes,tiles]=await Promise.all(['stage','palette','foam','tile'].map(async name=>{
+    const res=await fetch(assetURL('data/last-orders/'+name+'.json'),{signal})
+    if(!res.ok)throw Error('Could not load Last Orders '+name)
+    return res.json()
+  }))
   const finishPass=finish(T,renderer)
   const A=atelier(T),scene=new T.Scene()
   const camera=new T.OrthographicCamera(-4.56,4.56,3.04,-3.04,.05,90)
@@ -130,18 +123,28 @@ export async function createFilm({THREE:T,renderer,assetURL}) {
       parts.push([o,o.material])
     })
     const drops=parts.map(([o])=>o).filter(o=>o.userData.kind==='rain')
-    stages.push({root,cats,water,weather,foam,parts,drops,pass:null})
+    const effects=parts.filter(([o])=>['rain','foam','steam'].includes(o.userData.kind))
+    const hidden=parts.filter(([o])=>['water','water-base','foam'].includes(o.userData.kind))
+    const masks=parts.filter(([o])=>!effectKinds.has(o.userData.kind))
+    stages.push({root,cats,water,weather,foam,parts,drops,effects,hidden,masks,pass:null})
     root.visible=false
   }
   let current=-1, currentPass='final'
-  function update({frame,shot=Math.floor(frame/80),light=0,pass='final',intensity=1}) {
+  function update({frame:index,presentationFrame:frame=index,shot=Math.floor(frame/80),light=0,pass='final',intensity=1}) {
     current=shot;currentPass=pass
     const stage=stages[shot], night=shot===1,close=shot===2,local=frame-shot*80
     stages.forEach((s,i)=>{s.root.visible=i===shot})
-    let cam=tracks.camera[frame]
+    const base=Math.floor(frame)
+    let cam=tracks.camera[base]
     if(close){
       const t=local/79
       cam=[.728,.477,319.37,334.7+1.1*Math.sin(t*5),536.05+2*Math.sin(t*4.7)]
+    }else if(frame>base&&local<79){
+      const next=tracks.camera[base+1]
+      cam=cam.map((v,i)=>{
+        const diff=next[i]-v
+        return v+(frame-base)*(i<2?Math.atan2(Math.sin(diff),Math.cos(diff)):diff)
+      })
     }
     const [az,el,scale,u,v]=cam
     const ca=Math.cos(az),sa=Math.sin(az),ce=Math.cos(el),se=Math.sin(el)
@@ -177,17 +180,20 @@ export async function createFilm({THREE:T,renderer,assetURL}) {
       stage.pass=pass
     }
     const t=local/16
-    for(const [o] of stage.parts){
-      if(['rain','foam','steam'].includes(o.userData.kind))o.visible=intensity>0
+    for(const [o] of stage.effects)o.visible=intensity>0
+    if(stage.frame!==frame||stage.intensity!==intensity){
+      stage.weather(t,intensity);stage.foam?.(frame,intensity)
+      stage.frame=frame;stage.intensity=intensity
     }
-    stage.weather(t,intensity);stage.foam?.(frame,intensity);poseCats(stage.cats,shot,frame,az)
+    // Pass changes reset object visibility including eyes and lids.
+    poseCats(stage.cats,shot,frame,az)
     stage.water.m.uniforms.intensity.value=intensity
     stage.water.m.uniforms.isolated.value=effects
     stage.water.m.uniforms.clock.value=t
     stage.water.m.uniforms.turn.value=light
   }
   function render(){
-    const {water,parts}=stages[current]
+    const stage=stages[current],{water}=stage
     if(currentPass==='final'||currentPass==='effects'){
       // Render the same geometry from the physical mirror camera. Distortion
       // is applied in the water surface's world normal field after projection.
@@ -200,9 +206,9 @@ export async function createFilm({THREE:T,renderer,assetURL}) {
       mirrored.lookAt(mirroredTarget);mirrored.updateMatrixWorld()
       const u=water.m.uniforms, previous=renderer.getRenderTarget(),floor=shadowFloor.visible
       // Reflections need the original finishes even when the direct view is a depth mask.
-      const masks=parts.filter(([o])=>o.material===depth)
+      const masks=currentPass==='effects'?stage.masks:[]
       for(const [o,m] of masks)o.material=m
-      const hidden=parts.filter(([o])=>o.visible&&['water','water-base','foam'].includes(o.userData.kind))
+      const hidden=stage.hidden.filter(([o])=>o.visible)
       for(const [o] of hidden)o.visible=false
       shadowFloor.visible=false
       const background=scene.background

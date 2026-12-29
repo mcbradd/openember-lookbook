@@ -122,4 +122,23 @@ for(let i=0;i<241;i++){
     }
   }
 }
-console.log('Redline kinematics passed at 120 Hz', {...peak,historyError})
+
+// Adjacent exposure samples share a window. Reversing across a tick or
+// wrapping must preserve the bytes held by an earlier shutter sample.
+for(let tick=0;tick<150;tick++){
+  const t=tick/10
+  const first=pose(t+.0001),last=pose(t+.0999)
+  assert.equal(first.track,last.track)
+  assert.equal(first.rack,last.rack)
+  assert.notEqual(first.shotTime,last.shotTime)
+  if(tick===120)assert.notDeepEqual(first.camera,last.camera)
+  const track=first.track.slice(),rack=first.rack.slice()
+  const next=pose(t+.1001)
+  assert.notEqual(first.track,next.track)
+  assert.notEqual(first.rack,next.rack)
+  pose(tick===0?15:t-.0001)
+  assert.deepEqual(first.track,track)
+  assert.deepEqual(first.rack,rack)
+  assert.deepEqual(pose(t+.0001),first)
+}
+console.log('Redline kinematics and history windows passed at 120 Hz', {...peak,historyError})

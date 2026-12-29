@@ -196,7 +196,9 @@ export function createExposure(gl,batch,pose){
    const f=time*24
    const edge=f<180?Math.min(f-121,171-f):Math.min(f-244,331-f)
    const fast=multi&&edge>0
-   const pixels=width*height
+   // Keep the shutter budget tied to the full-size frame. Lowering the
+   // drawing buffer resolution must never buy more exposure samples.
+   const pixels=(controls.quality?.width??width)*(controls.quality?.height??height)
    const grid=multi&&pixels<1700000?(pixels<480000?grid4:grid2):null
    const budget=grid===grid4?11:grid?7:3
    const ease=x=>x*x*(3-2*x)

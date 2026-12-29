@@ -195,8 +195,13 @@ export function crests(T,groups,shot) {
   }
   const g=b.geometry(T),vertices=g.attributes.position,baseline=new Float32Array(vertices.array)
   const solid=new T.Mesh(g,rubber);solid.frustumCulled=false;mesh.add(solid)
+  let previous
   return {mesh,update(frame,light,mode,intensity){
     rubber.uniforms.intensity.value=intensity
+    rubber.uniforms.light.value=light;rubber.uniforms.mode.value=mode
+    rubber.wireframe=mode===2
+    if(previous===frame)return
+    previous=frame
     for(const {start,end,keys} of samples) {
       if(!keys.length) continue
       const [dx,dy]=at(keys,frame)
@@ -204,7 +209,6 @@ export function crests(T,groups,shot) {
         vertices.setXYZ(i,baseline[3*i]+dx/z0,baseline[3*i+1]-dy/z0,baseline[3*i+2]+dy/z0/Math.tan(.23))
       }
     }
-    vertices.needsUpdate=true;rubber.uniforms.light.value=light;rubber.uniforms.mode.value=mode
-    rubber.wireframe=mode===2
+    vertices.needsUpdate=true
   },dispose(){g.dispose();rubber.dispose()}}
 }

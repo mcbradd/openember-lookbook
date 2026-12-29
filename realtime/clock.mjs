@@ -54,3 +54,11 @@ export function mixIndex(slug, seconds) {
   const index = wrap(ticks(seconds, sampleRate), frames * sampleRate / fps)
   return index < samples ? index : null
 }
+
+// Keep source indices exact for lookup, with continuous time for moving poses.
+export function presentationAt(slug, seconds) {
+  const {fps} = edit(slug)
+  const pose = atTime(slug, seconds)
+  const phase = Math.max(0, seconds * fps - ticks(seconds, fps))
+  return {...pose, presentationFrame: pose.frame + phase}
+}

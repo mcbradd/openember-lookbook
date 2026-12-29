@@ -151,6 +151,7 @@ vec3 disk(vec3 center, float radius, float power, vec3 tint, vec3 N, vec3 V,
 }
 
 void main(){
+  if(mode==2){gl_FragColor=vec4(vec3(stage==1?.17:.83),1.);return;}
   vec3 V = normalize(cameraPosition-world);
   vec3 N = stage == 1 ? vec3(0,1,0) : normalize(cross(dFdx(world),dFdy(world)));
   if(dot(N,V)<0.) N = -N;
@@ -193,7 +194,6 @@ void main(){
   }
   vec3 coord = (clamp((log2(max(light,vec3(.00024414)))+12.)/16.,0.,1.)*47.+.5)/48.;
   vec3 color = texture(display,coord).rgb;
-  if(mode==2) color=stage==1?vec3(.17):vec3(.83);
   if(mode==3) color=stage==1?vec3(.19,.21,.32):base.r>base.g*1.5?vec3(.95,.28,.1):vec3(.2,.72,.76);
   if(mode==4) color=stage==1?vec3(1.-visible.w,1.-visible.x,1.-visible.y):vec3(.05);
   gl_FragColor=vec4(color,1.);
@@ -252,8 +252,8 @@ export async function createShot({THREE, renderer, assetURL}) {
         material.wireframe = pass === 'mesh'
       }
     },
-    render({light}) {
-      moved.update(light)
+    render({light,pass}) {
+      if(pass!=='mesh'&&pass!=='ids')moved.update(light)
       renderer.render(scene,camera)
     },
     dispose() {

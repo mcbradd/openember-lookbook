@@ -32,7 +32,7 @@ test('replays only selected inputs and verifies the same inventory twice', t => 
   }
   const command = join(repo, 'tools/rebuild-films.mjs')
   cpSync(script, command)
-  for (const name of ['site.css', 'favicon.svg', 'barlow.woff2', 'manrope.woff2',
+  for (const name of ['shared.css', 'favicon.svg', 'barlow.woff2', 'manrope.woff2',
     'barlowcondensed-LICENSE.txt', 'manrope-LICENSE.txt', 'realtime/clock.mjs',
     'realtime/inspection.mjs', 'realtime/player.js', 'realtime/compositor.js',
     'realtime/film.css', 'films/contour.webp', 'contour/index.html', 'tools/contour.patch']) {
@@ -55,6 +55,7 @@ test('replays only selected inputs and verifies the same inventory twice', t => 
   assert.equal(result.status, 0, result.stderr)
   assert.match(readFileSync(join(output, 'films/index.html'), 'utf8'), /Contour/)
   const inventory = readFileSync(join(output, 'SHA256SUMS'), 'utf8')
+  assert.match(inventory, /^[a-f0-9]{64}  shared\.css$/m)
   assert.match(inventory, /^[a-f0-9]{64}  realtime\/scene.js$/m)
   assert.doesNotMatch(inventory, /tools\/|salt-circuit/)
   assert.equal(replay('--out', output).status, 1)

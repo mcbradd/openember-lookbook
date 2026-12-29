@@ -83,8 +83,9 @@ export function dust(stage) {
     m.position.set((x-640)*d/1030,2-(y-stage.surface.cy)*d/1030,-d);m.scale.set(rx*d/1030,ry*d/1030,rx*d/1030*.78)
     scene.add(m);retain(m.geometry,material);objects.push(m)
   }
-  return pose=>{for(const m of objects){
-    m.visible=pose.pass!=='mesh';const {uniforms:u}=m.material;u.strength.value=centers[objects.indexOf(m)][5]*pose.intensity;u.clock.value=pose.time;u.lamp.value=pose.light
+  return pose=>{for(const [i,m] of objects.entries()){
+    m.visible=pose.pass!=='mesh'&&pose.intensity>0
+    const {uniforms:u}=m.material;u.strength.value=centers[i][5]*pose.intensity;u.clock.value=pose.time;u.lamp.value=pose.light
     u.mode.value=['final','clay','mesh','ids','effects'].indexOf(pose.pass)
   }}
 }
