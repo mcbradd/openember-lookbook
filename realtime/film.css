@@ -123,6 +123,7 @@ input[type=range] {
   margin:0;background:none;
   accent-color:var(--fire);
 }
+.settings input:focus-visible {outline-offset:-3px}
 input[type=range]::-webkit-slider-runnable-track {
   background:linear-gradient(to right,var(--accent) var(--progress,0%),#ffffff40 0);
   height:3px;
@@ -259,3 +260,39 @@ input[type=range]::-moz-range-thumb {border:0;width:13px;height:13px;background:
   .collection .return {font-size:13px;gap:4px}
 }
 
+
+/* Keep all six shots accessible when controls share a narrow panel. */
+@media (max-width:390px), (max-height:560px) and (orientation:landscape) {
+  [data-film=salt-circuit] .shots {
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:0;
+  }
+}
+@media (max-height:560px) and (orientation:landscape) {
+  [data-film=salt-circuit] .passes {grid-column:1}
+  [data-film=salt-circuit] fieldset {padding:6px 0 8px}
+  [data-film=salt-circuit] .timeline {margin-right:6px}
+  [data-film=salt-circuit] [data-action=sound] {grid-column:auto}
+  [data-film=salt-circuit] .counter {grid-column:5}
+  [data-film=salt-circuit] .settings:has([data-split-only]:not([hidden])) span {display:flex}
+  [data-film=salt-circuit] .shots button {font-size:12px}
+  [data-film=salt-circuit] .settings label {display:flex;align-items:center;gap:10px}
+  [data-film=salt-circuit] .settings span {min-width:96px}
+  [data-film=salt-circuit] .settings input {height:32px}
+}
+@media (max-height:374px) and (orientation:landscape) {
+  [data-film=salt-circuit] .settings input {height:24px}
+  [data-film=salt-circuit] fieldset button:not([data-action=play]) {min-height:30px}
+  [data-film=salt-circuit] .passes button {min-height:30px}
+}
+@media (max-height:340px) and (orientation:landscape) {
+  [data-film=salt-circuit] fieldset {padding:0}
+  [data-film=salt-circuit] .inspection {gap:3px;margin-top:3px;padding-top:3px}
+}
+@media (min-width:701px) and (max-width:1240px) and (min-height:561px) {
+  [data-film=salt-circuit] .inspection {display:grid;grid-template-columns:1fr;gap:10px}
+  [data-film=salt-circuit] .shots {justify-content:space-between}
+  [data-film=salt-circuit] .passes {padding:0;border:0;justify-content:space-between}
+  [data-film=salt-circuit] .settings {max-width:none}
+}

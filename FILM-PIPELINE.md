@@ -144,6 +144,8 @@ node tests/film-player.cjs
 
 ## 7. Restart after each film
 
+**Size the controls against the longest edit.** Test the six-cut study in Split with focus on the last slider on a 320 × 568 phone and its landscape counterpart. An accommodating desktop and a 390 px phone both concealed the overflow. A compact 3 × 2 shot grid and inboard slider focus rings preserved access without cropping the scene. Do this inexpensive layout check as soon as the shot names are known.
+
 **Salt Circuit's last two cuts.** A terrain fix can expose a defect that was previously below the horizon. After changing camera freedom, repeat the extreme view *and* the view halfway there. For a vehicle, follow the load path from tire to arm, crossmember and chassis, and from seat and roll cage down to the frame. At the worst angle use a narrow ray sweep at both sides of each joint. On this rover and buggy the shared rig test now covers 24 suspension locations, six posts, four seat rails and the crossmembers. Use the same procedure for a saddle, pack, landing gear or cargo rack.
 
 **Make the final thumbnail last.** After an asset repair, regenerate the poster from the accepted live frame. The first forest poster still showed the retired pack and log after both had changed in 3D. Capture the native player with the directed camera and no controls. Compare its dimensions and silhouette with the current film before promoting the card.

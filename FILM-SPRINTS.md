@@ -79,6 +79,8 @@ The film owner receives the source revision, approved calibration directory, cut
 
 The build measurement covers a replay of five authored conversions on this workstation. It excludes creative decisions, new model work and browser validation. The first portfolio verdict passed for one film, the second for two, and the third for two. Qualification for the sealed source tests remains separate.
 
+The first combined candidate b197d68 passed 21 of 22 local command groups. All 50 unit tests passed, and all five films rendered in Chrome, Firefox and WebKit. Salt Circuit overflowed at 320 × 568 and 844 × 390. After switching to two rows of three shot buttons and moving slider focus rings inboard, the unchanged gallery check passed for that route. The second candidate's 211-file preview took 9.237 s, confirmed separately in 8.762 s with matching inventory digest `c12cb7af6ace92c3c16f30ab17daf1f6f59ae9be4a1ff242a0d5494d8f04a58c`. Repeat both release suites and bind the final evidence externally to this revision.
+
 ### Measured effort through the first joint repair
 
 The first 1 h 47 min 16 s included 12 published commits through d844c0e, two rounds of plan review and five adaptations of preexisting scene code. No paid asset generation was used. These are marginal **time windows**, including overlapping work on later films and shared tools. For example, the Contour window includes work on the forest. The short interval before 89aa5e3 cannot be used as an estimate of the cost of a forest.
