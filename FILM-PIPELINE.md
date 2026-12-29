@@ -131,6 +131,8 @@ node tests/film-player.cjs
 
 ## 7. Restart after each film
 
+**Second Contour pass.** A closed mesh can still look wrong. A manifold test on the fingers passed before the artist could demonstrate a credible grip. Inspect lighting and flexion from the palm and back of the hand and look for texture stretching at the wrist. A rock made by extending the visible surface straight down becomes a shelf when seen from its side. Replace the substrate with a closed, irregular volume and wrap its pores in local space. Reproject to the registered contact plane and restore the tight contact shadow under the rim.
+
 **Forest Delivery → Salt Circuit.** Keep the stage and the subject in separate review passes. The first forest orbit exposed the edge of the ground, a flat snail and missing fruit backs. Check each at side and overhead angles, then restore the full composition to test contact. Test both a cut-local pose and the complete player. Isolated scene capture omits the shared fades, so an apparently missing last-frame fade needs a player check before editing scene code. Stage every dependency, including captured mesh helpers, before applying the patch.
 
 **Contour → Forest Delivery.** Put the greatest deformation and the unseen side in the first assembly test. A convincing first pose of the hand concealed intersecting fingertips during closure. Inspect the textured source mesh at maximum curl in Clay before changing the light. Factor tracked displacement into the camera when an object should stay planted. Probe the seat against actual support geometry at the beginning, middle and end. In a reconstructed forest, test backside volume and the ground boundary at ±45° before refining the directed light.

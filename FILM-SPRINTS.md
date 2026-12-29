@@ -65,7 +65,9 @@ The film owner receives the source revision, approved calibration directory, cut
 | M4 · first verdict | f393063, water_jury. Paper and both audio loops passed. The rectangular rock edge, smeared hand texture and loose closing grip blocked promotion. Sparse comparison missed 372 of 585 observations, including 112 unavailable. No physics correspondence was reliable. | Return Stone and Palm for independent retest. |
 | M5 · first candidate | 61 imported files. All three rig tests and the full per-shot player regression passed locally. Revised terrain, berries, eyelids and snail. | Live review required. |
 | M6 entry | Validate Pixal, six independent clocks and resources, camera movement across the mesa, pilot helmet edge and full-player fade. | Keep diagnostic captures distinct from the assembled edit. |
-| M4–M7 | Require the work and live evidence above. | Open |
+| M4 · re-review | [e4801b5](https://github.com/mcbradd/openember-lookbook/commit/e4801b5), water_jury at 09:31 UTC. All seven dimensions passed for each cut. Geometry, pore mapping, room extent, finger curl and wrist shading repaired. Rounder fingers, smooth skin and the angular sill remain visible. Both 240-frame loops and PCM passed. | Portfolio approved on the second candidate. |
+| M5 · first verdict | 7805b0c, forest_jury. All 67 served files matched. Motion and sound played through. Drag revealed the forest boundary, foreground leaf intrusions, stretched character surfaces and an unsupported berry. | Withhold the card and revisit the same poses. |
+| M5–M7 | Require the work and live evidence above. | Open |
 
 ### Calibration ledger
 
