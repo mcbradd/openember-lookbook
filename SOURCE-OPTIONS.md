@@ -2,6 +2,18 @@
 
 Checked December 29, 2026. Use this with the [VFX research notes](VFX-RESEARCH.md) and [film pipeline](FILM-PIPELINE.md). Choose by the problem the audience can see. These are optional references. No installations, runtime imports or asset grants follow from inclusion here.
 
+## Applying the options to optimization
+
+The [visibility audit](PERFORMANCE-AUDIT.md#visibility-and-replay) changes which techniques to try first. Every candidate needs the same camera, displayed size, color, pose and timing before and after, plus the [contribution proof](VISIBILITY.md). Choose one small experiment per finding. Account for new decoders, authoring costs, attribution and memory before importing any dependency.
+
+| Candidate from the source trail | Try first | Reason to reject |
+|---|---|---|
+| Multi-view capture, joint-loop retopology and surface baking (3, 6, 15) | Use held-out reverse cameras for Contour and Ashfall. Retain silhouette, bent joints and sampled material coordinates. | A consistent render of a hidden hero still fails. A lower triangle count that shifts a specular line also fails. |
+| OpenCV correspondence and location reconstruction (5, 11) | Register reference masks and track contacts on the approved calibration frames. | A missing detection is unknown. Never tune against the sealed review set or treat registration drift as a performance gain. |
+| Intertidal and world-building examples (12, 16) | Partition one section of Still Water shoreline with distinct main and reflection lists. | A reflected-only group disappears or too many new submissions consume the saving. |
+| Cloth and simulation references (14, 16) | Compare bounded offline caches with analytic motion on a sleeve, sail or strap. Count decode, upload, history and seek costs. | Hidden motion later alters contact, a loop loses phase or the worker transfers more than the original update. |
+| Video and audio tooling (13, 16) | Use the [lossless trials](MEDIA-PERFORMANCE.md#local-lossless-sound-trials) before considering a new format. | Altered sample words, chroma or transfer function, missing cues or an unbounded seek. Never replace a manipulable scene with a fixed edit. |
+
 ## Where to start
 
 | Symptom | First experiment | What must survive |

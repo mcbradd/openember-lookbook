@@ -6,7 +6,7 @@
 
 [Read the production plan](PERFORMANCE.md) · [Live Chrome measurements](PERFORMANCE-AUDIT.md) · [Review findings](PERFORMANCE-REVIEW.md)
 
-The [gallery backlog](SHOT-PERFORMANCE.md) and [film backlog](FILM-PERFORMANCE.md) cover 60 Hz playback, visual comparisons and release tests. These are proposed changes. The [research library](VFX-RESEARCH.md) includes [49 additional project references](SOURCE-OPTIONS.md).
+Start with the [visibility rules](VISIBILITY.md) before removing geometry or textures. The [gallery](SHOT-PERFORMANCE.md), [film](FILM-PERFORMANCE.md) and [media](MEDIA-PERFORMANCE.md) backlogs cover 60 Hz playback, visual repairs and delivery. The 100× goal remains unverified. The [research library](VFX-RESEARCH.md) includes [49 additional project references](SOURCE-OPTIONS.md).
 
 ## Films
 

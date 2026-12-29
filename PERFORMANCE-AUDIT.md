@@ -84,3 +84,98 @@ Reviewed the live production dialog at phone size and the lazy media declaration
 Sizes and stream facts use checkout byte counts and ffprobe. For the two fixed encodes measure dropped video frames at authored rate separately. The interactive Orrery camera and all five rendered films still require 60 Hz.
 
 Live tests/scenes.cjs and tests/interactive-shots.cjs both exited zero for all eight studies and the three camera shots respectively. The scenes harness creates a separate test stage (v=33 versus the page import v=34). Use that result for tested pass behaviors and the live page probe for default entry.
+
+## Simulated navigation after the first audit
+
+On 29 December the published revision a01c060 still served the same runtime. The eight previously published documents, gallery, library, five film HTML files, site.js, stage.js and player.js matched their committed bytes. The entries below are additional tests. Do not pool them with the Lighthouse numbers.
+
+Run [startup-matrix.cjs](tests/startup-matrix.cjs) with installed Chrome and the README Playwright dependency in .git/qa. Use the published base URL with trailing slash as SITE. The runner used Chrome 159.0.8154.113, host RTX 4090, separate page contexts, disabled HTTP cache, one browser process, requested 10/2 Mbit/s and 80 ms emulated latency. Profiles were 390 × 844 CSS at 3 DPR with touch and 4× CPU slowdown, then 1366 × 768 at 1 DPR and host CPU speed. They share the GPU, OS, driver cache and potential connection or shader reuse. Do not infer a device ratio from this order.
+
+**38/38 navigations reached the expected route and passed the smoke checks.** Each cell gives navigation-to-observed-ready ms / animation callbacks with at least one connected WebGL draw over approximately 1.2 s. The flags precede proof of visibility and interaction. The collection decodes all five cards and checks destinations. A real missing path must return HTTP 404 with the custom return link. Neither has a render clock. This is one run per cell. Readiness, sustained speed and visual acceptance still require the production matrix.
+
+| URL suffix | Simulated phone | Laptop viewport |
+|---|---:|---:|
+| / | 13026 / 73 | 1249 / 73 |
+| #redline | 3687 / 71 | 1302 / 73 |
+| #ashfall | 6661 / 69 | 3234 / 73 |
+| #undertow | 3119 / 73 | 665 / 73 |
+| #flux | 788 / 73 | 532 / 73 |
+| #monolith | 2193 / 68 | 643 / 73 |
+| #eclipse | 998 / 68 | 648 / 73 |
+| #bloom | 1284 / 73 | 595 / 73 |
+| #orrery | 2335 / 73 | 982 / 73 |
+| ?shot=redline | 2811 / 74 | 1272 / 73 |
+| ?shot=ashfall | 3506 / 73 | 3226 / 73 |
+| ?shot=orrery | 1923 / 73 | 1029 / 73 |
+| films/ | — / — | — / — |
+| still-water/ | 2180 / 20 | 1857 / 20 |
+| last-orders/ | 5986 / 20 | 2787 / 19 |
+| contour/ | 6619 / 19 | 5077 / 19 |
+| forest-delivery/ | 14106 / 20 | 11459 / 19 |
+| salt-circuit/ | 17871 / 29 | 15887 / 30 |
+| missing/ | — / — | — / — |
+
+Phone home took 13.026 s, while #redline later took 3.687 s. Do not credit the hash with the difference. Alternate order on separate cold processes, split import time, shader and first-draw waits, then compare. Forest and Salt exceed 11 s in both rows. At 10 Mbit/s their earlier measured transfers alone require about 9.27 and 13.62 s respectively under ideal conditions. The 4 s target requires a different delivery path.
+
+The unmodified [viewport test](tests/viewports.cjs) timed out on the first 1920 × 1080 entry at its 10 s readiness check. An instrumented copy extended **only the readiness observation** to 60 s and logged 11,308 ms for the first Redline selection. All seven profiles then completed 56 gallery cases including Explore, orbit, input, reset and Split. Keep the original failure open. The [gallery test](tests/film-gallery.cjs) with REQUIRE_ALL=1 passed all five films on desktop and phone along with the fallback test. These results do not waive startup or measured performance thresholds.
+
+## Visibility and replay
+
+[Visibility diagnostic](tests/visibility.cjs) · [Contribution rules](VISIBILITY.md) · [Counterexamples](PERFORMANCE-REVIEW.md)
+
+On the same Chrome host at 1366 × 768 with reduced motion, test 29 subjects × 3 camera poses × 5 modes = **435 cases** per sweep. The 11 gallery subjects use the loaded stage module on a separate canvas. Sample free views at 2 s, 960 × 540, directed Redline at frame 176 (960 × 422), Ashfall at 184 (640²), Orrery at 180 (960 × 540). These are diagnostic buffers. They do not replay adaptive production state. The film subjects use the actual native player at 40, 120, 200 or Salt 33, 102, 176, 234, 296 and 393. Zero-based cut numbers follow the [film table](FILM-PERFORMANCE.md#preserve-the-edit). Front, side and back inputs are (0, 0), (1.24, 0.32) and (π, −0.43) in radians before scene-specific constraints.
+
+Record a reference, then the same warm pose with one WebGL ANY_SAMPLES_PASSED query per draw. Read back before leaving the task. In the control, repeat without queries. No timing from either is valid for playback. **Aux** includes all triangles drawn to a non-default framebuffer, including intermediate scene color, not just shadows. **Empty** is the number of draws with no passing sample divided by total draws across all three Final views. **Empty triangles** counts all submitted triangles in those empty draws. Max is the largest submission across all 15 view/pass combinations, first tie listed. Points and lines contribute to draw counts but not triangle totals. The table is the first complete instrumented sweep, local evidence directory visibility-1798570501227.
+
+| Subject | Front Final draws | Front Final triangles | Aux triangles | Empty | Empty triangles | Max mode/view | Max triangles |
+|---|---:|---:|---:|---:|---:|---|---:|
+| ashfall-study | 7 | 1071901 | 531414 | 5/21 | 11016 | final front | 1071901 |
+| undertow-study | 12 | 108441 | 0 | 0/36 | 0 | final front | 108441 |
+| flux-study | 9 | 138998 | 138997 | 0/27 | 0 | final front | 138998 |
+| redline-study | 25 | 1625643 | 1037308 | 2/75 | 16 | split front | 1884954 |
+| monolith-study | 27 | 136048 | 66343 | 8/81 | 8312 | final front | 136048 |
+| eclipse-study | 1 | 1 | 0 | 0/3 | 0 | final front | 1 |
+| bloom-study | 14 | 269161 | 134580 | 3/42 | 31392 | final front | 269161 |
+| orrery-study | 28 | 797904 | 797903 | 0/84 | 0 | split front | 1542236 |
+| redline-shot | 61 | 3282869 | 2082760 | 0/183 | 0 | split front | 3542180 |
+| ashfall-shot | 7 | 1071901 | 531414 | 4/21 | 10224 | final front | 1071901 |
+| orrery-shot | 28 | 797904 | 797903 | 0/84 | 0 | split front | 1542236 |
+| still-water-0 | 10 | 2597012 | 1298504 | 1/30 | 79870 | split front | 3895520 |
+| still-water-1 | 10 | 2636716 | 1318356 | 1/30 | 79870 | split front | 3955076 |
+| still-water-2 | 10 | 2567584 | 1283790 | 0/30 | 0 | split front | 3851378 |
+| last-orders-0 | 161 | 246526 | 246524 | 118/483 | 115852 | split front | 382122 |
+| last-orders-1 | 201 | 366394 | 366392 | 162/603 | 118208 | split front | 565068 |
+| last-orders-2 | 139 | 193176 | 193174 | 134/406 | 153552 | split front | 302836 |
+| contour-0 | 32 | 237876 | 90516 | 18/96 | 95892 | split front | 475742 |
+| contour-1 | 34 | 185924 | 72308 | 7/100 | 6992 | split front | 371850 |
+| contour-2 | 386 | 235868 | 96104 | 261/1158 | 83488 | split front | 471738 |
+| forest-delivery-0 | 61 | 796090 | 190850 | 35/168 | 239254 | split front | 1591222 |
+| forest-delivery-1 | 78 | 775932 | 190850 | 54/221 | 238476 | split front | 1548446 |
+| forest-delivery-2 | 86 | 860842 | 190850 | 50/245 | 242508 | split front | 1720726 |
+| salt-circuit-0 | 111 | 366066 | 183032 | 46/210 | 104968 | split front | 724694 |
+| salt-circuit-1 | 31 | 225620 | 0 | 32/87 | 85148 | split front | 447522 |
+| salt-circuit-2 | 2 | 42000 | 0 | 0/6 | 0 | split front | 84002 |
+| salt-circuit-3 | 8 | 14 | 12 | 0/24 | 0 | split front | 30 |
+| salt-circuit-4 | 134 | 532064 | 166282 | 57/402 | 238760 | split front | 1064130 |
+| salt-circuit-5 | 105 | 444348 | 216544 | 67/315 | 66886 | split front | 888698 |
+
+The first sweep submitted 26,305 draws and 275,381,199 triangles across the 435 cases. Of those, 5,391 draws (20.5%) with 10,055,004 triangles (3.65%) passed no samples. A repeat returned 5,354 and 9,988,784 at identical total work. The ordering and visibility outcomes varied on some film draws. These are candidates for inspection. They are neither a list of removable assets nor a time estimate. The screen-sized triangle in Eclipse and the point-based Discharge show why triangle count alone is misleading.
+
+Both instrumented sweeps failed the strict paired comparison on eight rows. Last Orders Call 120 front Effects changed 12 pixels in the first, by at most 4 levels per RGB channel. Salt Station 33 front Final/Clay/Effects/Split, Rover 296 front Final/Split and side Final each changed at most one level. A separate plain replay matched all 435 pairs. Keep the query runs and their failures. Investigate changes to pass boundaries, sample resolves and draw order before using instrumented output as a visual reference.
+
+**Reproduction.** In PowerShell from the repository root, with the published version selected, run each command separately. Logs, raw rows and captures stay in .git/qa. A failing diagnostic exits nonzero and leaves the evidence intact. The scripts are opt-in measurement work, independent of the public renderer and the existing release suite.
+
+```powershell
+$env:SITE = 'https://mcbradd.github.io/openember-lookbook/'
+node tests/startup-matrix.cjs
+node tests/visibility.cjs --control
+node tests/visibility.cjs
+```
+
+Use plan.json to validate the same route, viewport, profile, input and browser. Record Pages revision and runtime hashes before and after. Compare rows by key, view and pass. In the hardened probe, hashes cover bottom-up RGBA8 reference and repeat. Differences list up to 4,096 changed pixels in top-left x/y coordinates followed by reference and repeated RGB. Inspect lossless Final and mismatch captures. If a repeated hash differs, preserve the failure. If both agree but the clean and query reference differ, isolate the prior pose or instrumentation. A non-black frame and matching hashes can still show a wall instead of a hero. Use F55 and the art gates.
+
+## Hardened replay checks
+
+The additional control, instrumented and control runs at a01c060 used per-pair hashes and matching Chrome 159, viewport and pose settings. The two uninstrumented sweeps each matched **435/435 within-run pairs**. The query sweep again failed eight of 435 pairs, in the same modes and views as the first two instrumented sweeps. The controls themselves differed in **nine rows between launches**, all Station or Pilot, all Final, Clay or Split. Of their Final captures, Station front differed at 68 pixels (maximum channel delta 24), Pilot front at 10 (34) and Pilot rear at one (13). Preserve that separate cross-launch failure even when the within-run check exits zero. The hardened query run counted 5,359 empty draws with 10,017,584 triangles, again from 26,305 draws and 275,381,199 triangles.
+
+Reproduce via two independent launches per condition and compare the reference hashes across launches too. Evidence directories under .git/qa are visibility-1798570926815 and visibility-1798571042482 for the controls, visibility-1798570974276 for the instrumented run. The original 435-case table is retained above. See [the isolated order and geometry experiments](PERFORMANCE-REVIEW.md#round-4--challenge-the-removals) before acting on these results.

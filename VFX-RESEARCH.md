@@ -6,6 +6,12 @@ Start with the [16-source review and 49 pinned projects](SOURCE-OPTIONS.md) for 
 
 For a blocked first frame, time link completion and the first real draw separately. For a slow moving frame, isolate deformation, coverage, transparency, reflection and upload cost one at a time. For a large model, inspect embedded images before simplifying geometry. Preserve a full-quality reference, orbit and split comparison. Test actual presentation separately from animation callbacks and authored frame indices.
 
+### Reusable optimization checks
+
+* [Visibility and replay](PERFORMANCE-AUDIT.md#visibility-and-replay) records 435 measured combinations. An empty draw in a single pass only identifies a candidate. Use [per-consumer bounds](VISIBILITY.md) for mirrors, contact, exposure, diagnostic passes and future influence.
+* [Mesh and order trials](PERFORMANCE-REVIEW.md#round-4--challenge-the-removals) found that a topologically simple surface can carry high-frequency scratches and that construction order can alter pixels. Keep material coordinates, normal interpolation, transparent order and deterministic replay in any remesh brief.
+* [Audio and delivery](MEDIA-PERFORMANCE.md) measures float preservation, realistic byte floors and responsive media. Verify source precision before choosing a codec. Include the decode and upload cost in the decision.
+
 ## Earlier tool collection
 
 The [20-project post](https://x.com/nagi_aiwatch/status/2137404009921319067) quotes a [second post](https://x.com/nagi_aiwatch/status/2134587321706274983) with a [32-project map](https://x.com/i/article/2134576069676064768). UniRig appears in both. The expanded links, project documentation and repository metadata were checked on December 27, 2026 Pacific time. Each project name below links to the README at the revision reviewed. The notes combine upstream capabilities with suggested production checks.
