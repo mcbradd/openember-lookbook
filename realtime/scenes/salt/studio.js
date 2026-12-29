@@ -1,7 +1,44 @@
 import {shiftedShadows} from './lights.js'
 
+// The four ankle regions are distinct from the two dangling claws. Keep
+// the shoes rigid and blend each measured displacement out along its shin.
+function plantFeet(THREE, position, floor) {
+  const ankles = [[-.314,-.082],[-.148,.162],[.093,-.26],[.245,-.03]]
+  let ground = Infinity
+  for (let i=0; i<position.count; ++i) ground = Math.min(ground,position.getY(i)-.0005)
+  for (const [x,z] of ankles) {
+    const region = []
+    let sole = Infinity
+    for (let i=0; i<position.count; ++i) {
+      const y = position.getY(i)
+      if (y>-.12 || (position.getX(i)-x)**2+(position.getZ(i)-z)**2>.085**2) continue
+      region.push(i)
+      sole = Math.min(sole,y)
+    }
+    for (const i of region) {
+      const y = position.getY(i)
+      const weight = 1-THREE.MathUtils.smoothstep(y,sole+.035,-.12)
+      position.setY(i,y+(ground-sole)*weight)
+    }
+  }
+  // Rebuild the short-range component of floor occlusion from the seated
+  // geometry. Keep the area-light bake for the rest of the housing.
+  const scale = 256/1.7
+  for (let i=0; i<position.count; ++i) {
+    const h = (position.getY(i)-ground)*scale
+    if (h>3) continue
+    const x = position.getX(i)*scale+127.5, z = -position.getZ(i)*scale+127.5
+    for (let u=Math.ceil(x-5); u<=x+5; ++u) for (let v=Math.ceil(z-5); v<=z+5; ++v) {
+      const d2 = (u-x)**2+(v-z)**2+2*h*h
+      const pixel = (v*256+u)*4+3
+      floor[pixel] = Math.min(floor[pixel],255*(1-Math.exp(-.22*d2)))
+    }
+  }
+  return ground
+}
+
 // Pixal is a single indexed primitive with two embedded PNG maps and no normals.
-async function robot(THREE, buffer, visibility) {
+async function robot(THREE, buffer, visibility, floor) {
   const view = new DataView(buffer)
   const length = view.getUint32(12, true)
   const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, length)))
@@ -19,6 +56,7 @@ async function robot(THREE, buffer, visibility) {
   mesh.setAttribute('uv', attribute(primitive.attributes.TEXCOORD_0, Float32Array, 2))
   mesh.setAttribute('visibility', new THREE.BufferAttribute(visibility, 4, true))
   mesh.setIndex(attribute(primitive.indices, Uint32Array, 1))
+  const groundY = plantFeet(THREE,mesh.attributes.position,floor)
   mesh.computeVertexNormals()
   mesh.computeBoundingBox()
   const maps = await Promise.all(json.images.map(async image => {
@@ -31,7 +69,7 @@ async function robot(THREE, buffer, visibility) {
     return texture
   }))
   maps[0].colorSpace = THREE.SRGBColorSpace
-  return {mesh, maps}
+  return {mesh, maps, groundY}
 }
 
 const vertexShader = `
@@ -128,6 +166,7 @@ void main(){
                      visibilityAt(depth1,lightMatrix[1],N,.625),
                      visibilityAt(depth2,lightMatrix[2],N,.6));
   }
+  if(stage==1) visible.xyz*=smoothstep(.0,.24,visible.w);
   if(intensity!=1.) visible=clamp(1.-(1.-visible)*intensity,0.,1.);
   mat3 r = mat3(cos(turn),0.,-sin(turn), 0.,1.,0., sin(turn),0.,cos(turn));
   vec3 sky = vec3(.32,.34,.37);
@@ -170,8 +209,9 @@ export async function createShot({THREE, renderer, assetURL}) {
   const [glb, housing, floor, lut] = await Promise.all([
     load('data/salt-circuit/sim/pixal.glb'), load(data+'housing.bin'), load(data+'floor.bin'), load(data+'display.bin')
   ])
-  const {mesh, maps} = await robot(THREE, glb, new Uint8Array(housing))
-  const shadow = new THREE.DataTexture(new Uint8Array(floor), 256, 256)
+  const floorLight = new Uint8Array(floor)
+  const {mesh, maps, groundY} = await robot(THREE, glb, new Uint8Array(housing), floorLight)
+  const shadow = new THREE.DataTexture(floorLight, 256, 256)
   const rgb = new Uint8Array(lut)
   const rgba = new Uint8Array(rgb.length * 4 / 3)
   for (let i = 0; i < rgb.length; i += 3) rgba.set(rgb.subarray(i,i+3),i*4/3)
@@ -187,7 +227,7 @@ export async function createShot({THREE, renderer, assetURL}) {
   const orbitTarget = new THREE.Vector3(0,-.025,0)
   const ground = new THREE.PlaneGeometry(200,200)
   ground.rotateX(-Math.PI/2)
-  ground.translate(0,mesh.boundingBox.min.y-.0005,0)
+  ground.translate(0,groundY,0)
   const moved = shiftedShadows(THREE,renderer,mesh)
   const materials = [mesh,ground].map((geometry, stage) => {
     const uniforms = {
@@ -200,7 +240,7 @@ export async function createShot({THREE, renderer, assetURL}) {
     return material
   })
   return {
-    scene, camera, orbitTarget,
+    scene, camera, orbitTarget, eyeFloor:groundY+.02,
     update({localFrame, light, pass,intensity}) {
       const a = localFrame * Math.PI/60
       camera.position.set(2.58*Math.sin(a), .78, 2.58*Math.cos(a))

@@ -1,10 +1,15 @@
 diff --git a/scenes/salt/base/brine.js b/scenes/salt/base/brine.js
-index d10794a..efbfe0f 100644
+index d10794a..e58115a 100644
 --- a/scenes/salt/base/brine.js
 +++ b/scenes/salt/base/brine.js
-@@ -4,21 +4,21 @@ export function brine(stage) {
+@@ -1,24 +1,28 @@
+ import {Reflector} from 'three/addons/objects/Reflector.js'
++import {noiseGLSL} from '../rally/desert.js'
+
+ export function brine(stage) {
    const {T,scene,retain}=stage
-   const geometry=new T.PlaneGeometry(670,670)
+-  const geometry=new T.PlaneGeometry(670,670)
++  const geometry=new T.PlaneGeometry(1300,1300)
    const shader={
 -    uniforms:{...Reflector.ReflectorShader.uniforms,clock:{value:0},mode:{value:0}},
 +    uniforms:{...Reflector.ReflectorShader.uniforms,intensity:{value:1},clock:{value:0},mode:{value:0}},
@@ -12,10 +17,15 @@ index d10794a..efbfe0f 100644
        void main(){reflection=textureMatrix*vec4(position,1.);p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
 -    fragmentShader:`uniform sampler2D tDiffuse;uniform float clock,mode;varying vec4 reflection;varying vec3 p;
 +    fragmentShader:`uniform sampler2D tDiffuse;uniform float clock,mode,intensity;varying vec4 reflection;varying vec3 p;
++      ${noiseGLSL}
        void main(){vec2 uv=reflection.xy/reflection.w;
-         float wave=sin(p.z*.84+p.x*.15+clock*.7)*sin(p.x*.65+clock*.45);
-         vec3 reflected=texture2D(tDiffuse,uv+vec2(wave*.00024,0.)).rgb;
+-        float wave=sin(p.z*.84+p.x*.15+clock*.7)*sin(p.x*.65+clock*.45);
+-        vec3 reflected=texture2D(tDiffuse,uv+vec2(wave*.00024,0.)).rgb;
 -        vec3 c=mix(vec3(.29,.405,.327),reflected,.81);
++        float wave=fb(p.xz*vec2(.53,2.7)+clock*vec2(-.09,.25))-.5;
++        float ripple=wave*(1.-smoothstep(25.,165.,length(p-cameraPosition)));
++        vec3 reflected=texture2D(tDiffuse,uv+vec2(ripple*.0018,ripple*.0029)).rgb;
++        reflected*=1.+ripple*.09;
 +        vec3 c=mix(vec3(.29,.405,.327),reflected,min(1.,.81*intensity));
          if(mode==1.)c=vec3(.42); if(mode==2.)c=vec3(.11,.16,.19);
 -        if(mode==3.)c=vec3(.015,.28,.52); if(mode==4.)c=reflected;
@@ -29,6 +39,112 @@ index d10794a..efbfe0f 100644
 -  return p=>{water.material.uniforms.clock.value=p.time;water.material.uniforms.mode.value=['final','clay','mesh','ids','effects'].indexOf(p.pass)}
 +  return p=>{water.material.uniforms.intensity.value=p.intensity;water.material.uniforms.clock.value=p.time;water.material.uniforms.mode.value=['final','clay','mesh','ids','effects'].indexOf(p.pass)}
  }
+diff --git a/scenes/salt/base/desert.js b/scenes/salt/base/desert.js
+index 058ff87..29da2a9 100644
+--- a/scenes/salt/base/desert.js
++++ b/scenes/salt/base/desert.js
+@@ -1,3 +1,5 @@
++import {noiseGLSL} from '../rally/desert.js'
++
+ /** Horizon, low evaporite ridges and daylight at the pressure suit. */
+ export function pilotDesert(stage) {
+   const {T,scene,retain,motion}=stage
+@@ -48,16 +50,90 @@ export function pilotDesert(stage) {
+   }
+ }
+
++// Use the surveyed waterline, but build a continuous bank around the inlet.
++// The original fan of triangles stops abruptly at both sides of the lens and
++// its atlas stretches across the shore when seen from the west.
++function saltBank({T,groups}){
++  const bar=groups.set.getObjectByName('tidal-bar'),dunes=groups.set.getObjectByName('wind-cut-dunes')
++  const geometry=bar.geometry,survey=geometry.attributes.position
++  const columns=geometry.index.getX(1),first=survey.count-columns
++  const x0=survey.getX(first),x1=survey.getX(survey.count-1)
++  function shore(x){
++    if(x<x0)return survey.getZ(first)+.16*(x0-x)+3*Math.sin((x0-x)*.13)
++    if(x>x1)return survey.getZ(survey.count-1)+.62*(x-x1)+4*Math.sin((x-x1)*.14)
++    let i=first
++    while(i<survey.count-2&&survey.getX(i+1)<x)i++
++    const t=(x-survey.getX(i))/(survey.getX(i+1)-survey.getX(i))
++    return T.MathUtils.lerp(survey.getZ(i),survey.getZ(i+1),t)
++  }
++  const pos=[],faces=[],rows=86,steps=440
++  for(let i=0;i<=steps;i++){
++    const u=i/steps*2-1,x=u*(52+174*u*u)
++    const edge=shore(x)+.14*Math.sin(1.7*x)+.09*Math.cos(4.2*x)
++    for(let j=0;j<=rows;j++){
++      const t=j/rows,z=T.MathUtils.lerp(edge,-235,t*(.065+.935*t))
++      const relief=.16*Math.sin(.29*x+.09*z)+.07*Math.sin(.47*z-.25*x)
++      const bank=.013+.14*T.MathUtils.smoothstep(edge-z,2,24)
++      const end=T.MathUtils.smoothstep(Math.abs(x)+30*relief,145,217)+T.MathUtils.smoothstep(-z,143+60*relief,225)
++      const y=bank*(1+relief)*(1-2*end)
++      pos.push(x,j===0?-.012:y,z)
++      if(i&&j){
++        const k=pos.length/3-1,b=k-rows-1
++        faces.push(b-1,k-1,k,b-1,k,b)
++      }
++    }
++  }
++  geometry.setIndex(faces)
++  geometry.deleteAttribute('uv');geometry.deleteAttribute('normal')
++  geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3))
++  geometry.computeVertexNormals()
++  bar.material.map=null
++  // Salt efflorescence joins the sand on both sides of the topographic seam.
++  for(const material of [bar.material,dunes.material])material.onBeforeCompile=shader=>{
++    shader.vertexShader='varying vec3 bankPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
++      '#include <begin_vertex>\nbankPoint=position;')
++    shader.fragmentShader=noiseGLSL+'varying vec3 bankPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
++      #include <map_fragment>
++      vec2 p=bankPoint.xz;
++      float drift=fb(.27*p),ridge=fb(vec2(p.x+.7*p.y,p.y-.35*p.x)*vec2(.4,1.42)+drift*2.);
++      float scale=1.-smoothstep(.05,.55,max(fwidth(p.x),fwidth(p.y)));
++      float grain=(noise2(p*14.)-.5)*scale;
++      float crust=smoothstep(.48,.74,.56*drift+.44*ridge+grain*.16);
++      vec3 salt=mix(vec3(.705,.463,.266),vec3(.87,.71,.49),.74*crust);
++      salt*=.98+.12*(ridge-.5)+.09*grain-.14*(1.-smoothstep(0.,.012,bankPoint.y));
++      #ifdef USE_MAP
++        float centre=1.-smoothstep(.56,.87,abs(p.x/p.y));
++        float bankBlend=smoothstep(.15,1.45,bankPoint.y)*centre;
++        diffuseColor.rgb=mix(salt,diffuseColor.rgb,bankBlend);
++      #else
++        diffuseColor.rgb=salt;
++      #endif
++    `)
++  }
++  // Continue the flanking ridges beyond the surveyed sector. Ease the ends
++  // below the lake bed so no vertical cut intersects a reflected sightline.
++  const dune=dunes.geometry.attributes.position
++  for(let i=0;i<dune.count;i++){
++    const x=dune.getX(i),z=dune.getZ(i),y=dune.getY(i)
++    const side=T.MathUtils.smoothstep(Math.abs(x/z),.73,1.10)
++    const edge=Math.max(side,T.MathUtils.smoothstep(-z,165,205),T.MathUtils.smoothstep(z,-41,-36.3))
++    dune.setXYZ(i,x*(1+side*.64),T.MathUtils.lerp(y,-.55,edge),z)
++  }
++  dunes.geometry.computeVertexNormals()
++}
++
+ export function stationHorizon(stage) {
+   const {T,scene,retain}=stage
++  saltBank(stage)
+   // A low, enclosed ring of receding salt formations surrounds the surveyed set.
+-  const rows=9,steps=256,pos=[],colors=[],indices=[]
++  const rows=17,steps=512,pos=[],colors=[],indices=[]
+   for(let j=0;j<rows;j++)for(let i=0;i<=steps;i++){
+-    const a=2*Math.PI*i/steps,t=j/(rows-1),d=193+t*270
+-    const ridges=.55+.25*Math.sin(a*5+.7)+.15*Math.sin(a*13)+.05*Math.sin(37*a)
+-    const y=-.3+Math.sin(Math.PI*t)*ridges*3.2
++    const a=2*Math.PI*i/steps,t=j/(rows-1)
++    const d=217+36*Math.sin(a*6)+9*Math.cos(a*19)+t*164
++    const ridges=.52+.29*Math.sin(a*5+t*6)+.14*Math.sin(a*13+t*11)+.10*Math.sin(37*a+t*3)+.036*Math.cos(151*a)
++    const y=-.6+Math.sin(Math.PI*t)*ridges*6.8
+     pos.push(Math.sin(a)*d,y,Math.cos(a)*d)
+-    const c=new T.Color().setRGB((197+14*ridges)/255,(163+8*ridges)/255,(122+15*t)/255,T.SRGBColorSpace)
++    const c=new T.Color().setRGB((206-42*t+10*ridges)/255,(162+12*ridges)/255,(124+24*t)/255,T.SRGBColorSpace)
+     colors.push(c.r,c.g,c.b)
+     if(j+1<rows&&i<steps){const k=j*(steps+1)+i;indices.push(k,k+steps+1,k+1,k+1,k+steps+1,k+steps+2)}
+   }
 diff --git a/scenes/salt/base/flats.js b/scenes/salt/base/flats.js
 index ea56311..a0f4d5f 100644
 --- a/scenes/salt/base/flats.js
@@ -62,7 +178,7 @@ index eccc36a..394b923 100644
 -  flux=energy*gain;
 +  flux=energy*gain*intensity;
  }`
- 
+
  export async function createShot({THREE, renderer, assetURL}) {
 @@ -96,7 +96,7 @@ export async function createShot({THREE, renderer, assetURL}) {
    geometry.setAttribute('position', position)
@@ -87,45 +203,333 @@ index eccc36a..394b923 100644
        simulate(sourceFrame(localFrame),emit)
        geometry.setDrawRange(0,size)
 diff --git a/scenes/salt/pilot.js b/scenes/salt/pilot.js
-index a1d9c68..ebeb18d 100644
+index a1d9c68..f19db14 100644
 --- a/scenes/salt/pilot.js
 +++ b/scenes/salt/pilot.js
-@@ -8,9 +8,9 @@ function pressureGlass(stage,optics) {
-   geometry.setAttribute('position',new T.Float32BufferAttribute(optics.glass.flat(),3))
+@@ -2,30 +2,210 @@ import {loadStage,atmosphere,fetchData,interpolate} from './base/stage.js'
+
+ import {pilotDesert} from './base/desert.js'
+
++// Leave the UV split intact, but give both sides the same surface and tangent
++// plane. The exported rear rings stop just short of the crown pole.
++function closeShell(stage) {
++  const {T,groups}=stage
++  const seam=new T.Vector3(),other=new T.Vector3()
++  function join(attr,start,count,normal=false) {
++    seam.set(0,0,0)
++    for(let i=0;i<count;i++)seam.add(other.fromBufferAttribute(attr,start+i))
++    if(normal)seam.normalize()
++    else seam.divideScalar(count)
++    for(let i=0;i<count;i++)attr.setXYZ(start+i,seam.x,seam.y,seam.z)
++  }
++  for(const name of ['enamel-pressure-shell','interior-pressure-lining']){
++    const geo=groups.head.getObjectByName(name).geometry
++    const pos=geo.attributes.position
++    for(const attr of [pos,geo.attributes.normal]){
++      for(let i=0;i<pos.count-193;i+=193){
++        seam.fromBufferAttribute(attr,i).lerp(other.fromBufferAttribute(attr,i+192),.5)
++        if(attr!==pos)seam.normalize()
++        for(const j of [i,i+192])attr.setXYZ(j,seam.x,seam.y,seam.z)
++      }
++      join(attr,pos.count-193,193,attr!==pos)
++      if(attr===pos)geo.computeVertexNormals()
++    }
++  }
++  const seal=groups.head.getObjectByName('woven-pressure-gasket').geometry
++  const lining=groups.head.getObjectByName('interior-pressure-lining').geometry
++  const ring=seal.attributes.position
++  for(let j=0;j<193;j++)ring.copyAt(ring.count-193+j,lining.attributes.position,j)
++  seal.computeVertexNormals()
++  groups.head.getObjectByName('enamel-pressure-shell').material.onBeforeCompile=shader=>{
++    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
++      vec2 uv=vMapUv;
++      float blend=.5*(1.-smoothstep(0.,.024,min(uv.x,1.-uv.x)));
++      diffuseColor.rgb*=mix(texture2D(map,uv).rgb,texture2D(map,vec2(1.-uv.x,uv.y)).rgb,blend);
++    `)
++  }
++  groups.head.getObjectByName('far-ear-service-cover').position.set(-.002,0,-.005)
++}
++
++function skin(stage) {
++  const {T,groups}=stage
++  const face=stage.groups.head.getObjectByName('pilot-head')
++  // Run the padded seal along the actual outer face loop. The cloth backing
++  // meets it behind the jaw and temples even when seen from under the chin.
++  const loop=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,
++    152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109]
++  const path=loop.map(i=>new T.Vector3().fromBufferAttribute(face.geometry.attributes.position,i))
++  const tube=new T.TubeGeometry(new T.CatmullRomCurve3(path,true),144,.016,16,true)
++  const liner=groups.head.getObjectByName('pressure-coif')
++  const trim=new T.Mesh(tube,liner.material)
++  trim.name='coif-piping'
++  stage.register(trim,trim.material,'head')
++  face.material.onBeforeCompile=shader=>{
++    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
++      // Extend adjacent skin into the atlas margins and soften light under
++      // the coif. Leave the eye sockets, brows and mouth untouched.
++      vec2 uv=vMapUv;
++      float temple=abs(uv.x-.5);
++      float brow=.213+.44*temple*temple;
++      float top=1.-smoothstep(brow-.042,brow+.068,uv.y);
++      float side=smoothstep(.286,.387,temple);
++      float chin=smoothstep(.66,.759,uv.y);
++      vec2 interior=vec2(clamp(uv.x,.207,.793),clamp(uv.y,brow+.012,.687));
++      vec3 adjacent=textureLod(map,interior,5.).rgb;
++      vec3 tone=mix(adjacent,vec3(.34,.19,.12),.49);
++      float edge=max(top,max(side,chin));
++      vec3 skinColor=mix(texture2D(map,uv).rgb,tone,edge);
++      float distanceToLiner=length((uv-vec2(.5,.491))*vec2(1.87,2.4));
++      float occlusion=1.-.82*smoothstep(.59,.94,distanceToLiner);
++      diffuseColor.rgb*=skinColor*(1.-.25*edge*edge)*occlusion;
++    `)
++  }
++}
++
++function fitGarment(stage) {
++  const {T,groups}=stage
++  const part=name=>groups.suit.getObjectByName(name)
++  // Give the shoulder yoke a full cross section and turn its top inward
++  // under the collar. Extend the existing canvas weave across the back.
++  const suit=part('canvas-pressure-suit')
++  const canvas=suit.geometry.attributes.position
++  for(let i=0;i<canvas.count;i++){
++    const t=Math.floor(i/118)/120, a=(i%118)*2*Math.PI/117
++    const tuck=T.MathUtils.smoothstep(t,0,.065)
++    const z=canvas.getZ(i)-.087*Math.cos(a)*T.MathUtils.smoothstep(t,.01,.24)
++    canvas.setXYZ(i,T.MathUtils.lerp(.276,canvas.getX(i),tuck),canvas.getY(i)+.014*(1-tuck),
++      T.MathUtils.lerp(-1,z,tuck))
++  }
++  suit.geometry.computeVertexNormals()
++  suit.material.onBeforeCompile=shader=>{
++    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
++      vec2 uv=vMapUv;
++      vec3 cloth=texture2D(map,vec2(.139+.124*sin(uv.x*12.566),.52+.41*uv.y)).rgb;
++      float yoke=smoothstep(.012,.075,uv.y)*(1.-smoothstep(.38,.62,uv.y));
++      float strap=smoothstep(.027,.095,uv.x)*(1.-smoothstep(.49,.574,uv.x));
++      vec2 local=vec2(.449+.841*abs(uv.x-.293),min(uv.y,.28)+.076*(1.-exp(-13.*max(0.,uv.y-.28))));
++      diffuseColor.rgb*=mix(cloth,texture2D(map,local).rgb,yoke*strap);
++    `)
++  }
++  // The neckerchief runs continuously around the collar. The pleats descend
++  // toward the front knot, where the two layers gather against the chest.
++  const wrap=part('knotted-neck-wrap').geometry
++  for(let i=0;i<wrap.attributes.position.count;i++){
++    const u=(i%118)/117,t=Math.floor(i/118)/74,a=2*Math.PI*(u-.5)
++    const s=Math.sin(a),c=Math.cos(a)
++    const knot=Math.exp(-5*(1-c))
++    const fold=Math.sin(20*t+2*s+1.5*Math.cos(3*a))*.006+Math.sin(39*t-4*s)*.002
++    const radius=.122+.032*Math.sin(t*Math.PI)+fold+.05*t*knot
++    const x=.267-.95*radius*c+.065*s
++    const y=1.516-.155*t-.113*knot*t+.023*s*Math.sin(Math.PI*t)+.004*Math.sin(4*a)
++    const z=-1.01+.056*c+(.153+fold)*s
++    const rim=T.MathUtils.smoothstep(t,0,.072)
++    wrap.attributes.position.setXYZ(i,T.MathUtils.lerp(.245,x,rim),y,T.MathUtils.lerp(-.99,z,rim))
++    wrap.attributes.uv.setXY(i,u,t)
++  }
++  wrap.computeVertexNormals()
++  const tail=part('scarf-tail')
++  tail.position.set(-.091,-.026,.029)
++  // Both hoses follow the harness over the shoulder and end inside the
++  // canvas, with crimped metal ferrules along each run.
++  const routes=[
++    ['air-return-hose',[[.197,1.201,-.96],[.171,1.247,-.793],[.217,1.35,-.788],[.333,1.423,-.826],[.467,1.405,-.872],[.565,1.309,-.955],[.506,1.249,-1.045]]],
++    ['air-supply-hose',[[.172,1.15,-1.097],[.066,1.217,-1.131],[.084,1.32,-1.168],[.201,1.414,-1.198],[.347,1.425,-1.196],[.497,1.34,-1.192],[.498,1.244,-1.135]]]
++  ]
++  for(const [name,path] of routes){
++    const hose=part(name)
++    if(name==='air-supply-hose')hose.material.color.setScalar(.41)
++    const curve=new T.CatmullRomCurve3(path.map(p=>new T.Vector3(...p)))
++    const tube=new T.TubeGeometry(curve,240,.009,16)
++    const {position,normal,uv}=tube.attributes
++    const v=new T.Vector3(),n=new T.Vector3()
++    for(let i=0;i<position.count;i++){
++      const t=uv.getX(i),rib=Math.cos(t*120*Math.PI)
++      v.fromBufferAttribute(position,i).addScaledVector(n.fromBufferAttribute(normal,i),.0011*rib)
++      position.setXYZ(i,v.x,v.y,v.z)
++      uv.setXY(i,.06+.1*uv.getY(i),.15+.56*t)
++    }
++    tube.computeVertexNormals()
++    hose.geometry=tube;stage.retain(tube)
++    for(const t of [.125,.285,.695,.875]){
++      const metal=new T.MeshStandardMaterial({color:0x655d4f,metalness:.54,roughness:.36})
++      const ferrule=new T.Mesh(new T.CylinderGeometry(.012,.012,.021,24),metal)
++      ferrule.name=name+'-crimp'
++      ferrule.position.copy(curve.getPointAt(t))
++      ferrule.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),curve.getTangentAt(t))
++      stage.register(ferrule,metal,'suit')
++    }
++  }
++}
++
+ function pressureGlass(stage,optics) {
+   const {T,groups,retain}=stage
+   const geometry=new T.BufferGeometry()
+-  geometry.setAttribute('position',new T.Float32BufferAttribute(optics.glass.flat(),3))
++  // Form a convex lens in the rim's local frame. Blend the residual depth
++  // of the asymmetric gasket into the outer rings, meeting it point for point.
++  const rim=groups.head.getObjectByName('woven-pressure-gasket').geometry.attributes.position
++  const center=new T.Vector3(.11247,1.63371,-.8736)
++  const front=new T.Vector3(-.92,.0125,.39145).normalize()
++  const across=new T.Vector3(.3914,-.00775,.92).normalize()
++  const up=front.clone().cross(across).normalize()
++  const v=new T.Vector3(),position=new T.Float32BufferAttribute(optics.glass,3)
++  const rings=position.count/193-1
++  for(let i=0;i<position.count;i++){
++    const r=Math.floor(i/193)/rings
++    v.fromBufferAttribute(rim,i%193).sub(center)
++    const x=v.dot(across),y=v.dot(up)
++    const curvature=5.55*x*x+5*y*y+.25*x*y
++    const depth=v.dot(front)
++    const slope=-.185*x+.009*y
++    const sag=.099+slope*r-curvature*r*r+(depth-.099-slope+curvature)*r**3
++    v.multiplyScalar(r).addScaledVector(front,sag-r*depth).add(center)
++    position.setXYZ(i,v.x,v.y,v.z)
++  }
++  geometry.setAttribute('position',position)
    geometry.setIndex(optics.tri);geometry.computeVertexNormals()
++  const normals=geometry.attributes.normal
++  v.copy(front).addScaledVector(across,.185).addScaledVector(up,-.009).normalize().negate()
++  for(let i=0;i<193;i++)normals.setXYZ(i,v.x,v.y,v.z)
++  for(let i=193;i<position.count;i+=193){
++    v.fromBufferAttribute(normals,i).add(new T.Vector3().fromBufferAttribute(normals,i+192)).normalize()
++    for(const j of [i,i+192])normals.setXYZ(j,v.x,v.y,v.z)
++  }
    const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{
 -    lightDir:{value:new T.Vector3()},mode:{value:0}
--  },vertexShader:`varying vec3 p;varying vec3 n;void main(){p=(modelMatrix*vec4(position,1.)).xyz;n=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
++    intensity:{value:1},lightDir:{value:new T.Vector3()},mode:{value:0}
+   },vertexShader:`varying vec3 p;varying vec3 n;void main(){p=(modelMatrix*vec4(position,1.)).xyz;n=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
 -  fragmentShader:`varying vec3 p;varying vec3 n;uniform vec3 lightDir;uniform float mode;
-+    intensity:{value:1},directed:{value:new T.Vector3()},lightDir:{value:new T.Vector3()},mode:{value:0}
-+  },vertexShader:`varying float rim;varying vec3 p;varying vec3 n;void main(){float row=float(gl_VertexID/193);rim=smoothstep(0.,5.,min(row,46.-row));p=(modelMatrix*vec4(position,1.)).xyz;n=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-+  fragmentShader:`varying float rim;uniform float intensity;uniform vec3 directed;varying vec3 p;varying vec3 n;uniform vec3 lightDir;uniform float mode;
++  fragmentShader:`uniform float intensity;varying vec3 p;varying vec3 n;uniform vec3 lightDir;uniform float mode;
      void main(){
        vec3 v=normalize(cameraPosition-p),N=normalize(n);if(dot(N,v)<0.)N=-N;
        vec3 reflected=reflect(-v,N);
-@@ -20,12 +20,15 @@ function pressureGlass(stage,optics) {
+       float f=.025+.52*pow(1.-abs(dot(v,N)),3.);
+-      vec3 env=mix(vec3(.285,.215,.155),vec3(.26,.43,.48),smoothstep(-.17,.17,reflected.y));
++      vec3 env=mix(vec3(.23,.162,.115),vec3(.15,.36,.45),smoothstep(-.17,.17,reflected.y));
++      env+=vec3(.22,.28,.31)*pow(1.-abs(dot(v,N)),8.);
+       float glint=pow(max(0.,dot(reflected,lightDir)),240.);
        float broad=pow(max(0.,dot(reflected,lightDir)),35.);
        vec3 c=env+glint*1.04+vec3(.82,.72,.48)*broad*.16;
        if(mode==3.)c=vec3(.02,.45,.73);
 -      gl_FragColor=vec4(c,clamp(f+glint*.66+broad*.10,.018,.68));
-+      float orbit=smoothstep(.001,.12,length(cameraPosition-directed));
 +      float alpha=clamp(f+glint*.66+broad*.10,.018,.68);
-+      if(orbit>0.) alpha*=mix(1.,rim,orbit);
 +      gl_FragColor=vec4(c,alpha*intensity);
        #include <colorspace_fragment>
      }`})
    const glass=new T.Mesh(geometry,material);glass.name='curved-pressure-visor';glass.renderOrder=10;groups.head.add(glass);retain(material,geometry)
    return pose=>{
 -    const u=material.uniforms;glass.visible=pose.pass!=='mesh';u.mode.value=['final','clay','mesh','ids','effects'].indexOf(pose.pass)
-+    const u=material.uniforms;glass.visible=pose.pass!=='mesh'&&pose.intensity>0;u.intensity.value=pose.intensity;u.directed.value.copy(stage.camera.position);u.mode.value=['final','clay','mesh','ids','effects'].indexOf(pose.pass)
++    const u=material.uniforms;glass.visible=pose.pass!=='mesh'&&pose.intensity>0;u.intensity.value=pose.intensity;u.mode.value=['final','clay','mesh','ids','effects'].indexOf(pose.pass)
      u.lightDir.value.set(-.53,.70,.48).normalize().applyAxisAngle(new T.Vector3(0,1,0),pose.light)
    }
  }
+@@ -46,8 +226,10 @@ async function eyes(stage,optics) {
+     group.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z))
+     stage.groups.head.add(group)
+     const ball=new T.Mesh(new T.SphereGeometry(width,48,36),new T.MeshPhysicalMaterial({
+-      roughness:.27,specularIntensity:.18}))
++      roughness:.22,specularIntensity:.26}))
+     ball.name=data.name+'-cornea'
++    // The two eyelid openings lie on different planes across the face.
++    ball.rotation.y=data.name==='near'?-.112:.14
+     // Pigment lies underneath a stable corneal highlight and follows the eye.
+     const color=ball.material
+     color.onBeforeCompile=shader=>{
+@@ -56,14 +238,16 @@ async function eyes(stage,optics) {
+       shader.fragmentShader='varying vec3 ocularNormal;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+         #include <color_fragment>
+         vec3 eye=normalize(ocularNormal);
+-        float r=distance(eye,normalize(vec3(-.06,.06,1.)));
++        float r=distance(eye,normalize(vec3(-.034,.028,1.)));
+         float a=atan(eye.y,eye.x+.16);
+         float fiber=.5+.5*sin(47.*a+8.*sin(13.*a)+18.*r);
+-        vec3 iris=mix(vec3(.047,.028,.018),vec3(.104,.085,.055),fiber*.62);
+-        iris=mix(vec3(.018,.015,.012),iris,1.-smoothstep(.47,.61,r));
+-        iris=mix(vec3(.009,.008,.006),iris,smoothstep(.24,.29,r));
+-        diffuseColor.rgb=mix(iris,vec3(.23,.18,.145),smoothstep(.59,.63,r));
+-        diffuseColor.rgb+=vec3(.70,.65,.56)*(1.-smoothstep(.018,.057,distance(eye,normalize(vec3(-.19,.22,1.)))));
++        vec3 iris=mix(vec3(.054,.034,.018),vec3(.21,.149,.068),fiber);
++        iris=mix(vec3(.015,.011,.009),iris,1.-smoothstep(.238,.321,r));
++        iris=mix(vec3(.006,.005,.004),iris,smoothstep(.117,.147,r));
++        float shade=1.-.67*smoothstep(-.04,.26,eye.y);
++        diffuseColor.rgb=mix(iris,vec3(.37,.29,.238),smoothstep(.305,.355,r))*shade;
++        float gleam=distance(eye,normalize(vec3(-.11,.091,1.)));
++        diffuseColor.rgb+=vec3(1.2,1.14,1.02)*(1.-smoothstep(.021,.086,gleam));
+       `)
+     }
+     stage.register(ball,color,'head');group.add(ball)
+@@ -79,6 +263,13 @@ async function eyes(stage,optics) {
+       const map=await new T.TextureLoader().loadAsync(stage.url(data.name+(upper?'-upper-lid.webp':'-lower-lid.webp')))
+       map.flipY=false;map.colorSpace=T.SRGBColorSpace;stage.retain(map)
+       const m=new T.MeshStandardMaterial({map,roughness:.87,side:T.DoubleSide,envMapIntensity:.02})
++      m.onBeforeCompile=shader=>{
++        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
++          #include <map_fragment>
++          float margin=smoothstep(.02,.14,vMapUv.y);
++          diffuseColor.rgb=mix(vec3(.029,.014,.009),diffuseColor.rgb*vec3(1.34,.93,.78),margin);
++        `)
++      }
+       const mesh=new T.Mesh(geo,m);mesh.name=data.name+(upper?'-upper-lid':'-lower-lid')
+       stage.register(mesh,m,'head');group.add(mesh)
+       return amount=>{
+@@ -103,7 +294,11 @@ async function eyes(stage,optics) {
+ export async function createShot(context){
+   const stage=await loadStage(context,'pilot')
+   let glass,lids
+-  try{const optics=await fetchData(stage.url('optics.json'),'json');glass=pressureGlass(stage,optics);lids=await eyes(stage,optics)}
++  try{
++    const optics=await fetchData(stage.url('optics.json'),'json')
++    closeShell(stage);skin(stage);fitGarment(stage)
++    glass=pressureGlass(stage,optics);lids=await eyes(stage,optics)
++  }
+   catch(error){stage.dispose();throw error}
+   const sky=atmosphere(stage,true),desert=pilotDesert(stage)
+   const {scene,camera,orbitTarget}=stage
 diff --git a/scenes/salt/rally/desert.js b/scenes/salt/rally/desert.js
-index da15fea..e65b57b 100644
+index da15fea..8091ed7 100644
 --- a/scenes/salt/rally/desert.js
 +++ b/scenes/salt/rally/desert.js
-@@ -104,7 +104,7 @@ export function terrain(T,scene,far,data,u,strata){
+@@ -10,6 +10,8 @@ export function terrain(T,scene,far,data,u,strata){
+  void main(){P=(modelMatrix*vec4(position,1)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(P,1);}
+  `,fragmentShader:`
+  varying vec3 P;uniform float chase,lightAngle,phase;
++ uniform highp sampler3D smokeField;
++ uniform vec3 volOrigin,volSize;uniform float intensity;
+  uniform mat4 shadowMatrix,toRig;uniform sampler2D tireShadow,crust;
+  uniform int mode;
+  ${noiseGLSL}
+@@ -77,6 +79,20 @@ export function terrain(T,scene,far,data,u,strata){
+    rgb*=1.-.25*ambient;
+    float sh=shadow();rgb=mix(rgb,rgb*vec3(.30,.34,.42),.91*sh);
+    rgb+=vec3(.017,.009,-.008)*sin(lightAngle);
++   // Integrate the same animated dust field along the incident light.
++   // One ground sample per fragment avoids overlapping translucent quads
++   // whose multisample blends depended on GPU draw order.
++   if(mode==0 && intensity>0. && abs(P.x-volOrigin.x-.5*volSize.x)<.5*volSize.x+2.){
++     vec3 sun=chase>.5?vec3(.15,.24,-.96):vec3(-.44,.74,-.51);
++     vec2 dir=mat2(cos(lightAngle),-sin(lightAngle),sin(lightAngle),cos(lightAngle))*sun.xz/sun.y;
++     float mass=0.;
++     for(int i=0;i<7;i++){
++       float h=.07+.17*float(i);
++       vec3 q=(P+vec3(dir.x*h,h,dir.y*h)-volOrigin)/volSize;
++       if(all(greaterThan(q,vec3(0.)))&&all(lessThan(q,vec3(1.))))mass+=textureLod(smokeField,q,0.).r;
++     }
++     rgb=mix(vec3(.21,.19,.20),rgb,exp(-.15*intensity*mass));
++   }
+    if(mode==1)rgb=vec3(.67+v*.32)*(1.-sh*.44);
+    if(mode==2){vec2 grid=abs(fract(g*2.)-.5)/max(fwidth(g)*2.,.0001);rgb=mix(vec3(.1,.22,.22),vec3(.32,.65,.60),1.-smoothstep(0.,.75,min(grid.x,grid.y)));}
+    if(mode==3)rgb=vec3(.20,.37,.58);
+@@ -96,7 +112,8 @@ export function terrain(T,scene,far,data,u,strata){
+      y-=.033*Math.exp(-Math.pow(off/.16,2))
+      y+=.021*Math.exp(-Math.pow((r-.19)/.055,2))*(.8+.2*Math.sin(z*14.+lane))
+    }
+-   pos.setY(i,y+(far?0:.055))
++   const margin=Math.min(15.5-Math.abs(x),far?64-Math.abs(z+12):24-Math.abs(z))
++   pos.setY(i,T.MathUtils.lerp(-.09,y+(far?0:.055),T.MathUtils.smoothstep(margin,0,2.5)))
+  }
+  bed.computeVertexNormals()
+  const road=new T.Mesh(bed,ground);road.name='Cut salt crust';scene.add(road)
+@@ -104,7 +121,7 @@ export function terrain(T,scene,far,data,u,strata){
   // Volumetric mesa plateaus have near talus, irregular cliff walls and top faces.
   const [theta,D,shift,H,tilt,f]=data.base,cos=Math.cos,sin=Math.sin
   const eye=new T.Vector3(-sin(theta)*D+cos(theta)*shift,H,cos(theta)*D+sin(theta)*shift)
@@ -134,7 +538,7 @@ index da15fea..e65b57b 100644
   const levels=Array.from({length:35},(_,i)=>i/34).concat([1.035,1.07])
   function survey(x,h,ch){
     const iy=Math.max(0,Math.min(38,Math.round(h*38))),ix=Math.max(0,Math.min(639,Math.round(x/2)))
-@@ -120,7 +120,11 @@ export function terrain(T,scene,far,data,u,strata){
+@@ -120,7 +137,11 @@ export function terrain(T,scene,far,data,u,strata){
     const elevation=(norm*cos(tilt)-sin(tilt))/(norm*sin(tilt)+cos(tilt))*Math.cos(a)
     const distance=835+33*Math.sin(a*9)+wave(i)*1.4
     const measured=u0>=0&&u0<=1279&&Math.cos(a)>0
@@ -147,7 +551,7 @@ index da15fea..e65b57b 100644
     const left=1/(1+Math.exp((u0-450)/160))
     for(let j=0;j<levels.length;j++){
       const h=levels[j],erode=measured?survey(x,h,0):.31+.18*wave(i+j*.32)
-@@ -129,6 +133,7 @@ export function terrain(T,scene,far,data,u,strata){
+@@ -129,6 +150,7 @@ export function terrain(T,scene,far,data,u,strata){
       const fluting=erode*(2.1+height*.12)*Math.pow(Math.sin(Math.min(1,h)*Math.PI),.63)
       const r=distance*(.966-talus+top)+wave(i*.64+j*.19)*.99+fluting
       const y=h*height+(j>0&&j<34?.17*wave(i+2*j):0)
@@ -155,7 +559,7 @@ index da15fea..e65b57b 100644
       verts.push(eye.x+rayX*r,y,eye.z+rayZ*r)
       const hue=1-left*.85,light=.44+deposit*.77-.12*erode
       let r0=light+.106*hue,g=light-.113*hue,b=light-.188*hue
-@@ -140,8 +145,9 @@ export function terrain(T,scene,far,data,u,strata){
+@@ -140,8 +162,9 @@ export function terrain(T,scene,far,data,u,strata){
   }
   const cliffs=new T.BufferGeometry()
   cliffs.setAttribute('position',new T.Float32BufferAttribute(verts,3));cliffs.setAttribute('color',new T.Float32BufferAttribute(cols,3));cliffs.setIndex(indices)
@@ -166,7 +570,7 @@ index da15fea..e65b57b 100644
   fragmentShader:`varying vec3 vcol,wp;uniform float lightAngle;uniform int mode;${noiseGLSL}
   void main(){float grit=fb(vec2((wp.x+wp.z)*.88,wp.y*1.3));float band=fb(vec2((wp.x+wp.z)*.045,wp.y*4.2));
   vec3 c=vcol+(grit-.5)*.087+(band-.5)*.08+.04*sin(lightAngle+wp.x*.012);
-@@ -154,7 +160,7 @@ export function sky(T,scene,u){
+@@ -154,16 +177,19 @@ export function sky(T,scene,u){
   const geometry=new T.SphereGeometry(1700,48,24)
   const material=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:u,
   vertexShader:`varying vec3 P;void main(){P=position;gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1);}`,fragmentShader:`
@@ -175,7 +579,11 @@ index da15fea..e65b57b 100644
   ${noiseGLSL}
   vec2 weather(vec3 q){
      // Cross-sections of a distant rain bank in metric world coordinates.
-@@ -163,7 +169,8 @@ export function sky(T,scene,u){
+     vec2 uv=vec2(.5+q.x/2730.,1.-q.y/773.);
+-    vec2 ext=max(-uv,uv-1.);float blend=smoothstep(.015,.16,max(ext.x,ext.y));
++    vec2 ext=max(-uv,uv-1.);
++    float blend=smoothstep(-.045,.095,max(ext.x,-uv.y));
++    blend=max(blend,smoothstep(.005,.15,uv.y-1.));
      return mix(texture2D(cloudDepth,clamp(uv,vec2(.001),vec2(.999))).rg,vec2(.38+.24*fb(q.xy*.006),.02),blend);
   }
   void main(){
@@ -185,31 +593,84 @@ index da15fea..e65b57b 100644
    if(chase<.5){
      float elevation=clamp(r.y/.134,0.,1.85);
      color=vec3(.688,.732,.758)-vec3(.382,.227,.192)*pow(elevation,.89);
+@@ -172,11 +198,16 @@ export function sky(T,scene,u){
+   }else{
+    vec3 right=normalize(vec3(1.,0.,.039)),forward=normalize(vec3(.039,0.,-1.));
+    float fd=dot(r,forward),u=dot(r,right)/max(.18,fd)-.060,v=r.y/max(.18,fd);
+-   vec2 sd=vec2(u-sin(lightAngle)*.42,v-.076);
++   // A single solar disc. Rays facing away from the surveyed cloud bank
++   // should sample the wraparound storm, never reproject the sun behind us.
++   float coverage=smoothstep(.55,.78,fd);
++   vec2 sd=vec2(u-sin(lightAngle)*.42,v-.076+(1.-coverage)*3.);
+    float d=length(sd),sn=exp(-d*8.),air=1./(1.+exp(-(sd.x+.18)*12.));
+    color=mix(vec3(.26,.47,.63),vec3(.18+.58*air,.24+.30*air,.34+.10*air),exp(-max(0.,v)*4.));
+    color+=vec3(.49,.32,.12)*sn+vec3(.48,.39,.31)*exp(-d*35.);
+    vec3 shade=vec3(.046+sn*.47,.142+sn*.19,.229+sn*.09);
++   float surrounding=fb(r.xz*10.+r.xy*9.);
++   color=mix(mix(vec3(.34,.39,.48),vec3(.19,.35,.54),smoothstep(0.,.35,r.y)),color,coverage);
+    float tau=0.,rim=0.;
+    if(fd>.55){
+      vec3 cam=vec3(dot(cameraPosition,right),cameraPosition.y,dot(cameraPosition,forward));
+@@ -196,7 +227,9 @@ export function sky(T,scene,u){
+        tau+=clamp(local.x+n*.068,0.,1.)*.2;
+        rim+=local.y*.2;
+      }
+-   }else{tau=.32+fb(r.xz*10.+r.xy*9.)*.32;rim=.025;}
++   }
++   tau=mix(.19+surrounding*.6,tau,coverage);
++   rim=mix(.025,rim,coverage);
+    vec3 rimColor=vec3(1.,.77,.55)*(.83+.17*cos(lightAngle));
+    color=color*(1.-tau-rim)+shade*tau+rimColor*rim;
+    float solar=exp(-dot(sd/vec2(.042,.016),sd/vec2(.042,.016)));
 diff --git a/scenes/salt/rally/dust.js b/scenes/salt/rally/dust.js
-index ce609eb..5e38ef7 100644
+index ce609eb..d0b33a5 100644
 --- a/scenes/salt/rally/dust.js
 +++ b/scenes/salt/rally/dust.js
-@@ -17,8 +17,8 @@ export function dust(T,scene,far,uniforms,path,W,L,emission){
-     void main(){local=position.xy;shade=dustInfo.y*(1.-dustInfo.w*.75)*.105;
-     vec3 P=vec3(center.x+(local.x*radii.x)-center.y*.64*cos(lightAngle),.061,center.z+local.y*radii.z+center.y*.21);
-     gl_Position=projectionMatrix*viewMatrix*vec4(P,1);}`,
+@@ -3,23 +3,7 @@ import {cloudVolume} from './volume.js'
+ const unit=(n)=>{const q=Math.sin(n*127.1+311.7)*43758.5453;return q-Math.floor(q)}
+ const scatter=(n)=>unit(n)*2-1
+ export function dust(T,scene,far,uniforms,path,W,L,emission){
+-  const max=1200,volume=cloudVolume(T,scene,uniforms,far)
+-  const buffers={}
+-  for(const [k,size] of [['center',3],['radii',3],['dustInfo',4]]){
+-    const attr=new T.InstancedBufferAttribute(new Float32Array(max*size),size)
+-    attr.setUsage(T.DynamicDrawUsage);buffers[k]=attr
+-  }
+-  const shGeo=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(2,2))
+-  for(const k of ['center','radii','dustInfo'])shGeo.setAttribute(k,buffers[k])
+-  const shadow=new T.Mesh(shGeo,new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
+-    vertexShader:`attribute vec3 center,radii;attribute vec4 dustInfo;varying vec2 local;
+-    varying float shade;uniform float lightAngle;
+-    void main(){local=position.xy;shade=dustInfo.y*(1.-dustInfo.w*.75)*.105;
+-    vec3 P=vec3(center.x+(local.x*radii.x)-center.y*.64*cos(lightAngle),.061,center.z+local.y*radii.z+center.y*.21);
+-    gl_Position=projectionMatrix*viewMatrix*vec4(P,1);}`,
 -    fragmentShader:`varying vec2 local;varying float shade;uniform int mode;void main(){if(mode!=0)discard;
 -      float a=max(0.,1.-dot(local,local));gl_FragColor=vec4(.21,.19,.20,a*a*shade);}`}))
-+    fragmentShader:`varying vec2 local;varying float shade;uniform float intensity;uniform int mode;void main(){if(mode!=0)discard;
-+      float a=max(0.,1.-dot(local,local));gl_FragColor=vec4(.21,.19,.20,a*a*shade*intensity);}`}))
-   shadow.frustumCulled=false;shadow.renderOrder=9;scene.add(shadow)
+-  shadow.frustumCulled=false;shadow.renderOrder=9;scene.add(shadow)
++  const volume=cloudVolume(T,scene,uniforms,far)
    const grains=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial({color:0xffffff,roughness:.88}),1100)
    grains.name='Ballistic sand and salt chips';grains.frustumCulled=false;scene.add(grains)
-@@ -110,6 +110,7 @@ export function dust(T,scene,far,uniforms,path,W,L,emission){
+   const chip=new T.Object3D(),tint=new T.Color()
+@@ -109,15 +93,6 @@ export function dust(T,scene,far,uniforms,path,W,L,emission){
+     }
      grains.count=count;grains.instanceMatrix.needsUpdate=true;if(grains.instanceColor)grains.instanceColor.needsUpdate=true
    }
-   function sort(camera){
-+    grains.visible=uniforms.intensity.value>0
-     const direction=new T.Vector3();camera.getWorldDirection(direction)
-     for(const a of particles)a.depth=a.c[0]*direction.x+a.c[1]*direction.y+a.c[2]*direction.z
-     particles.sort((a,b)=>b.depth-a.depth)
+-  function sort(camera){
+-    const direction=new T.Vector3();camera.getWorldDirection(direction)
+-    for(const a of particles)a.depth=a.c[0]*direction.x+a.c[1]*direction.y+a.c[2]*direction.z
+-    particles.sort((a,b)=>b.depth-a.depth)
+-    for(let i=0;i<particles.length;i++){
+-      const p=particles[i];buffers.center.setXYZ(i,...p.c);buffers.radii.setXYZ(i,...p.r);buffers.dustInfo.setXYZW(i,...p.info)
+-    }
+-    for(const b of Object.values(buffers))b.needsUpdate=true
+-    shGeo.instanceCount=particles.length
+-  }
+-  return {update,sort,dispose:volume.dispose}
++  function visibility(){grains.visible=uniforms.intensity.value>0}
++  return {update,visibility,dispose:volume.dispose}
+ }
 diff --git a/scenes/salt/rally/index.js b/scenes/salt/rally/index.js
-index 77f8b92..a391ac9 100644
+index 77f8b92..c4e0264 100644
 --- a/scenes/salt/rally/index.js
 +++ b/scenes/salt/rally/index.js
 @@ -59,7 +59,7 @@ export async function createRally({THREE:T,renderer,assetURL},far){
@@ -221,6 +682,15 @@ index 77f8b92..a391ac9 100644
    shadowMatrix:{value:new T.Matrix4()},tireShadow:{value:target.depthTexture}}
   const vol=new T.Data3DTexture(new Uint8Array(visibility),79,60,137)
   vol.format=T.RGFormat;vol.type=T.UnsignedByteType;vol.minFilter=vol.magFilter=T.LinearFilter;vol.unpackAlignment=1;vol.needsUpdate=true
+@@ -75,7 +75,7 @@ export async function createRally({THREE:T,renderer,assetURL},far){
+  if(far){
+    rig.body.scale.y=.90
+    for(const {tire,steer,xSide} of rig.wheels){
+-     tire.scale.set(1,.71,.71);steer.position.y=.46;steer.position.x=xSide*1.15
++     tire.scale.set(1,.71,.71);steer.position.y=.437;steer.position.x=xSide*1.15
+    }
+  }
+  const items=[]
 @@ -108,7 +108,7 @@ export async function createRally({THREE:T,renderer,assetURL},far){
   const viewport=new T.Vector2()
   scene.traverse(o=>{if(o.isMesh&&(o.layers.test(ortho.layers)||o.name==='Cut salt crust'||o.name==='Evaporite floor'||o.name==='crystals'))o.layers.enable(2)})
@@ -246,6 +716,22 @@ index 77f8b92..a391ac9 100644
     if(moving)powder.update(t)
     if(pass!==passName){
       uniforms.mode.value=['final','clay','mesh','ids','effects'].indexOf(pass)
+@@ -154,7 +156,7 @@ export async function createRally({THREE:T,renderer,assetURL},far){
+      scene.overrideMaterial=depth;renderer.autoClear=true;renderer.setRenderTarget(target);renderer.clear()
+      renderer.render(scene,ortho);renderer.setRenderTarget(old);scene.overrideMaterial=oldOverride;renderer.autoClear=auto;shadowDirty=false
+    }
+-   powder.sort(camera)
++   powder.visibility()
+    const previous=renderer.getRenderTarget(),saved=scene.overrideMaterial,mask=camera.layers.mask
+    uniforms.viewDepth.value=depthPass.depthTexture;camera.getWorldDirection(uniforms.cameraDir.value)
+    renderer.getDrawingBufferSize(viewport);uniforms.viewSize.value.copy(viewport)
+@@ -169,5 +171,5 @@ export async function createRally({THREE:T,renderer,assetURL},far){
+   for(const g of geometry)g.dispose();for(const a of materials)a.dispose()
+   scene.environment.dispose();target.dispose();depthPass.dispose();powder.dispose();tex.dispose();vol.dispose();crust.dispose();crustImage.close();pigment.dispose();pigmentImage.close()
+  }
+- return {scene,camera,orbitTarget,update,render,dispose}
++ return {scene,camera,orbitTarget,eyeFloor:far?.74:.50,update,render,dispose}
+ }
 diff --git a/scenes/salt/rally/volume.js b/scenes/salt/rally/volume.js
 index e13e0ce..d096fc1 100644
 --- a/scenes/salt/rally/volume.js
@@ -294,11 +780,99 @@ index e13e0ce..d096fc1 100644
           outputColor+=code*carry*alpha;carry*=1.-alpha;
         }
       }
+diff --git a/scenes/salt/station.js b/scenes/salt/station.js
+index bd2d260..e90107b 100644
+--- a/scenes/salt/station.js
++++ b/scenes/salt/station.js
+@@ -7,17 +7,8 @@ export async function createShot(context) {
+   const stage=await loadStage(context,'flats')
+   stationHorizon(stage)
+   const walk=walker(stage),water=brine(stage),sand=dust(stage),sky=atmosphere(stage)
+-  const {scene,camera,orbitTarget,renderer}=stage
+-  const offset=new stage.T.Vector3()
+-  return {scene,camera,orbitTarget,
++  const {scene,camera,orbitTarget}=stage
++  return {scene,camera,orbitTarget,eyeFloor:.68,
+     update(pose){stage.update(pose);walk(pose.frame);water(pose);sand(pose);sky(pose)},
+-    render(){
+-      if(camera.position.y<.22){
+-        offset.copy(camera.position).sub(orbitTarget);const radius=offset.length()
+-        offset.y=0;offset.setLength(Math.sqrt(Math.max(0,radius*radius-(.22-orbitTarget.y)**2)))
+-        camera.position.copy(orbitTarget).add(offset);camera.position.y=.22
+-        camera.lookAt(orbitTarget)
+-      }
+-      renderer.render(scene,camera)
+-    },dispose:stage.dispose}
++    render(){stage.renderer.render(scene,camera)},dispose:stage.dispose}
+ }
 diff --git a/scenes/salt/studio.js b/scenes/salt/studio.js
-index 41f8987..6fdf28e 100644
+index 41f8987..4c7931a 100644
 --- a/scenes/salt/studio.js
 +++ b/scenes/salt/studio.js
-@@ -54,6 +54,7 @@ uniform float turn;
+@@ -1,7 +1,44 @@
+ import {shiftedShadows} from './lights.js'
+
++// The four ankle regions are distinct from the two dangling claws. Keep
++// the shoes rigid and blend each measured displacement out along its shin.
++function plantFeet(THREE, position, floor) {
++  const ankles = [[-.314,-.082],[-.148,.162],[.093,-.26],[.245,-.03]]
++  let ground = Infinity
++  for (let i=0; i<position.count; ++i) ground = Math.min(ground,position.getY(i)-.0005)
++  for (const [x,z] of ankles) {
++    const region = []
++    let sole = Infinity
++    for (let i=0; i<position.count; ++i) {
++      const y = position.getY(i)
++      if (y>-.12 || (position.getX(i)-x)**2+(position.getZ(i)-z)**2>.085**2) continue
++      region.push(i)
++      sole = Math.min(sole,y)
++    }
++    for (const i of region) {
++      const y = position.getY(i)
++      const weight = 1-THREE.MathUtils.smoothstep(y,sole+.035,-.12)
++      position.setY(i,y+(ground-sole)*weight)
++    }
++  }
++  // Rebuild the short-range component of floor occlusion from the seated
++  // geometry. Keep the area-light bake for the rest of the housing.
++  const scale = 256/1.7
++  for (let i=0; i<position.count; ++i) {
++    const h = (position.getY(i)-ground)*scale
++    if (h>3) continue
++    const x = position.getX(i)*scale+127.5, z = -position.getZ(i)*scale+127.5
++    for (let u=Math.ceil(x-5); u<=x+5; ++u) for (let v=Math.ceil(z-5); v<=z+5; ++v) {
++      const d2 = (u-x)**2+(v-z)**2+2*h*h
++      const pixel = (v*256+u)*4+3
++      floor[pixel] = Math.min(floor[pixel],255*(1-Math.exp(-.22*d2)))
++    }
++  }
++  return ground
++}
++
+ // Pixal is a single indexed primitive with two embedded PNG maps and no normals.
+-async function robot(THREE, buffer, visibility) {
++async function robot(THREE, buffer, visibility, floor) {
+   const view = new DataView(buffer)
+   const length = view.getUint32(12, true)
+   const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, length)))
+@@ -19,6 +56,7 @@ async function robot(THREE, buffer, visibility) {
+   mesh.setAttribute('uv', attribute(primitive.attributes.TEXCOORD_0, Float32Array, 2))
+   mesh.setAttribute('visibility', new THREE.BufferAttribute(visibility, 4, true))
+   mesh.setIndex(attribute(primitive.indices, Uint32Array, 1))
++  const groundY = plantFeet(THREE,mesh.attributes.position,floor)
+   mesh.computeVertexNormals()
+   mesh.computeBoundingBox()
+   const maps = await Promise.all(json.images.map(async image => {
+@@ -31,7 +69,7 @@ async function robot(THREE, buffer, visibility) {
+     return texture
+   }))
+   maps[0].colorSpace = THREE.SRGBColorSpace
+-  return {mesh, maps}
++  return {mesh, maps, groundY}
+ }
+
+ const vertexShader = `
+@@ -54,6 +92,7 @@ uniform float turn;
  uniform sampler2D depth0, depth1, depth2;
  uniform mat4 lightMatrix[3];
  uniform int stage, mode;
@@ -306,24 +880,36 @@ index 41f8987..6fdf28e 100644
  varying vec3 world, smoothNormal;
  varying vec4 exposure;
  varying vec2 tex;
-@@ -127,6 +128,7 @@ void main(){
+@@ -127,6 +166,8 @@ void main(){
                       visibilityAt(depth1,lightMatrix[1],N,.625),
                       visibilityAt(depth2,lightMatrix[2],N,.6));
    }
++  if(stage==1) visible.xyz*=smoothstep(.0,.24,visible.w);
 +  if(intensity!=1.) visible=clamp(1.-(1.-visible)*intensity,0.,1.);
    mat3 r = mat3(cos(turn),0.,-sin(turn), 0.,1.,0., sin(turn),0.,cos(turn));
    vec3 sky = vec3(.32,.34,.37);
    vec3 bounce = mix(vec3(.79,.83,.88),sky,N.y*.5+.5);
-@@ -166,7 +168,7 @@ export async function createShot({THREE, renderer, assetURL}) {
+@@ -166,10 +207,11 @@ export async function createShot({THREE, renderer, assetURL}) {
    }
    const data = 'data/salt-circuit/sim/'
    const [glb, housing, floor, lut] = await Promise.all([
 -    load('../salt-circuit/media/pixal.glb'), load(data+'housing.bin'), load(data+'floor.bin'), load(data+'display.bin')
 +    load('data/salt-circuit/sim/pixal.glb'), load(data+'housing.bin'), load(data+'floor.bin'), load(data+'display.bin')
    ])
-   const {mesh, maps} = await robot(THREE, glb, new Uint8Array(housing))
-   const shadow = new THREE.DataTexture(new Uint8Array(floor), 256, 256)
-@@ -189,7 +191,7 @@ export async function createShot({THREE, renderer, assetURL}) {
+-  const {mesh, maps} = await robot(THREE, glb, new Uint8Array(housing))
+-  const shadow = new THREE.DataTexture(new Uint8Array(floor), 256, 256)
++  const floorLight = new Uint8Array(floor)
++  const {mesh, maps, groundY} = await robot(THREE, glb, new Uint8Array(housing), floorLight)
++  const shadow = new THREE.DataTexture(floorLight, 256, 256)
+   const rgb = new Uint8Array(lut)
+   const rgba = new Uint8Array(rgb.length * 4 / 3)
+   for (let i = 0; i < rgb.length; i += 3) rgba.set(rgb.subarray(i,i+3),i*4/3)
+@@ -185,11 +227,11 @@ export async function createShot({THREE, renderer, assetURL}) {
+   const orbitTarget = new THREE.Vector3(0,-.025,0)
+   const ground = new THREE.PlaneGeometry(200,200)
+   ground.rotateX(-Math.PI/2)
+-  ground.translate(0,mesh.boundingBox.min.y-.0005,0)
++  ground.translate(0,groundY,0)
    const moved = shiftedShadows(THREE,renderer,mesh)
    const materials = [mesh,ground].map((geometry, stage) => {
      const uniforms = {
@@ -332,11 +918,13 @@ index 41f8987..6fdf28e 100644
        paint: {value:maps[0]}, finish: {value:maps[1]}, shadow:{value:shadow}, display:{value:display},
        stage:{value:stage}, mode:{value:0}, turn:{value:0}
      }
-@@ -199,11 +201,12 @@ export async function createShot({THREE, renderer, assetURL}) {
+@@ -198,12 +240,13 @@ export async function createShot({THREE, renderer, assetURL}) {
+     return material
    })
    return {
-     scene, camera, orbitTarget,
+-    scene, camera, orbitTarget,
 -    update({localFrame, light, pass}) {
++    scene, camera, orbitTarget, eyeFloor:groundY+.02,
 +    update({localFrame, light, pass,intensity}) {
        const a = localFrame * Math.PI/60
        camera.position.set(2.58*Math.sin(a), .78, 2.58*Math.cos(a))
@@ -347,10 +935,33 @@ index 41f8987..6fdf28e 100644
          material.uniforms.mode.value = ['final','clay','mesh','ids','effects'].indexOf(pass)
          material.wireframe = pass === 'mesh'
 diff --git a/scenes/salt-circuit.js b/scenes/salt-circuit.js
-index 78d1915..ee582bd 100644
+index 78d1915..35632cc 100644
 --- a/scenes/salt-circuit.js
 +++ b/scenes/salt-circuit.js
-@@ -29,13 +29,14 @@ export async function createFilm(context) {
+@@ -11,6 +11,22 @@ export async function createFilm(context) {
+   const {renderer,THREE} = context
+   const viewport=new THREE.Vector4(),scissor=new THREE.Vector4(),clear=new THREE.Color()
+   const compare=new THREE.Vector4(),color=new THREE.Color()
++  // The player applies the viewer's orbit after update(). Lift its radial vector
++  // before any depth, reflection or beauty pass, keeping the same azimuth,
++  // radius and off-axis framing. A soft stop eases the last half metre.
++  const ray=new THREE.Vector3(),raised=new THREE.Vector3(),lift=new THREE.Quaternion()
++  function clearGround({camera,orbitTarget,eyeFloor}) {
++    if (eyeFloor===undefined || camera.position.y>=eyeFloor+.5) return
++    const gap=camera.position.y-eyeFloor
++    const y=eyeFloor+.5*Math.exp(2*gap-1)-orbitTarget.y
++    const radius=ray.subVectors(camera.position,orbitTarget).length()
++    raised.set(ray.x,0,ray.z).setLength(Math.sqrt(radius*radius-y*y))
++    raised.y=y
++    camera.position.copy(orbitTarget).add(raised)
++    lift.setFromUnitVectors(ray.normalize(),raised.normalize())
++    camera.quaternion.premultiply(lift)
++    camera.updateMatrixWorld()
++  }
+   const results = await Promise.allSettled([station,pilot,studio,burst,rover,pursuit].map(async create => {
+     const shot = await create(context)
+     try {
+@@ -29,15 +45,17 @@ export async function createFilm(context) {
    }
    let current = shots[0]
    return {
@@ -365,4 +976,7 @@ index 78d1915..ee582bd 100644
 +      current.update({...pose,intensity:pose.intensity??1})
      },
      render(pose) {
++      clearGround(current)
        if (!current.render) { renderer.render(current.scene,current.camera); return }
+       const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel()
+       renderer.getViewport(viewport);renderer.getScissor(scissor);renderer.getClearColor(clear)

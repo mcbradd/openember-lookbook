@@ -11,6 +11,22 @@ export async function createFilm(context) {
   const {renderer,THREE} = context
   const viewport=new THREE.Vector4(),scissor=new THREE.Vector4(),clear=new THREE.Color()
   const compare=new THREE.Vector4(),color=new THREE.Color()
+  // The player applies the viewer's orbit after update(). Lift its radial vector
+  // before any depth, reflection or beauty pass, keeping the same azimuth,
+  // radius and off-axis framing. A soft stop eases the last half metre.
+  const ray=new THREE.Vector3(),raised=new THREE.Vector3(),lift=new THREE.Quaternion()
+  function clearGround({camera,orbitTarget,eyeFloor}) {
+    if (eyeFloor===undefined || camera.position.y>=eyeFloor+.5) return
+    const gap=camera.position.y-eyeFloor
+    const y=eyeFloor+.5*Math.exp(2*gap-1)-orbitTarget.y
+    const radius=ray.subVectors(camera.position,orbitTarget).length()
+    raised.set(ray.x,0,ray.z).setLength(Math.sqrt(radius*radius-y*y))
+    raised.y=y
+    camera.position.copy(orbitTarget).add(raised)
+    lift.setFromUnitVectors(ray.normalize(),raised.normalize())
+    camera.quaternion.premultiply(lift)
+    camera.updateMatrixWorld()
+  }
   const results = await Promise.allSettled([station,pilot,studio,burst,rover,pursuit].map(async create => {
     const shot = await create(context)
     try {
@@ -39,6 +55,7 @@ export async function createFilm(context) {
       current.update({...pose,intensity:pose.intensity??1})
     },
     render(pose) {
+      clearGround(current)
       if (!current.render) { renderer.render(current.scene,current.camera); return }
       const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel()
       renderer.getViewport(viewport);renderer.getScissor(scissor);renderer.getClearColor(clear)

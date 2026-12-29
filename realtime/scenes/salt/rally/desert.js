@@ -10,6 +10,8 @@ export function terrain(T,scene,far,data,u,strata){
  void main(){P=(modelMatrix*vec4(position,1)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(P,1);}
  `,fragmentShader:`
  varying vec3 P;uniform float chase,lightAngle,phase;
+ uniform highp sampler3D smokeField;
+ uniform vec3 volOrigin,volSize;uniform float intensity;
  uniform mat4 shadowMatrix,toRig;uniform sampler2D tireShadow,crust;
  uniform int mode;
  ${noiseGLSL}
@@ -77,6 +79,20 @@ export function terrain(T,scene,far,data,u,strata){
    rgb*=1.-.25*ambient;
    float sh=shadow();rgb=mix(rgb,rgb*vec3(.30,.34,.42),.91*sh);
    rgb+=vec3(.017,.009,-.008)*sin(lightAngle);
+   // Integrate the same animated dust field along the incident light.
+   // One ground sample per fragment avoids overlapping translucent quads
+   // whose multisample blends depended on GPU draw order.
+   if(mode==0 && intensity>0. && abs(P.x-volOrigin.x-.5*volSize.x)<.5*volSize.x+2.){
+     vec3 sun=chase>.5?vec3(.15,.24,-.96):vec3(-.44,.74,-.51);
+     vec2 dir=mat2(cos(lightAngle),-sin(lightAngle),sin(lightAngle),cos(lightAngle))*sun.xz/sun.y;
+     float mass=0.;
+     for(int i=0;i<7;i++){
+       float h=.07+.17*float(i);
+       vec3 q=(P+vec3(dir.x*h,h,dir.y*h)-volOrigin)/volSize;
+       if(all(greaterThan(q,vec3(0.)))&&all(lessThan(q,vec3(1.))))mass+=textureLod(smokeField,q,0.).r;
+     }
+     rgb=mix(vec3(.21,.19,.20),rgb,exp(-.15*intensity*mass));
+   }
    if(mode==1)rgb=vec3(.67+v*.32)*(1.-sh*.44);
    if(mode==2){vec2 grid=abs(fract(g*2.)-.5)/max(fwidth(g)*2.,.0001);rgb=mix(vec3(.1,.22,.22),vec3(.32,.65,.60),1.-smoothstep(0.,.75,min(grid.x,grid.y)));}
    if(mode==3)rgb=vec3(.20,.37,.58);
@@ -96,7 +112,8 @@ export function terrain(T,scene,far,data,u,strata){
      y-=.033*Math.exp(-Math.pow(off/.16,2))
      y+=.021*Math.exp(-Math.pow((r-.19)/.055,2))*(.8+.2*Math.sin(z*14.+lane))
    }
-   pos.setY(i,y+(far?0:.055))
+   const margin=Math.min(15.5-Math.abs(x),far?64-Math.abs(z+12):24-Math.abs(z))
+   pos.setY(i,T.MathUtils.lerp(-.09,y+(far?0:.055),T.MathUtils.smoothstep(margin,0,2.5)))
  }
  bed.computeVertexNormals()
  const road=new T.Mesh(bed,ground);road.name='Cut salt crust';scene.add(road)
@@ -165,7 +182,9 @@ export function sky(T,scene,u){
  vec2 weather(vec3 q){
     // Cross-sections of a distant rain bank in metric world coordinates.
     vec2 uv=vec2(.5+q.x/2730.,1.-q.y/773.);
-    vec2 ext=max(-uv,uv-1.);float blend=smoothstep(.015,.16,max(ext.x,ext.y));
+    vec2 ext=max(-uv,uv-1.);
+    float blend=smoothstep(-.045,.095,max(ext.x,-uv.y));
+    blend=max(blend,smoothstep(.005,.15,uv.y-1.));
     return mix(texture2D(cloudDepth,clamp(uv,vec2(.001),vec2(.999))).rg,vec2(.38+.24*fb(q.xy*.006),.02),blend);
  }
  void main(){
@@ -179,11 +198,16 @@ export function sky(T,scene,u){
   }else{
    vec3 right=normalize(vec3(1.,0.,.039)),forward=normalize(vec3(.039,0.,-1.));
    float fd=dot(r,forward),u=dot(r,right)/max(.18,fd)-.060,v=r.y/max(.18,fd);
-   vec2 sd=vec2(u-sin(lightAngle)*.42,v-.076);
+   // A single solar disc. Rays facing away from the surveyed cloud bank
+   // should sample the wraparound storm, never reproject the sun behind us.
+   float coverage=smoothstep(.55,.78,fd);
+   vec2 sd=vec2(u-sin(lightAngle)*.42,v-.076+(1.-coverage)*3.);
    float d=length(sd),sn=exp(-d*8.),air=1./(1.+exp(-(sd.x+.18)*12.));
    color=mix(vec3(.26,.47,.63),vec3(.18+.58*air,.24+.30*air,.34+.10*air),exp(-max(0.,v)*4.));
    color+=vec3(.49,.32,.12)*sn+vec3(.48,.39,.31)*exp(-d*35.);
    vec3 shade=vec3(.046+sn*.47,.142+sn*.19,.229+sn*.09);
+   float surrounding=fb(r.xz*10.+r.xy*9.);
+   color=mix(mix(vec3(.34,.39,.48),vec3(.19,.35,.54),smoothstep(0.,.35,r.y)),color,coverage);
    float tau=0.,rim=0.;
    if(fd>.55){
      vec3 cam=vec3(dot(cameraPosition,right),cameraPosition.y,dot(cameraPosition,forward));
@@ -203,7 +227,9 @@ export function sky(T,scene,u){
        tau+=clamp(local.x+n*.068,0.,1.)*.2;
        rim+=local.y*.2;
      }
-   }else{tau=.32+fb(r.xz*10.+r.xy*9.)*.32;rim=.025;}
+   }
+   tau=mix(.19+surrounding*.6,tau,coverage);
+   rim=mix(.025,rim,coverage);
    vec3 rimColor=vec3(1.,.77,.55)*(.83+.17*cos(lightAngle));
    color=color*(1.-tau-rim)+shade*tau+rimColor*rim;
    float solar=exp(-dot(sd/vec2(.042,.016),sd/vec2(.042,.016)));

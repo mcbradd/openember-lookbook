@@ -69,9 +69,13 @@ The film owner receives the source revision, approved calibration directory, cut
 | M5 · first verdict | 7805b0c, forest_jury. All 67 served files matched. Motion and sound played through. Drag revealed the forest boundary, foreground leaf intrusions, stretched character surfaces and an unsupported berry. | Withhold the card and revisit the same poses. |
 | M4 · published | 65f2f12, three linked player routes, 72 byte-identical assets and 78 matching browser responses. | Public navigation verified. |
 | M6 · first candidate | Salt Circuit uses 84 checked imports including the separately stored Pixal model. All three CPU geometry checks passed. The complete local player test passed twice, including a black frame at zero discharge intensity and visible emission at normal power. Six touch targets verified at 390 × 844. | Require live inspection of all six cuts. |
+| M5 · second verdict | 89aa5e3. Closed the visible forest boundary, restored clear lines of sight and supported both berries. The reviewer still found a duplicate fruit edge, torn strap, open sweater, wrist joins and buried rear toes. | Return the failing views to the character team. |
+| M6 · first verdict | 89aa5e3. All 447 indices played twice with exact stereo and the intended quiet tail. Discharge passed. The pilot shell, hose joins, studio sole gaps, estuary coverage and below-road camera excursions blocked the other five cuts. | Separate actor and terrain work with a common retest. |
 | M5–M7 | Require the work and live evidence above. | Open |
 
 ### Calibration ledger
+
+At 89aa5e3 the 20-frame Forest Delivery selection missed 353 of 652 checks, including 80 unavailable. The 42-frame Salt Circuit selection missed 668 of 1,319, including 179 unavailable. The largest measured differences included the sweater edge during release and the diminishing blue discharge near the end of its decay. All 42 Salt timestamps agreed with the 24 fps edit. The measures are for those revisions only. Later candidates require new reports.
 
 On 56cc87a Last Orders missed 464 of 677 checks with 81 unavailable. The gold reflection's area error at 169 fell from 40.46% to 8.89%. Its right edge regressed from 0.70% to 8.45%. Window and lantern area error at 157 rose to 100.05%. The reviewer accepted the revised glow and discovered no missing narrative action. Keep those quantitative issues open.
 

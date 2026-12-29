@@ -75,7 +75,7 @@ export async function createRally({THREE:T,renderer,assetURL},far){
  if(far){
    rig.body.scale.y=.90
    for(const {tire,steer,xSide} of rig.wheels){
-     tire.scale.set(1,.71,.71);steer.position.y=.46;steer.position.x=xSide*1.15
+     tire.scale.set(1,.71,.71);steer.position.y=.437;steer.position.x=xSide*1.15
    }
  }
  const items=[]
@@ -156,7 +156,7 @@ export async function createRally({THREE:T,renderer,assetURL},far){
      scene.overrideMaterial=depth;renderer.autoClear=true;renderer.setRenderTarget(target);renderer.clear()
      renderer.render(scene,ortho);renderer.setRenderTarget(old);scene.overrideMaterial=oldOverride;renderer.autoClear=auto;shadowDirty=false
    }
-   powder.sort(camera)
+   powder.visibility()
    const previous=renderer.getRenderTarget(),saved=scene.overrideMaterial,mask=camera.layers.mask
    uniforms.viewDepth.value=depthPass.depthTexture;camera.getWorldDirection(uniforms.cameraDir.value)
    renderer.getDrawingBufferSize(viewport);uniforms.viewSize.value.copy(viewport)
@@ -171,5 +171,5 @@ export async function createRally({THREE:T,renderer,assetURL},far){
   for(const g of geometry)g.dispose();for(const a of materials)a.dispose()
   scene.environment.dispose();target.dispose();depthPass.dispose();powder.dispose();tex.dispose();vol.dispose();crust.dispose();crustImage.close();pigment.dispose();pigmentImage.close()
  }
- return {scene,camera,orbitTarget,update,render,dispose}
+ return {scene,camera,orbitTarget,eyeFloor:far?.74:.50,update,render,dispose}
 }

@@ -3,23 +3,7 @@ import {cloudVolume} from './volume.js'
 const unit=(n)=>{const q=Math.sin(n*127.1+311.7)*43758.5453;return q-Math.floor(q)}
 const scatter=(n)=>unit(n)*2-1
 export function dust(T,scene,far,uniforms,path,W,L,emission){
-  const max=1200,volume=cloudVolume(T,scene,uniforms,far)
-  const buffers={}
-  for(const [k,size] of [['center',3],['radii',3],['dustInfo',4]]){
-    const attr=new T.InstancedBufferAttribute(new Float32Array(max*size),size)
-    attr.setUsage(T.DynamicDrawUsage);buffers[k]=attr
-  }
-  const shGeo=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(2,2))
-  for(const k of ['center','radii','dustInfo'])shGeo.setAttribute(k,buffers[k])
-  const shadow=new T.Mesh(shGeo,new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
-    vertexShader:`attribute vec3 center,radii;attribute vec4 dustInfo;varying vec2 local;
-    varying float shade;uniform float lightAngle;
-    void main(){local=position.xy;shade=dustInfo.y*(1.-dustInfo.w*.75)*.105;
-    vec3 P=vec3(center.x+(local.x*radii.x)-center.y*.64*cos(lightAngle),.061,center.z+local.y*radii.z+center.y*.21);
-    gl_Position=projectionMatrix*viewMatrix*vec4(P,1);}`,
-    fragmentShader:`varying vec2 local;varying float shade;uniform float intensity;uniform int mode;void main(){if(mode!=0)discard;
-      float a=max(0.,1.-dot(local,local));gl_FragColor=vec4(.21,.19,.20,a*a*shade*intensity);}`}))
-  shadow.frustumCulled=false;shadow.renderOrder=9;scene.add(shadow)
+  const volume=cloudVolume(T,scene,uniforms,far)
   const grains=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial({color:0xffffff,roughness:.88}),1100)
   grains.name='Ballistic sand and salt chips';grains.frustumCulled=false;scene.add(grains)
   const chip=new T.Object3D(),tint=new T.Color()
@@ -109,16 +93,6 @@ export function dust(T,scene,far,uniforms,path,W,L,emission){
     }
     grains.count=count;grains.instanceMatrix.needsUpdate=true;if(grains.instanceColor)grains.instanceColor.needsUpdate=true
   }
-  function sort(camera){
-    grains.visible=uniforms.intensity.value>0
-    const direction=new T.Vector3();camera.getWorldDirection(direction)
-    for(const a of particles)a.depth=a.c[0]*direction.x+a.c[1]*direction.y+a.c[2]*direction.z
-    particles.sort((a,b)=>b.depth-a.depth)
-    for(let i=0;i<particles.length;i++){
-      const p=particles[i];buffers.center.setXYZ(i,...p.c);buffers.radii.setXYZ(i,...p.r);buffers.dustInfo.setXYZW(i,...p.info)
-    }
-    for(const b of Object.values(buffers))b.needsUpdate=true
-    shGeo.instanceCount=particles.length
-  }
-  return {update,sort,dispose:volume.dispose}
+  function visibility(){grains.visible=uniforms.intensity.value>0}
+  return {update,visibility,dispose:volume.dispose}
 }

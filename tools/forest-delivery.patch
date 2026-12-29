@@ -100,26 +100,85 @@ index 6312c28..8a9ec9e 100644
    }
  }
 diff --git a/capture/film.js b/capture/film.js
-index a2889d2..6944662 100644
+index a2889d2..cb61e71 100644
 --- a/capture/film.js
 +++ b/capture/film.js
-@@ -42,6 +42,7 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
+@@ -42,7 +42,8 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
      geometry.setAttribute('position', new T.BufferAttribute(view(Float32Array, part.vertices), 3))
      geometry.setAttribute('uv', new T.BufferAttribute(view(Uint16Array, part.uv), 2, true))
      geometry.setIndex(new T.BufferAttribute(view(Uint32Array, part.triangles), 1))
+-    geometry.computeVertexNormals()
++    if (slug==='forest-delivery' && part.name==='shelter') trimSurface(geometry)
 +    if (slug==='forest-delivery') shapeRest(T, part, geometry, key)
-     geometry.computeVertexNormals()
      const materials = {
        final: new T.MeshPhysicalMaterial({ map, roughness: part.roughness, metalness: part.metalness, specularIntensity: part.specular ?? .035 }),
-@@ -84,6 +85,7 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
+       clay: new T.MeshStandardMaterial({ color: 0xaaaaaa, roughness: .84 }),
+@@ -65,6 +66,7 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
+       })
+       materials.final=finishes;materials.ids=regions
+     }
++    const courier=slug==='forest-delivery' && part.name==='courier-model'
+     const skin = part.skin
+     let mesh, animate
+     if (skin) {
+@@ -84,6 +86,10 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
        }
        geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(influence, 4))
        geometry.setAttribute('skinWeight', new T.Float32BufferAttribute(weight, 4))
-+      if(slug==='forest-delivery' && key===180 && part.name==='courier-model') separateHand(T,geometry)
++      if(courier && key===180) {
++        separateHand(T,geometry)
++        plantFeet(T,geometry,nodes.length/3)
++      }
        mesh.normalizeSkinWeights()
        const bones = []
        for (let n = 0; n < nodes.length; n += 3) {
-@@ -142,14 +144,14 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
+@@ -93,15 +99,28 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
+         mesh.add(bone)
+         bones.push(bone)
+       }
++      if(courier && (key===180 || key===90)) {
++        const foot=new T.Bone()
++        foot.name='Foot contact'
++        bones.push(foot)
++        mesh.add(foot)
++        if(key===90){
++          const palm=new T.Bone()
++          palm.name='Moving palm contact'
++          bones.push(palm)
++          mesh.add(palm)
++        }
++      }
+       mesh.updateMatrixWorld(true)
+       const skeleton = new T.Skeleton(bones)
+       mesh.bind(skeleton)
+       resources.add(skeleton)
+       animate = frame => {
+         const [a,b,mix] = bracket(skin.times, frame)
+-        for (let n = 0; n < bones.length; n++) {
++        const count=nodes.length/3
++        for (let n = 0; n < count; n++) {
+           const bone = bones[n]
+-          const i = 7*(a*bones.length+n), j = 7*(b*bones.length+n)
++          const i = 7*(a*count+n), j = 7*(b*count+n)
+           bone.position.set(
+             nodes[n*3]+poses[i]+(poses[j]-poses[i])*mix,
+             nodes[n*3+1]+poses[i+1]+(poses[j+1]-poses[i+1])*mix,
+@@ -126,6 +145,14 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
+         mesh.morphTargetInfluences[0] = keys[a][1] + (keys[b][1]-keys[a][1])*alpha
+       }
+     }
++    if(courier && key!==180) {
++      // Split the fused pack at its saddle and the rain tunic at its hem.
++      const cut=key===20
++        ? (x,y,z)=>y>.387 && x<.103 && z< -4.388
++        : (x,y)=>y<-.221-.138*T.MathUtils.smoothstep(-x,.48,.79)
++      trimSurface(geometry,cut)
++    }
++    geometry.computeVertexNormals()
+     mesh.castShadow=part.kind==="registered"
+     mesh.receiveShadow=part.name==="moss-covered-log"
+     mesh.name = part.name
+@@ -142,14 +169,14 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
      throw failed.reason
    }
    const dressing = spec.dressing ? await extendWoodland(T,root,spec,path) : null
@@ -137,7 +196,7 @@ index a2889d2..6944662 100644
        const [a,b,mix] = bracket(cameraTimes, frame)
        const left = spec.cameras[a], right = spec.cameras[b]
        camera.position.fromArray(left,1).lerp(pos.fromArray(right,1),mix)
-@@ -158,8 +160,9 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
+@@ -158,8 +185,9 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
          object.mesh.material = object.materials[pass] || object.materials.final
          object.animate?.(frame)
        }
@@ -148,7 +207,7 @@ index a2889d2..6944662 100644
    }
  }
  
-@@ -188,7 +191,7 @@ export async function createCapturedFilm(context, slug, keys) {
+@@ -188,7 +216,7 @@ export async function createCapturedFilm(context, slug, keys) {
      camera.fov = current.fov
      camera.updateProjectionMatrix()
      active=current
@@ -157,11 +216,126 @@ index a2889d2..6944662 100644
      clearance=current.woodland ? -.9 : null
      orbitTarget.copy(current.target)
      keyLight.position.set(-.33,.59,.74).applyAxisAngle(lightAxis, light)
-@@ -210,3 +213,539 @@ export async function createCapturedFilm(context, slug, keys) {
+@@ -210,3 +238,865 @@ export async function createCapturedFilm(context, slug, keys) {
    }
    return { scene, camera, orbitTarget, update, render, dispose() { shots.forEach(s => s.dispose()) } }
  }
 +
++
++// Work on welded positions, preserving the atlas seams for rendering. Remove
++// disconnected flecks, then close each directed boundary before skinning.
++// Keep the unused bind points available to the replacement parts as markers.
++function trimSurface(geometry,cut) {
++  const attr=geometry.attributes,p=attr.position,src=geometry.index.array
++  const weld=new Map(),id=new Int32Array(p.count),parent=new Int32Array(p.count)
++  const removed=new Uint8Array(p.count)
++  for(let i=0;i<p.count;i++){
++    const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
++    const key=x+','+y+','+z
++    if(!weld.has(key))weld.set(key,i)
++    id[i]=weld.get(key)
++    parent[i]=i
++    removed[i]=cut?.(x,y,z)?1:0
++  }
++  const find=i=>{
++    while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}
++    return i
++  }
++  const keep=new Uint8Array(src.length/3)
++  for(let i=0;i<src.length;i+=3) {
++    const a=src[i],b=src[i+1],c=src[i+2]
++    if(removed[a]||removed[b]||removed[c])continue
++    keep[i/3]=1
++    parent[find(id[b])]=parent[find(id[c])]=find(id[a])
++  }
++  const sizes=new Uint32Array(p.count)
++  let main=0
++  for(let i=0;i<src.length;i+=3)if(keep[i/3]){
++    const n=find(id[src[i]])
++    if(++sizes[n]>sizes[main])main=n
++  }
++  const out=[],edges=new Map()
++  const edge=(a,b)=>{
++    const m=id[a],n=id[b]
++    if(!edges.delete(n*p.count+m))edges.set(m*p.count+n,[a,b])
++  }
++  const groups=geometry.groups.length?geometry.groups:[{start:0,count:src.length}]
++  for(const group of groups){
++    const start=out.length
++    for(let i=group.start;i<group.start+group.count;i+=3){
++      const a=src[i],b=src[i+1],c=src[i+2]
++      if(!keep[i/3]||find(id[a])!==main)continue
++      out.push(a,b,c)
++      if(cut){edge(a,b);edge(b,c);edge(c,a)}
++    }
++    group.start=start
++    group.count=out.length-start
++  }
++  const boundary=new Map()
++  for(const [a,b] of edges.values()){
++    if(!boundary.has(id[a]))boundary.set(id[a],[])
++    boundary.get(id[a]).push(b)
++  }
++  const lining=new Float32Array(p.count)
++  const loops=[]
++  while(boundary.size){
++    const start=boundary.keys().next().value
++    const ring=[]
++    let next=start
++    do{
++      const from=id[next],links=boundary.get(from)
++      next=links.pop()
++      if(!links.length)boundary.delete(from)
++      // Two contour loops can touch at one welded seam vertex. Each
++      // needs its own cap so no radial edge is incident to four faces.
++      const fork=ring.findIndex(i=>id[i]===id[next])
++      if(fork>=0)loops.push(ring.splice(fork))
++      ring.push(next)
++    }while(id[next]!==start)
++    loops.push(ring)
++  }
++  let center=0
++  for(const ring of loops){
++    // Reuse an excised vertex. The cap follows the adjacent cloth joints.
++    while(!removed[center])center++
++    const n=ring.length
++    const mean=get=>ring.reduce((sum,i)=>sum+get.call(p,i),0)/n
++    const x=mean(p.getX),y=mean(p.getY),z=mean(p.getZ)
++    const distance=i=>(p.getX(i)-x)**2+(p.getY(i)-y)**2+(p.getZ(i)-z)**2
++    const nearest=ring.reduce((a,b)=>distance(a)<distance(b)?a:b)
++    for(const a of Object.values(attr))a.copyAt(center,a,nearest)
++    for(const a of geometry.morphAttributes.position||[])a.copyAt(center,a,nearest)
++    p.setXYZ(center,x,y>0?y-.123:y+.088,z)
++    lining[center]=1
++    for(const i of ring)lining[i]=.82
++    for(let i=0;i<n;i++)out.push(ring[(i+1)%n],ring[i],center)
++    groups.at(-1).count+=3*n
++    center++
++  }
++  if(cut)geometry.setAttribute('lining',new p.constructor(lining,1))
++  geometry.setIndex(out)
++}
++
++// Give the sole of each rear foot a fixed contact patch. Let the knee and
++// ankle absorb the original crouch and reach without dragging the toe pads.
++function plantFeet(T,geometry,joint) {
++  const {position,skinIndex,skinWeight}=geometry.attributes
++  for(let i=0;i<position.count;i++){
++    const y=position.getY(i),z=position.getZ(i)
++    const strength=T.MathUtils.smoothstep(-y,.336,.702)
++    if(!strength)continue
++    const near=z> -4.55
++    position.setY(i,y+T.MathUtils.smoothstep(-y,.178,.63)*(near?.093:.074))
++    const k=i*4
++    // Keep the strongest three captured influences through the ankle.
++    let slot=k
++    for(let j=k+1;j<k+4;j++)if(skinWeight.array[j]<skinWeight.array[slot])slot=j
++    const factor=(1-strength)/(1-skinWeight.array[slot])
++    for(let j=k;j<k+4;j++)skinWeight.array[j]*=factor
++    skinIndex.array[slot]=joint
++    skinWeight.array[slot]=strength
++  }
++}
 +
 +// Refit the two sides of the thin frond to the same bent rib. The source mesh
 +// carries the correct sawtooth outline, but depth jumps across overlapping pinnae.
@@ -181,30 +355,6 @@ index a2889d2..6944662 100644
 +      p.setXYZ(i,x,T.MathUtils.lerp(y,crown,level),depth)
 +    }
 +  }
-+  if(part.name==='courier-model' && key===20){
-+    // The original pack fruit was joined to the bag. Keep its attachment
-+    // enclosed inside the new radial shell and driven by the same joints.
-+    for(let i=0;i<p.count;i++){
-+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-+      const w=smooth(y,.34,.52)*(1-smooth(x,-.16,.09))*smooth(-z,4.28,4.49)
-+      if(w)p.setXYZ(i,x+w*(-.32-x)*.84,y+w*(.711-y)*.85,z+w*(-4.81-z)*.85)
-+    }
-+  }
-+  if(part.name==='courier-model' && key===90){
-+    // The unseen portion beneath the sweater was fused to the front wrist.
-+    // Fold the shared volume into a single tapered forearm rather than letting
-+    // a metre-wide strip follow the rear knee.
-+    for(let i=0;i<p.count;i++){
-+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-+      const a=smooth(-y,.337,.51)*smooth(x,-.38,-.12)*(1-smooth(x,.424,.537))
-+      if(!a)continue
-+      const joint=smooth(-y,.43,.865)
-+      const cx=-.046+.206*joint,cz=-4.36+.197*joint
-+      const radius=.077+.165*smooth(-y,.705,.867)
-+      const scale=Math.min(1,radius/Math.max(.001,Math.hypot(x-cx,z-cz)))
-+      p.setXYZ(i,x+(cx-x)*(1-scale)*a,y,z+(cz-z)*(1-scale)*a)
-+    }
-+  }
 +  if(part.name==='shelter') {
 +    for(let i=0;i<p.count;i++){
 +      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
@@ -218,7 +368,11 @@ index a2889d2..6944662 100644
 +      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
 +      const d=key===90?-8.79:-7.91
 +      const depth=d+.23*Math.sin(2.1*y+x)+.075*Math.tanh((z-d)*5)
-+      p.setXYZ(i,x*depth/z,y*depth/z,depth)
++      // Roll the cut end of each frond down into its petiole and root.
++      const stem=smooth(Math.abs(x/z),.515,.53)
++      const sign=Math.sign(x),base=key===90?-8.8:-7.92
++      p.setXYZ(i,T.MathUtils.lerp(x*depth/z,sign*(.53*-base+.081)+.05*y,stem),
++        T.MathUtils.lerp(y*depth/z,.233+.084*y,stem),T.MathUtils.lerp(depth,base+(depth-base)*.18,stem))
 +    }
 +  }
 +  if(part.name==='snail-shell'){
@@ -265,7 +419,12 @@ index a2889d2..6944662 100644
 +      }
 +    }
 +    const ids=new T.MeshBasicMaterial({color:new T.Color().setHSL(((actors.length+30)*.61803)%1,.73,.5)})
-+    const mesh=new T.Mesh(geometry,final)
++    const mesh=geometry.hasAttribute('skinIndex')?new T.SkinnedMesh(geometry,final):new T.Mesh(geometry,final)
++    if(mesh.isSkinnedMesh){
++      const body=find('courier-model')
++      mesh.bind(body.skeleton,body.bindMatrix)
++      mesh.frustumCulled=false
++    }
 +    mesh.name=name
 +    mesh.castShadow=true
 +    parent.add(mesh)
@@ -287,7 +446,7 @@ index a2889d2..6944662 100644
 +    tracked.add(source)
 +    return ()=>source.getVertexPosition(nearest,p)
 +  }
-+  const cast={part,ball,pin,find}
++  const cast={part,ball,pin,find,night:spec.key===90}
 +  // Replace painted pupils and the incomplete far cheek in bind space.
 +  // The skin pigmentation travels with the head as the animal turns.
 +  const night=spec.key===90, handoff=spec.key===180
@@ -296,6 +455,14 @@ index a2889d2..6944662 100644
 +  for(const mat of find('courier-model').material){
 +    mat.customProgramCacheKey=()=>'courier-'+spec.key
 +    mat.onBeforeCompile=shader=>{
++      if(!handoff){
++        shader.vertexShader='attribute float lining; varying float seam;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n seam=lining;')
++        shader.fragmentShader='varying float seam;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
++          float yarn=cos(145.*(bindPoint.z-bindPoint.x)+.48*sin(bindPoint.y*280.));
++          float row=sin(265.*(bindPoint.z+bindPoint.x)+1.7*yarn);
++          float wool=.74+.26*yarn+.14*row;
++          diffuseColor.rgb=mix(diffuseColor.rgb,wool*${night?'vec3(.002,.003,.008)':'vec3(.014,.024,.045)'},smoothstep(.05,.79,seam));`)
++      }
 +      shader.vertexShader='varying vec3 bindPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n bindPoint=position;')
 +      shader.fragmentShader='varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
 +        vec3 p=bindPoint;
@@ -318,30 +485,48 @@ index a2889d2..6944662 100644
 +      `)
 +    }
 +  }
-+  if(night) {
-+    // Round the rain-darkened wrists between the cuff and the tracked toes.
-+    for(const [from,to] of [[[-.074,-.47,-4.26],[.183,-.80,-4.114]],[[.623,-.508,-4.98],[.889,-.82,-4.74]]]){
-+      const a=pin('courier-model',from), b=pin('courier-model',to)
-+      const limb=link(T,cast,root,'Courier wrist',0x082b21)
-+      updates.push(()=>bridge(limb,a(),b(),.068))
++  for(const side of [-1,1]){
++    const stalk=part(root,'Fern stem',new T.SphereGeometry(1,12,20),night?0x0e2832:handoff?0x777029:0x65712c)
++    const {position,uv}=stalk.geometry.attributes
++    const depth=night?-8.8:-7.92
++    for(let i=0;i<position.count;i++){
++      const t=1-uv.getY(i)
++      position.setXYZ(i,side*(-.53*depth-.106+1.14*t-.47*t*t)+.084*position.getX(i),
++        .34-2.57*t*t,depth+.094*position.getZ(i)-.091*t)
++    }
++    stalk.geometry.computeVertexNormals()
++    // Carry the taper past the last scanned leaflet with paired pinnae.
++    for(let j=0;j<5;j++)for(const facing of [-1,1]){
++      const t=.121+j*.087+.012*facing
++      const len=.286-j*.041, angle=.842-1.38*t
++      const blade=ball(root,'Fern pinna',night?0x0c2334:handoff?0x968039:0x778638)
++      blade.position.set(
++        side*(-.53*depth-.106+1.14*t-.47*t*t+facing*.82*len*Math.cos(angle)),
++        .34-2.57*t*t+facing*.82*len*Math.sin(angle),depth+.041-.093*t)
++      blade.scale.set(len,.083-j*.006,.059)
++      blade.rotation.z=side*angle
++      blade.material.onBeforeCompile=shader=>{
++        shader.vertexShader='varying vec3 lobe;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n lobe=position;')
++        shader.fragmentShader='varying vec3 lobe;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
++          float vein=sin(30.*lobe.x-6.*abs(lobe.y));
++          outgoingLight=diffuseColor.rgb*(.7+.25*lobe.y+.22*lobe.z+.21*vein+.14*sin(lobe.x*12.));
++          #include <opaque_fragment>`)
++      }
 +    }
 +  }
-+  if(handoff) {
-+    const base=pin('courier-model',[-.339,.175,-3.869])
-+    const jaw=ball(root,'Lower jaw',0x70651d)
-+    jaw.scale.set(.218,.111,.158)
-+    jaw.rotation.z=.16
-+    updates.push(()=>{
-+      jaw.position.copy(base())
-+      jaw.position.y-=.025
-+      jaw.position.x+=.006
-+      jaw.position.z-=.245
-+    })
-+  }
++  if(night) updates.push(rainSuit(T,cast,root))
 +  updates.push(makeEyes(T,root,spec,cast))
 +  if(find('mouth-vault'))updates.push(bindSmile(T,cast,root,tracked,resources))
 +  updates.push(fruitRig(T,cast,root,spec.key))
 +  if(spec.key===180) {
++    // The far toes had no separate painted pads under the original moss.
++    const sweep=wardrobe(T,cast,root)
++    for(const [x,z] of [[-.652,-4.653],[-.537,-4.714],[-.448,-4.831]]){
++      sweep('Hind toe',0x747129,[
++        [-.781,-.70,-4.948],[-.716,-.708,-4.886,.044],
++        [(x-.716)*.5,-.717,(z-4.886)*.5,.033],[x,-.73,z,.047],[x+.033,-.733,z+.033]
++      ],{tip:0xb87241,axis:[0,1,0]})
++    }
 +    updates.push(snailRig(T,cast,root))
 +  }
 +  return (frame,pass,angle)=>{
@@ -455,22 +640,222 @@ index a2889d2..6944662 100644
 +  return group
 +}
 +
++// Closed sweeps in the courier's bind space. Every ring interpolates the
++// captured influences at its two section guides. The seam shares vertices,
++// and each end terminates at one pole, including on the mesh pass.
++function wardrobe(T,cast,root){
++  const body=cast.find('courier-model')
++  const source=body.geometry.attributes
++  const p=new T.Vector3()
++  const sole=body.skeleton.bones.findIndex(b=>b.name==='Foot contact')
++  const palm=body.skeleton.bones.findIndex(b=>b.name==='Moving palm contact')
++  function weights(point){
++    let best=Infinity, index=0
++    for(let i=0;i<source.position.count;i++){
++      const d=p.fromBufferAttribute(source.position,i).distanceToSquared(point)
++      if(d<best){best=d;index=i}
++    }
++    return Array.from({length:4},(_,j)=>[
++      source.skinIndex.array[index*4+j],source.skinWeight.array[index*4+j]
++    ])
++  }
++  return (name,color,sections,{axis=[0,0,1],ribs=0,sides=ribs*5||24,tip}={})=>{
++    const mesh=new T.BufferGeometry()
++    const line=sections.map(([x,y,z])=>new T.Vector3(x,y,z))
++    const sizes=sections.map(([,,,a=0,b=a])=>new T.Vector3(a,b,0))
++    const curve=new T.CatmullRomCurve3(line,false,'catmullrom')
++    const radius=new T.CatmullRomCurve3(sizes,false,'catmullrom')
++    const bones=line.map(weights)
++    const vertices=[],colors=[],index=[],joints=[],influence=[],chart=[]
++    const ref=new T.Vector3(...axis),u=new T.Vector3(),v=new T.Vector3()
++    const base=new T.Color(color),end=new T.Color(tip??color)
++    const steps=(sections.length-1)*4
++    let previous=0
++    for(let j=0;j<=steps;j++){
++      const t=j/steps,at=curve.getPoint(t),dir=curve.getTangent(t),size=radius.getPoint(t)
++      u.crossVectors(ref,dir).normalize()
++      v.crossVectors(dir,u).normalize()
++      const slot=Math.min(sections.length-2,Math.floor(j/4)),f=j/4-slot
++      const blend=new Map()
++      for(const k of [slot,slot+1]){
++        for(const [id,w] of bones[k])blend.set(id,(blend.get(id)||0)+w*(k===slot?1-f:f))
++      }
++      // Transition to the planted sole joint through the ankle, never
++      // translating the upper body or locking the wrist to the sleeve.
++      if(name.startsWith('Courier')||name==='Hind toe'){
++        const lock=name==='Hind toe'?1:T.MathUtils.smoothstep(-at.y,.618,.845)
++        for(const [id,w] of blend)blend.set(id,w*(1-lock))
++        const near=name.startsWith('Courier') && at.z>-4.5
++        blend.set(near?palm:sole,lock)
++      }
++      const skin=[...blend].sort((a,b)=>b[1]-a[1]).slice(0,4)
++      const total=skin.reduce((sum,b)=>sum+b[1],0)
++      while(skin.length<4)skin.push([0,0])
++      const start=vertices.length/3
++      const ring=j===0||j===steps?1:sides
++      for(let i=0;i<ring;i++){
++        const a=2*Math.PI*i/sides
++        const rib=ribs?Math.cos(a*ribs+.21*Math.sin(t*62+Math.sin(a*5))):0
++        const scale=1+.012*rib+.004*Math.sin(7*a+9*t)
++        p.copy(at).addScaledVector(u,size.x*Math.cos(a)*scale).addScaledVector(v,size.y*Math.sin(a)*scale)
++        vertices.push(p.x,p.y,p.z)
++        chart.push(Math.cos(a),Math.sin(a),t)
++        const c=base.clone().lerp(end,T.MathUtils.smoothstep(t,.62,.83))
++        c.multiplyScalar(1+.24*rib+.046*Math.sin(6*a+17*t))
++        colors.push(c.r,c.g,c.b)
++        for(const [id,w] of skin){joints.push(id);influence.push(w/total)}
++      }
++      if(j)for(let i=0;i<sides;i++){
++        const n=(i+1)%sides
++        if(j===1)index.push(previous,start+n,start+i)
++        else if(j===steps)index.push(previous+i,previous+n,start)
++        else index.push(previous+i,previous+n,start+i,previous+n,start+n,start+i)
++      }
++      previous=start
++    }
++    mesh.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
++    mesh.setAttribute('color',new T.Float32BufferAttribute(colors,3))
++    mesh.setAttribute('skinIndex',new T.Uint16BufferAttribute(joints,4))
++    mesh.setAttribute('skinWeight',new T.Float32BufferAttribute(influence,4))
++    mesh.setIndex(index)
++    mesh.computeVertexNormals()
++    mesh.setAttribute('chart',new T.Float32BufferAttribute(chart,3))
++    const piece=cast.part(root,name,mesh,0xffffff,{vertexColors:true,roughness:ribs?.91:.52})
++    const mat=piece.material,baseShader=mat.onBeforeCompile
++    const wet=name.startsWith('Courier')
++    const night=cast.night
++    mat.customProgramCacheKey=()=>'courier-fit-'+[ribs,wet,night].join('-')
++    mat.onBeforeCompile=shader=>{
++      baseShader(shader)
++      shader.vertexShader='attribute vec3 chart; varying vec3 yarn; varying vec3 localPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n yarn=chart; localPoint=position;')
++      shader.fragmentShader='varying vec3 yarn; varying vec3 localPoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
++        vec3 P=localPoint;
++        float fleck=sin(122.*P.x+12.*sin(21.*P.z))*cos(127.*P.y+8.*sin(41.*P.x));
++        float detail=sin(P.x*288.+P.z*97.)*cos(P.y*280.-P.z*130.);
++        ${ribs?`
++          float column=atan(yarn.y,yarn.x)*${ribs}.0;
++          float row=yarn.z*${ribs>25?'180.':'112.'};
++          float cable=cos(column+.43*sin(row*.56));
++          float stitch=sin(row-1.8*abs(sin(column)));
++          float weave=.76+.16*cable+.1*stitch+.12*fleck+.1*detail;
++          outgoingLight=diffuseColor.rgb*weave*(.18+.84*bounce)*${night?'vec3(.28,.46,.72)':'vec3(.77,.78,.82)'};
++        `:wet?`
++          float cool=smoothstep(-.56,.62,dot(n,vec3(-.55,.76,-.33)));
++          vec3 glint=vec3(.018,.178,.315)*pow(cool,5.);
++          vec3 scattered=diffuseColor.rgb*vec3(.42,.51,.35)*(.08+.67*bounce);
++          outgoingLight=(scattered+glint*(.59+.28*bounce)+vec3(.01,.07,.052)*gloss)*(.9+.035*detail+.115*fleck);
++        `:`
++          outgoingLight=(.13+.99*bounce)*diffuseColor.rgb*(.96+.054*fleck+.055*detail);
++        `}
++        #include <opaque_fragment>`)
++    }
++    return piece
++  }
++}
++
++function packSaddle(T,cast,root) {
++  const sweep=wardrobe(T,cast,root)
++  sweep('Leather saddle',0x793f2b,[
++    [-.391,.205,-4.839],[-.391,.28,-4.839,.27,.265],[-.391,.342,-4.839,.328,.312],
++    [-.391,.361,-4.839,.329,.312],[-.391,.382,-4.839,.332,.312],[-.391,.4,-4.839,.29,.264],[-.391,.411,-4.839]
++  ],{sides:48})
++  sweep('Shoulder yoke',0x253454,[
++    [-.472,.168,-4.955],[-.322,.172,-4.803,.24,.128],[-.144,.213,-4.637,.301,.228],
++    [.027,.253,-4.49,.315,.253],[.147,.289,-4.318]
++  ],{axis:[0,1,0],ribs:32})
++  sweep('Neck ribbing',0x253454,[
++    [-.148,.345,-4.307],[-.059,.413,-4.355,.063],[-.006,.451,-4.408,.074],
++    [.057,.468,-4.523,.076],[.139,.441,-4.613,.074],[.238,.319,-4.659,.063],[.329,.216,-4.653]
++  ],{axis:[0,1,0],ribs:9})
++  sweep('Rolled harness',0x95563e,[
++    [-.55,.222,-4.472],[-.468,.306,-4.446,.04],[-.332,.367,-4.445,.043],[-.238,.408,-4.42,.041],
++    [-.149,.436,-4.374,.042],[-.113,.39,-4.282,.041],[-.065,.223,-4.245,.038],[.019,.113,-4.212]
++  ])
++}
++
++function rainSuit(T,cast,root){
++  const sweep=wardrobe(T,cast,root)
++  const body=cast.find('courier-model')
++  const palm=body.skeleton.bones.at(-1)
++  const navy=0x111d45,skin=0x1b6140
++  sweep('Ribbed rain tunic',navy,[
++    [-.628,-.19,-5.245],[-.537,-.185,-5.155,.319,.206],[-.46,-.174,-5.097,.382,.259],
++    [-.257,-.187,-4.963,.406,.299],[-.041,-.182,-4.784,.411,.318],
++    [.15,-.151,-4.613,.386,.239],[.268,-.106,-4.486,.318,.171],[.357,-.084,-4.408]
++  ],{axis:[0,1,0],ribs:48})
++  sweep('Near knitted sleeve',navy,[
++    [-.195,.045,-4.603],[-.187,-.059,-4.481,.125,.128],[-.17,-.168,-4.389,.157,.16],
++    [-.126,-.292,-4.338,.142,.134],[-.087,-.352,-4.316,.133,.126],
++    [-.069,-.393,-4.296,.142,.13],[-.057,-.424,-4.281,.121,.114],[-.041,-.435,-4.273]
++  ],{ribs:18})
++  sweep('Far knitted sleeve',navy,[
++    [.217,.034,-4.821],[.352,-.094,-4.898,.149],[.485,-.247,-4.97,.145],
++    [.56,-.366,-5.014,.125],[.59,-.407,-5.017,.139],[.61,-.446,-5.017,.125],[.628,-.46,-5.018]
++  ],{ribs:18})
++  sweep('Courier near wrist',skin,[
++    [-.139,-.293,-4.333],[-.079,-.384,-4.295,.082],[-.012,-.506,-4.25,.091],
++    [.036,-.61,-4.202,.079],[.103,-.738,-4.166,.064],[.143,-.805,-4.126,.096,.073],
++    [.171,-.848,-4.087,.104,.065],[.195,-.881,-4.056]
++  ])
++  sweep('Courier far wrist',skin,[
++    [.532,-.321,-5.033],[.615,-.435,-5.021,.089],[.687,-.56,-4.963,.083],
++    [.745,-.696,-4.881,.069],[.799,-.798,-4.818,.08],[.857,-.845,-4.761,.096,.064],
++    [.885,-.866,-4.734]
++  ])
++  const toes=(base,ends,tip)=>{
++    const [x,y,z]=base
++    for(const [a,c] of ends){
++      const q=(t,r)=>[x+(a-x)*t,y+(-.925-y)*t+.022*Math.sin(t*Math.PI),z+(c-z)*t,r]
++      sweep('Courier toe',skin,[q(-.21,0),q(.02,.046),q(.44,.037),q(.68,.034),q(.9,.047),q(1.036,.039),q(1.14,0)],{tip,sides:16,axis:[0,1,0]})
++    }
++  }
++  toes([.156,-.833,-4.116],[[.068,-3.976],[.208,-3.961],[.344,-4.052]],0xb5d4c9)
++  toes([.836,-.835,-4.781],[[.753,-4.644],[.905,-4.604],[1.029,-4.705]],0x95bdb3)
++  sweep('Courier rear thigh',skin,[
++    [-.453,-.179,-4.968],[-.54,-.339,-4.844,.129,.143],[-.591,-.487,-4.768,.145,.143],
++    [-.64,-.616,-4.76,.114,.111],[-.704,-.645,-4.786]
++  ])
++  sweep('Courier rear shank',skin,[
++    [-.544,-.61,-4.732],[-.644,-.62,-4.756,.113],[-.813,-.578,-4.878,.098],
++    [-.944,-.553,-4.969,.081],[-1.016,-.565,-5.028,.077],[-1.07,-.634,-5.083]
++  ])
++  sweep('Courier rear instep',skin,[
++    [-.998,-.495,-5.012],[-1.023,-.572,-5.047,.073],[-1.086,-.701,-5.094,.061],
++    [-1.115,-.817,-5.076,.086],[-1.075,-.869,-4.996,.099,.064],[-1.036,-.886,-4.927]
++  ])
++  toes([-1.089,-.866,-5.031],[[-1.169,-4.796],[-1.003,-4.839],[-.875,-4.939]],0xc8987f)
++  sweep('Courier hidden thigh',skin,[
++    [-.342,-.121,-5.047],[-.172,-.26,-5.204,.149],[-.009,-.433,-5.317,.142],
++    [.103,-.553,-5.35,.103],[.149,-.602,-5.354]
++  ])
++  sweep('Courier hidden instep',skin,[
++    [.161,-.498,-5.34],[.081,-.546,-5.351,.097],[-.057,-.609,-5.467,.079],
++    [-.118,-.71,-5.476,.071],[-.072,-.849,-5.406,.074],[.017,-.882,-5.327]
++  ])
++  toes([-.061,-.848,-5.405],[[.033,-5.192],[.128,-5.262],[.166,-5.401]],0xb9866b)
++  const marker=cast.pin('courier-model',[.16,-.8,-4.11])
++  const bind=marker().clone()
++  return ()=>{
++    const point=marker()
++    palm.position.subVectors(point,bind)
++    // The leading hand lifts on arrival and again before the handoff.
++    const y=palm.position.y
++    palm.position.y=.34*(y+Math.hypot(y,.006))
++  }
++}
++
 +function fruitRig(T,cast,root,key) {
 +  const night=key===90, label=night?'berry':'near-berry'
 +  const fruit=strawberry(T,cast,root,label+' flesh',night)
 +  if(key===20){
-+    const anchor=cast.pin('courier-model',[-.325,.714,-4.815])
++    const anchor=cast.pin('courier-model',[-.32,.681,-5.047])
 +    fruit.scale.set(1.34,1.13,1.30)
 +    fruit.rotation.z=.38
-+    const tray=cast.ball(root,'Pack top flap',0x733e2a)
-+    tray.scale.set(.345,.096,.323)
-+    tray.rotation.z=.16
++    const offset=new T.Vector3(-.025,.025,.202)
++    packSaddle(T,cast,root)
 +    return ()=>{
 +      fruit.position.copy(anchor())
-+      fruit.position.x-=.025
-+      tray.position.copy(fruit.position)
-+      tray.position.y-=.33
-+      tray.position.x-=.046
++      fruit.position.add(offset)
 +    }
 +  }
 +  cast.find(label).visible=cast.find(label+'-calyx').visible=false
