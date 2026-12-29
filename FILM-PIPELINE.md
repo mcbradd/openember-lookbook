@@ -112,4 +112,6 @@ Push reviewed paths to main. Verify Pages built the exact revision, fetch the se
 
 ## 7. Restart after each film
 
+**Still Water → Last Orders.** Check the silhouette against its darkest background before building the next cut. A narrow paper-colored rim restored the heron's leg separation. Repeat the check on the orange kitten against the lantern. Retain foreground depth when isolating effects. Read Split from the finished framebuffer, since scissoring the original scene can crop reflected and postprocessed layers. Verify text files as strict UTF-8 before release. A legacy ellipsis changed two observed response bytes. Pin imported shader and PCM files with Git attributes and use a per-film patch so regeneration preserves deliberate differences.
+
 Record the failing fixture and cause, before/after evidence, reviewer verdict, current live revision and measured effort in the sprint log. Update this guide with one concrete decision that eliminates a repeat, move its regression test to the shared suite, and recalculate the remaining token envelope and milestone order. Reopen independent plan review if any gate, scope, custody or architecture changes. Preserve open quality work across films. A faster iteration that loses evidence or visual quality is a regression.

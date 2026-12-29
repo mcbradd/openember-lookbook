@@ -48,7 +48,8 @@ svg:not(.monogram) {width:20px;height:20px;fill:none;stroke:currentColor;stroke-
 .identity small {display:block;margin-top:6px;text-transform:uppercase;letter-spacing:.17em;font-size:max(11px,.53em);font-weight:650;color:#d4d2d1}
 .monogram {height:auto;width:clamp(54px,4.4vw,72px);color:var(--fire)}
 .bar nav {gap:clamp(24px,3vw,48px)}
-.bar button {min-height:44px;transition:color .22s,background .22s}
+.bar nav a,#navigation nav a {display:inline-flex;align-items:center}
+.bar button,.bar nav a {min-height:44px;transition:color .22s,background .22s}
 .contact,.circle {border-radius:40px;border:1px solid var(--dim)}
 .contact {padding:0 21px;gap:12px}
 .contact svg,.links svg {width:16px;height:16px}
@@ -142,7 +143,7 @@ dialog p + p {margin-top:14px}
 .email a {font-size:clamp(15px,3.6vw,25px);letter-spacing:-.028em;overflow-wrap:anywhere;user-select:all}
 #status {position:absolute;color:#ffae8c;font-size:13px;margin-top:8px}
 #navigation nav {display:flex;flex-direction:column;align-items:start;gap:10px;margin-top:24px}
-#navigation button:not(.dismiss) {font-size:24px;letter-spacing:-.022em;min-height:54px}
+#navigation button:not(.dismiss),#navigation nav a {font-size:24px;letter-spacing:-.022em;min-height:54px}
 #reel {padding:0;width:min(95vw,138vh,1600px);max-height:98dvh;background:#080809}
 #reel video {display:block;width:100%;aspect-ratio:16/9;background:black;max-height:calc(98dvh - 126px)}
 #reel h2 {font:700 16px Manrope,sans-serif;letter-spacing:0;text-transform:none;margin:0 24px;line-height:62px}
@@ -189,7 +190,7 @@ dialog p + p {margin-top:14px}
 @media (max-width:770px) {
   :root {--safe-top:max(22px,env(safe-area-inset-top))}
   .bar .narrow {display:inline-flex}
-  .bar button.wide {display:none}
+  .bar .wide {display:none}
   .bar nav {gap:6px;margin-right:-10px}
   .bar .contact {font-size:13px;min-height:40px;padding:0 15px;gap:7px}
   .identity {font-size:16px;gap:11px}
@@ -441,7 +442,7 @@ dialog p + p {margin-top:14px}
 #sequence svg {width:13px;height:13px;color:var(--fire);fill:currentColor}
 #sequence:hover,#transport button:not(#sound):hover {color:var(--fire)}
 #studio:not(.ready,.inactive) #technique::after {
-  content:'  /  Loading 3D…';color:#ffb493;font-size:12px;white-space:pre
+  content:'  /  Loading 3Dâ€¦';color:#ffb493;font-size:12px;white-space:pre
 }
 #gesture {
   position:absolute;left:64%;top:45%;transform:translate(-50%,-50%);pointer-events:none;

@@ -52,4 +52,7 @@ The film owner receives the source revision, approved calibration directory, cut
 | Milestone | Evidence | Status |
 | --- | --- | --- |
 | M0 | Redline a3e028d, Local Atelier 829f0ed, 18 cuts, 1,407 indices. Two plan rounds. | Guide approved. Runtime acceptance pending. |
+| M1 · player | ff1ce16 preceded production. All 41 unit checks passed. Same-frame Split at three divider positions agreed with the two native passes. | Integrated |
+| M2 · Still Water | [f55c7f1](https://github.com/mcbradd/openember-lookbook/commit/f55c7f1), water_jury, 2026-12-29 08:36 UTC. First portfolio verdict passed Lake, Lift and Crossing. The angled sun, brief flock overlap and lighter oar and feather detail preserved action and style. | Promote. Repair stylesheet encoding. Recheck a reported graph gap and combined release. |
+| M3 entry | Reuse native frame capture, foreground depth, real pass comparisons and cue timing. The first usage snapshot after the pilot build reached 21,996,720 gross tokens, exceeding the aggregate 1% target. It includes the guide and all reviewer sessions. | Keep new work to the boat, rain, cats and their specific control checks. |
 | M1–M7 | Require the work and live evidence above. | Open |

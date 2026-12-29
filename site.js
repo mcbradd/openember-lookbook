@@ -606,6 +606,16 @@ document.addEventListener('visibilitychange',()=>{
   else wake()
 })
 window.addEventListener('pagehide',()=>{if(cinema)pauseShot()})
+window.addEventListener('pageshow',event=>{
+  if(!event.persisted&&performance.getEntriesByType('navigation')[0]?.type!=='back_forward')return
+  if(!history.state?.fromFilms)return
+  const link=$('.bar a[href="films/"]')
+  const target=$('#navigation[open] a')|| (link.offsetWidth?link:$('[data-open="navigation"]'))
+  target.focus({preventScroll:true})
+})
+for(const link of $$('a[href="films/"]'))link.addEventListener('click',()=>{
+  history.replaceState({...history.state,fromFilms:true},'')
+})
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();token++;handleFallback()})
 canvas.addEventListener('webglcontextrestored',()=>{
   fallback=false
