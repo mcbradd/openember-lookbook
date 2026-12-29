@@ -732,6 +732,83 @@ index 77f8b92..c4e0264 100644
 - return {scene,camera,orbitTarget,update,render,dispose}
 + return {scene,camera,orbitTarget,eyeFloor:far?.74:.50,update,render,dispose}
  }
+diff --git a/scenes/salt/rally/vehicle.js b/scenes/salt/rally/vehicle.js
+index 01853d1..4be980c 100644
+--- a/scenes/salt/rally/vehicle.js
++++ b/scenes/salt/rally/vehicle.js
+@@ -197,7 +197,43 @@ function pursuitBody(T,m,group){
+     const q=point(a);w.rod(q,mirror(q),r,mat)
+   }
+   w.box([0,.77,-.10],[1.20,.28,2.67],m.frame)
++  // The chase landmarks locate the roof and shoulder rails. Carry the posts
++  // from those exact joints down to outriggers welded to the floor.
++  const posts=[[620,410,-1.10],[623,402,-.51],[618,406,.72]].map(point)
++  for(const [x,,z] of posts)w.box([0,.843,z],[2*Math.abs(x)+.085,.124,.15],m.hub)
++  w.box([0,1.085,-1.021],[1.17,.39,1.02],m.arch)
++  w.box([0,1.288,-1.047],[1.18,.056,.94],m.fold)
++  w.box([0,1.322,-1.075],[.82,.028,.71],m.vent)
++  for(let i=0;i<6;i++)w.box([0,1.345,-1.355+i*.11],[.72,.023,.049],m.steel,[.20,0,0])
++  w.box([0,1.245,.614],[1.49,.255,.28],m.cabin)
++  w.box([0,1.03,.614],[1.09,.27,.17],m.frame)
++  w.rod([-.54,2.055,-.50],[.54,2.055,-.50],.036,m.frame)
++  bar([620,410,-1.10],.045,m.frame)
++  bar([623,402,-.51],.042,m.frame)
+   for(const side of [-1,1]){
++    const [rear,middle,front]=posts.map(([x,y,z])=>[side*x,y,z])
++    for(const joint of [rear,middle,front]){
++      const [x,,z]=joint
++      w.rod([x,.835,z],joint,.045,m.frame)
++      w.box([x,.916,z],[.126,.135,.135],m.steel)
++    }
++    const foot=[middle[0],.88,middle[2]]
++    w.rod(foot,rear,.038,m.hub)
++    w.rod(foot,front,.043,m.frame)
++    w.rod(rear,middle,.037,m.frame)
++    w.rod(middle,front,.039,m.frame)
++    w.rod([rear[0],.91,rear[2]],foot,.047,m.frame)
++    w.rod(foot,[front[0],.91,front[2]],.047,m.frame)
++    w.rod(rear,[side*-.39,.83,-1.77],.045,m.frame)
++    w.rod(front,[side*-.603,1.07,1.39],.044,m.hub)
++    w.rod([side*-.603,1.07,1.39],[side*-.40,.80,1.38],.055,m.frame)
++    w.rod([side*-.46,1.928,-.52],[side*-.46,2.055,-.50],.035,m.frame)
++    w.rod([side*-.44,1.98,-.45],[side*-.46,2.055,-.50],.032,m.frame)
++    w.rod([side*-.126,1.531,-.45],[side*-.37,1.531,-.45],.034,m.frame)
++    w.slab([rear,[side*-.61,1.30,-1.49],[side*-.60,.98,-1.43],
++      [side*-.675,.91,-.50],[side*-.685,1.39,-.51]],[.035*side,0,0],m.enamel)
++    for(const offset of [-.14,.14])w.box([side*.30+offset,.974,-.126],[.071,.176,.62],m.hub)
++    w.box([side*.30,1.108,-.125],[.45,.153,.61],m.seat)
+     w.box([side*.30,1.39,-.35],[.42,.65,.20],m.cabin,[.16,0,0])
+     w.box([side*.30,1.83,-.41],[.25,.25,.17],m.frame)
+     w.rod([side*.34,1.16,-.33],[side*.43,1.84,-.41],.029,m.vent)
+@@ -260,6 +296,28 @@ export function vehicle(T,m,p,far) {
+   const wheels=[],links=[]
+   const arms=workshop(T,body)
+   const L=far?1.32:p[6],W=far?1.04:p[7]-.194
++  // Crossmembers carry the two pivot rows. Boxed side rails overlap the
++  // undertray, leaving the tire and spring envelopes outside the frame.
++  const pivotY=far?.64:.85
++  for(const zSide of [-1,1]){
++    const axle=zSide*L
++    for(const dz of [-.25,.23]){
++      const z=zSide*(L+.22)+dz
++      arms.box([0,pivotY+.105,z],[.80,.265,.125],m.frame)
++    }
++    arms.box([0,.62,axle],[.86,.129,.142],m.hub)
++    for(const side of [-1,1]){
++      const x=side*.4
++      arms.box([x,pivotY+.094,zSide*(L-.07)],[.12,.19,1.19],m.frame)
++      arms.box([x,(.62+pivotY)/2,axle],[.14,pivotY-.49,.18],m.hub)
++      arms.rod([x,.63,axle],[x,pivotY+.11,axle+zSide*.46],.046,m.steel)
++      if(!far){
++        const tower=[side*(zSide>0?.47:.53),zSide>0?1.51:1.43,zSide*(zSide>0?1.89:1.58)]
++        arms.rod([x,pivotY+.14,axle-.34],tower,.058,m.frame)
++        arms.rod([x,pivotY+.14,axle+.34],tower,.058,m.frame)
++      }
++    }
++  }
+   for(const xSide of [-1,1])for(const zSide of [-1,1]){
+     const steer=new T.Group(),tire=wheel(T,m,xSide,far)
+     steer.position.set(xSide*W,.65,L*zSide);steer.add(tire);root.add(steer)
 diff --git a/scenes/salt/rally/volume.js b/scenes/salt/rally/volume.js
 index e13e0ce..d096fc1 100644
 --- a/scenes/salt/rally/volume.js
