@@ -219,6 +219,44 @@ export async function createCapturedFilm(context, slug, keys) {
 // carries the correct sawtooth outline, but depth jumps across overlapping pinnae.
 function shapeRest(T, part, geometry, key) {
   const {position:p,uv}=geometry.attributes
+  const smooth=T.MathUtils.smoothstep
+  if(part.name==='moss-covered-log'){
+    // The front of the trunk has to carry the front toes and both berries.
+    // Broaden the existing closed sections, retaining the bark and the knots.
+    const crown=key===90 ? -.96 : key===20 ? -.835 : -.778
+    const center=key===90 ? -5.46 : key===20 ? -5.21 : -5.07
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+      const weight=1-smooth(Math.abs(x),1.85,3.5)
+      const depth=z+weight*(key===180 ? .69 : .91)*smooth(z,center-.55,center+.76)
+      const level=smooth(y,crown-.31,crown-.093)*weight
+      p.setXYZ(i,x,T.MathUtils.lerp(y,crown,level),depth)
+    }
+  }
+  if(part.name==='courier-model' && key===20){
+    // The original pack fruit was joined to the bag. Keep its attachment
+    // enclosed inside the new radial shell and driven by the same joints.
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+      const w=smooth(y,.34,.52)*(1-smooth(x,-.16,.09))*smooth(-z,4.28,4.49)
+      if(w)p.setXYZ(i,x+w*(-.32-x)*.84,y+w*(.711-y)*.85,z+w*(-4.81-z)*.85)
+    }
+  }
+  if(part.name==='courier-model' && key===90){
+    // The unseen portion beneath the sweater was fused to the front wrist.
+    // Fold the shared volume into a single tapered forearm rather than letting
+    // a metre-wide strip follow the rear knee.
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+      const a=smooth(-y,.337,.51)*smooth(x,-.38,-.12)*(1-smooth(x,.424,.537))
+      if(!a)continue
+      const joint=smooth(-y,.43,.865)
+      const cx=-.046+.206*joint,cz=-4.36+.197*joint
+      const radius=.077+.165*smooth(-y,.705,.867)
+      const scale=Math.min(1,radius/Math.max(.001,Math.hypot(x-cx,z-cz)))
+      p.setXYZ(i,x+(cx-x)*(1-scale)*a,y,z+(cz-z)*(1-scale)*a)
+    }
+  }
   if(part.name==='shelter') {
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
@@ -302,36 +340,59 @@ function forestCast(T,root,spec,resources) {
     return ()=>source.getVertexPosition(nearest,p)
   }
   const cast={part,ball,pin,find}
-  if(spec.key===90) {
-    // Replace the pigment under the separate tracked far eye with socket skin.
-    for (const mat of find('courier-model').material) {
-      mat.onBeforeCompile=shader=>{
-        shader.vertexShader='varying vec3 socket;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n socket=position;')
-        shader.fragmentShader='varying vec3 socket;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-          float mask=length((socket-vec3(.752,.398,-4.386))/vec3(.103,.128,.19));
-          diffuseColor.rgb=mix(vec3(.009,.048,.032),diffuseColor.rgb,smoothstep(.88,1.13,mask));`)
-      }
+  // Replace painted pupils and the incomplete far cheek in bind space.
+  // The skin pigmentation travels with the head as the animal turns.
+  const night=spec.key===90, handoff=spec.key===180
+  const near=handoff ? [-.47,.51,-3.93] : night ? [.33,.39,-4.08] : [.34,.56,-4.04]
+  const far=handoff ? [-.17,.55,-4.24] : night ? [.745,.408,-4.43] : [.708,.50,-4.28]
+  for(const mat of find('courier-model').material){
+    mat.customProgramCacheKey=()=>'courier-'+spec.key
+    mat.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec3 bindPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n bindPoint=position;')
+      shader.fragmentShader='varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        vec3 p=bindPoint;
+        vec3 nearEye=vec3(${near.join(',')});
+        vec3 farEye=vec3(${far.join(',')});
+        float eye=min(length((p-nearEye)/vec3(.155,.149,.178)),length((p-farEye)/vec3(.16,.156,.245)));
+        vec3 cheek=p-farEye;
+        float skin=smoothstep(-.15,.01,cheek.x)*(1.-smoothstep(.31,.445,cheek.z));
+        skin*=smoothstep(-.545,-.345,cheek.y)*(1.-smoothstep(-.04,.09,cheek.y));
+        float lower=1.-smoothstep(-.405,-.235,cheek.y);
+        float freckles=sin(81.*p.y+6.*sin(42.*p.z))*cos(p.x*127.+p.y*30.);
+        vec3 pigment=${night?'vec3(.009,.069,.046)':'vec3(.51,.547,.087)'};
+        pigment*=.925+.075*freckles-.18*smoothstep(.79,1.,freckles);
+        pigment*=1.-.71*lower;
+        pigment*=.84+.15*cos(23.*cheek.y+3.*cheek.z);
+        diffuseColor.rgb=mix(diffuseColor.rgb,pigment,max(skin,1.-smoothstep(.73,1.,eye)));
+        ${handoff ? `float stain=smoothstep(-.63,-.49,p.x)*(1.-smoothstep(-.11,-.005,p.y))*smoothstep(-4.55,-4.30,p.z);
+        float row=.53+.33*sin((p.x-p.y)*178.);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.023,.039,.062)*row,stain);` : ''}
+      `)
     }
   }
-  if(spec.key===180) {
-    for(const mat of find('courier-model').material){
-      mat.onBeforeCompile=shader=>{
-        shader.vertexShader='varying vec3 bindPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n bindPoint=position;')
-        shader.fragmentShader='varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-          vec3 p=bindPoint;
-          float stain=smoothstep(-.63,-.49,p.x)*(1.-smoothstep(-.11,-.005,p.y))*smoothstep(-4.55,-4.30,p.z);
-          float row=.53+.33*sin((p.x-p.y)*178.);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.023,.039,.062)*row,stain);
-          float cheek=(1.-smoothstep(-4.24,-4.05,p.z))*smoothstep(-.31,-.20,p.x)*(1.-smoothstep(.44,.49,p.y))*smoothstep(.16,.27,p.y);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.51,.087),cheek*.82);`)
-      }
+  if(night) {
+    // Round the rain-darkened wrists between the cuff and the tracked toes.
+    for(const [from,to] of [[[-.074,-.47,-4.26],[.183,-.80,-4.114]],[[.623,-.508,-4.98],[.889,-.82,-4.74]]]){
+      const a=pin('courier-model',from), b=pin('courier-model',to)
+      const limb=link(T,cast,root,'Courier wrist',0x082b21)
+      updates.push(()=>bridge(limb,a(),b(),.068))
     }
   }
-  if(spec.eyes)updates.push(makeEyes(T,root,spec.eyes,cast))
+  if(handoff) {
+    const base=pin('courier-model',[-.339,.175,-3.869])
+    const jaw=ball(root,'Lower jaw',0x70651d)
+    jaw.scale.set(.218,.111,.158)
+    jaw.rotation.z=.16
+    updates.push(()=>{
+      jaw.position.copy(base())
+      jaw.position.y-=.025
+      jaw.position.x+=.006
+      jaw.position.z-=.245
+    })
+  }
+  updates.push(makeEyes(T,root,spec,cast))
   if(find('mouth-vault'))updates.push(bindSmile(T,cast,root,tracked,resources))
-  if(spec.key===180 || spec.key===90) {
-    updates.push(fruitRig(T,cast,root,spec.key,resources))
-  }
+  updates.push(fruitRig(T,cast,root,spec.key))
   if(spec.key===180) {
     updates.push(snailRig(T,cast,root))
   }
@@ -449,6 +510,21 @@ function strawberry(T,{ball,part},root,label,night) {
 function fruitRig(T,cast,root,key) {
   const night=key===90, label=night?'berry':'near-berry'
   const fruit=strawberry(T,cast,root,label+' flesh',night)
+  if(key===20){
+    const anchor=cast.pin('courier-model',[-.325,.714,-4.815])
+    fruit.scale.set(1.34,1.13,1.30)
+    fruit.rotation.z=.38
+    const tray=cast.ball(root,'Pack top flap',0x733e2a)
+    tray.scale.set(.345,.096,.323)
+    tray.rotation.z=.16
+    return ()=>{
+      fruit.position.copy(anchor())
+      fruit.position.x-=.025
+      tray.position.copy(fruit.position)
+      tray.position.y-=.33
+      tray.position.x-=.046
+    }
+  }
   cast.find(label).visible=cast.find(label+'-calyx').visible=false
   if(night){
     const anchor=cast.pin('berry',[-.32,.64,-4.52])
@@ -462,12 +538,48 @@ function fruitRig(T,cast,root,key) {
   cast.find('ground-berry').visible=cast.find('ground-berry-calyx').visible=false
   const settled=strawberry(T,cast,root,'Resting berry',false)
   settled.scale.setScalar(.91)
-  settled.position.set(.311,-.555,-4.36);settled.rotation.z=.76
+  settled.position.set(.328,0,-4.522);settled.rotation.z=.76
   fruit.scale.setScalar(.957)
+  const log=cast.find('moss-covered-log')
+  // Seat the lowest point of the rotated flesh on the actual bark at its
+  // footprint. A pair of contact shadows follows both bodies in world space.
+  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0))
+  const surface=new T.Vector3(),q=new T.Vector3()
+  function seat(group){
+    const points=group.children[0].geometry.attributes.position
+    group.position.y=0
+    group.updateMatrix()
+    surface.set(0,Infinity,0)
+    for(let i=0;i<points.count;i++){
+      q.fromBufferAttribute(points,i).applyMatrix4(group.matrix)
+      if(q.y<surface.y)surface.copy(q)
+    }
+    ray.ray.origin.set(surface.x,0,surface.z)
+    const hit=ray.intersectObject(log,false)[0]
+    if(!hit)throw new Error('Fruit footprint outside the log')
+    return hit.point.y-surface.y-.004
+  }
+  settled.position.y=seat(settled)
+  fruit.rotation.set(0,.17,-.76)
+  fruit.position.set(.424,0,-3.919)
+  const placed=seat(fruit)
+  const previous=log.material.onBeforeCompile
+  log.material.onBeforeCompile=(shader,renderer)=>{
+    previous(shader,renderer)
+    shader.uniforms.berry={value:fruit.position}
+    shader.uniforms.fixedFruit={value:settled.position}
+    shader.fragmentShader='uniform vec3 berry,fixedFruit;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 d=grovePoint.xz-berry.xz;
+      vec2 e=grovePoint.xz-fixedFruit.xz;
+      outgoingLight*=1.-.55*exp(-dot(e,e)*19.)-.58*exp(-dot(d,d)*18.)*(1.-smoothstep(.305,.67,berry.y-grovePoint.y));
+      #include <opaque_fragment>`)
+  }
+  const keyFn=log.material.customProgramCacheKey()
+  log.material.customProgramCacheKey=()=>keyFn+'-fruit'
   const poses=[
     [160,-.182,-.235,-4.084],[173,-.024,-.139,-4.04],[180,.013,-.095,-4.02],
-    [190,.146,-.133,-3.91],[200,.278,-.177,-3.855],[210,.342,-.246,-3.81],
-    [220,.399,-.374,-3.79],[230,.418,-.371,-3.755],[237,.431,-.37,-3.80]
+    [190,.146,-.133,-3.978],[200,.278,-.177,-3.941],[210,.342,-.246,-3.915],
+    [220,.414,placed,-3.919],[224,.424,placed,-3.919]
   ]
   const times=poses.map(p=>p[0]),p=new T.Vector3()
   const grasp=handoff(T,cast,root,fruit)
@@ -567,10 +679,10 @@ function separateHand(T,geometry) {
   const smooth=T.MathUtils.smoothstep
   for(let i=0;i<position.count;i++) {
     const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
-    if(y>.008 && y<.24 && x>-.39 && z>-4.5){
-      const lip=-.403+1.57*y
-      if(x>lip){
-        position.setX(i,lip+.08*(x-lip))
+    if(y>.0 && y<.24 && x>-.45 && z>-4.5){
+      const lip=-.389+1.38*y
+      if(x>lip-.10){
+        position.setX(i,Math.min(x,lip+.04*(x-lip)))
         const w=smooth(y,.01,.23)
         skinIndex.setXYZW(i,39,78,31,16)
         skinWeight.setXYZW(i,.60*(1-w),.4*(1-w),.5*w,.5*w)

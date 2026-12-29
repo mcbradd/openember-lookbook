@@ -55,7 +55,7 @@ function compareCut({cut, frames, cuts, fps}) {
 }
 
 // Native framebuffer comparisons keep CSS, labels and overlays out of the result.
-function inspectFrame({frame, full}) {
+function inspectFrame({frame, full, salt}) {
   const p = atelierPlayer
   const gl = p.canvas.getContext('webgl2')
   const {width, height} = p.canvas
@@ -77,7 +77,17 @@ function inspectFrame({frame, full}) {
         if (Math.abs(data[i] - data[0]) > 4 || Math.abs(data[i+1] - data[1]) > 4 ||
             Math.abs(data[i+2] - data[2]) > 4) contrast++
       }
-      check(contrast >= 64, name + ' is empty')
+      const discharge = salt && state.shot === 3 && pass === 'final'
+      const pureEmissionOff = discharge && state.intensity === 0
+      if (pureEmissionOff) {
+        check(data.every((value, i) => i % 4 === 3 || value === 0), 'disabled discharge must be black')
+        // The same black image must fail the ordinary default-intensity check.
+        check(!validContrast(contrast, 1), 'default discharge blackout escaped detection')
+      }
+      function validContrast(count, intensity) {
+        return count >= 64 || (discharge && intensity === 0)
+      }
+      check(validContrast(contrast, state.intensity), name + ' is empty')
     }
     return data
   }
@@ -184,7 +194,7 @@ async function verify(browser) {
   const targets = full ? cuts.map((cut, i) => Math.floor((cut + (cuts[i+1] ?? frames)) / 2)) : [salt ? 230 : 102]
   for (const [i, frame] of targets.entries()) {
     if (full) await page.evaluate(compareCut, {cut: cuts[i], frames, cuts, fps})
-    await page.evaluate(inspectFrame, {frame, full})
+    await page.evaluate(inspectFrame, {frame, full, salt})
   }
   await action('reset')
   const reset = await state()

@@ -67,6 +67,8 @@ The film owner receives the source revision, approved calibration directory, cut
 | M6 entry | Validate Pixal, six independent clocks and resources, camera movement across the mesa, pilot helmet edge and full-player fade. | Keep diagnostic captures distinct from the assembled edit. |
 | M4 · re-review | [e4801b5](https://github.com/mcbradd/openember-lookbook/commit/e4801b5), water_jury at 09:31 UTC. All seven dimensions passed for each cut. Geometry, pore mapping, room extent, finger curl and wrist shading repaired. Rounder fingers, smooth skin and the angular sill remain visible. Both 240-frame loops and PCM passed. | Portfolio approved on the second candidate. |
 | M5 · first verdict | 7805b0c, forest_jury. All 67 served files matched. Motion and sound played through. Drag revealed the forest boundary, foreground leaf intrusions, stretched character surfaces and an unsupported berry. | Withhold the card and revisit the same poses. |
+| M4 · published | 65f2f12, three linked player routes, 72 byte-identical assets and 78 matching browser responses. | Public navigation verified. |
+| M6 · first candidate | Salt Circuit uses 84 checked imports including the separately stored Pixal model. All three CPU geometry checks passed. The complete local player test passed twice, including a black frame at zero discharge intensity and visible emission at normal power. Six touch targets verified at 390 × 844. | Require live inspection of all six cuts. |
 | M5–M7 | Require the work and live evidence above. | Open |
 
 ### Calibration ledger

@@ -1,8 +1,8 @@
 diff --git a/capture/eyes.js b/capture/eyes.js
-index 6312c28..3d35032 100644
+index 6312c28..8a9ec9e 100644
 --- a/capture/eyes.js
 +++ b/capture/eyes.js
-@@ -1,35 +1,46 @@
+@@ -1,35 +1,69 @@
 -/** Sclera and pupil share a socket and light, with measured gaze at discrete pose keys. */
 -export function makeEyes(T,root,eyes) {
 -  const sockets=[],geometry=new T.SphereGeometry(1,30,20),normal=new T.Vector3(),up=new T.Vector3(0,0,1)
@@ -13,17 +13,7 @@ index 6312c28..3d35032 100644
 -    const black=new T.MeshPhysicalMaterial({color:0x070707,roughness:.25,specularIntensity:.17})
 -    const globe=new T.Mesh(geometry,sclera),pupil=new T.Mesh(geometry,black)
 -    globe.name=eye.name+' globe';pupil.name=eye.name+' pupil'
-+/** Closed globe, pupil and folded upper lid share one animated socket. */
-+export function makeEyes(T, root, eyes, cast) {
-+  if (!eyes?.length) return () => {}
-+  const scratch = new T.Vector3(), up = new T.Vector3(0,0,1)
-+  const sockets = eyes.map(eye => {
-+    const near = eye.name === 'near-eye'
-+    const anchor = cast.pin('courier-model', near ? [.327,.362,-4.02] : [.751,.40,-4.295])
-+    const color = new T.Color().setRGB(...eye.white.map(v=>v/255),T.SRGBColorSpace)
-+    const globe = cast.ball(root,eye.name+' globe',color)
-+    const pupil = cast.ball(root,eye.name+' pupil',0x080708)
-     globe.scale.fromArray(eye.radius)
+-    globe.scale.fromArray(eye.radius)
 -    root.add(globe,pupil)
 -    resources.push(sclera,black)
 -    sockets.push({eye,globe,pupil})
@@ -34,40 +24,69 @@ index 6312c28..3d35032 100644
 -        globe.visible=pupil.visible=pass==='final'
 -        if(!globe.visible)continue
 -        const keys=eye.keys
--        let j=keys.findIndex(k=>k[0]>frame)
--        if(j<0)j=keys.length
--        const l=keys[Math.max(0,j-1)],r=keys[Math.min(j,keys.length-1)]
--        const t=l===r?0:(frame-l[0])/(r[0]-l[0])
++/** Socket locations in the rest mesh. The pupils share the lid's frame of
++ * reference, so the shape is readable from both sides of the muzzle. */
++const sockets = {
++  20: [[.34,.565,-3.956], [.733,.511,-4.124]],
++  90: [[.33,.378,-4.02], [.752,.402,-4.31]],
++  180:[[-.47,.514,-3.875], [-.173,.551,-4.116]]
++}
++
++export function makeEyes(T,root,spec,cast) {
++  const night=spec.key===90,delivery=spec.key===180
++  const scratch=new T.Vector3(), up=new T.Vector3(0,0,1)
++  const pair=sockets[spec.key].map((point,i)=>{
++    const near=i===0, name=near?'near-eye':'far-eye'
++    const track=spec.eyes?.[i],anchor=cast.pin('courier-model',point)
++    const color=night ? new T.Color().setRGB(...track.white.map(v=>v/255),T.SRGBColorSpace) : 0xffefd9
++    const globe=cast.ball(root,name+' globe',color)
++    const pupil=cast.ball(root,name+' pupil',night ? 0x070c11 : 0x231308)
++    const green=night ? 0x285538 : 0xa4b44d
++    const socket=cast.ball(root,name+' socket',green)
++    const r=near ? .099 : .092
++    globe.scale.set(r,r*.995,r*.965)
++    socket.scale.set(r*1.28,r*1.31,r*1.22)
++    const lid=night ? cast.find(name+'-lid') : null
++    if(lid)lid.visible=false
++    const hood=cast.part(root,name+' hood',new T.SphereGeometry(1,36,20),green)
++    hood.scale.copy(globe.scale).multiplyScalar(1.12)
++    return {track,globe,pupil,hood,anchor,lid,near,socket,normal:new T.Vector3()}
++  })
++  return frame=>{
++    for(const {track,globe,pupil,hood,anchor,lid,near,normal,socket} of pair) {
++      globe.position.copy(anchor())
++      globe.position.x+=near ? -.006 : night ? .066 : .028
++      globe.position.y+=near ? 0 : night ? .036 : .009
++      globe.position.z+=near ? -.032 : night ? -.035 : -.069
++      socket.position.copy(globe.position)
++      socket.position.z-=.073
++      socket.position.x-=near ? .033 : .047
++      socket.position.y+=.009
++      if(track){
++        const keys=track.keys
+         let j=keys.findIndex(k=>k[0]>frame)
+         if(j<0)j=keys.length
+         const l=keys[Math.max(0,j-1)],r=keys[Math.min(j,keys.length-1)]
+         const t=l===r?0:(frame-l[0])/(r[0]-l[0])
 -        globe.position.fromArray(l,1).lerp(scratch.fromArray(r,1),t)
--        normal.fromArray(l,4).lerp(scratch.fromArray(r,4),t).normalize()
+         normal.fromArray(l,4).lerp(scratch.fromArray(r,4),t).normalize()
 -        pupil.position.copy(globe.position).add(scratch.copy(normal).multiply(globe.scale).multiplyScalar(.967))
 -        pupil.quaternion.setFromUnitVectors(up,normal)
 -        pupil.scale.set(eye.pupil,eye.pupil,eye.pupil*.34)
-+    const lid = cast.find(eye.name+'-lid')
-+    lid.visible = false
-+    // The last latitude folds inside the globe instead of ending at an open edge.
-+    const shape = new T.SphereGeometry(1,36,20)
-+    const hood = cast.part(root,eye.name+' hood',shape,near ? 0x254b2b : 0x1f442d)
-+    hood.scale.copy(globe.scale).multiplyScalar(1.13)
-+    return { eye, globe, pupil, hood, anchor, lid, near, normal:new T.Vector3() }
-+  })
-+  return frame => {
-+    for (const {eye,globe,pupil,hood,anchor,lid,near,normal} of sockets) {
-+      const keys=eye.keys
-+      let j=keys.findIndex(k=>k[0]>frame)
-+      if(j<0)j=keys.length
-+      const l=keys[Math.max(0,j-1)],r=keys[Math.min(j,keys.length-1)]
-+      const t=l===r?0:(frame-l[0])/(r[0]-l[0])
-+      globe.position.copy(anchor())
-+      globe.position.z -= near ? .041 : .013
-+      normal.fromArray(l,4).lerp(scratch.fromArray(r,4),t).normalize()
-+      pupil.position.copy(globe.position).add(scratch.copy(normal).multiply(globe.scale).multiplyScalar(.968))
++      }else{
++        const look=delivery ? T.MathUtils.smoothstep(frame,178,210)*(1-T.MathUtils.smoothstep(frame,222,237)) : 0
++        normal.set(near ? .62 : .69, delivery ? -.21-.35*look : .03, .79-.18*look).normalize()
++      }
++      pupil.position.copy(globe.position).add(scratch.copy(normal).multiply(globe.scale).multiplyScalar(.955))
 +      pupil.quaternion.setFromUnitVectors(up,normal)
-+      pupil.scale.set(eye.pupil,eye.pupil,eye.pupil*.30)
++      const radius=night ? .037 : .043
++      pupil.scale.set(radius,radius*1.1,radius*.32)
 +      hood.position.copy(globe.position)
-+      const reach=.64+lid.morphTargetInfluences[0]*1.7
++      const reach=(lid?.morphTargetInfluences[0]||0)*2.46
++      hood.visible=reach>.12
++      if(!hood.visible)continue
 +      const {position,uv}=hood.geometry.attributes
-+      for (let i=0;i<position.count;i++) {
++      for(let i=0;i<position.count;i++){
 +        const u=uv.getX(i)*Math.PI*2,v=(1-uv.getY(i))*20
 +        const phi=Math.min(v/18,1)*reach
 +        const r=v>19.5 ? 0 : v>18.5 ? .84 : 1
@@ -81,7 +100,7 @@ index 6312c28..3d35032 100644
    }
  }
 diff --git a/capture/film.js b/capture/film.js
-index a2889d2..6b9dbb1 100644
+index a2889d2..6944662 100644
 --- a/capture/film.js
 +++ b/capture/film.js
 @@ -42,6 +42,7 @@ async function loadShot({ THREE: T, assetURL }, slug, key) {
@@ -138,7 +157,7 @@ index a2889d2..6b9dbb1 100644
      clearance=current.woodland ? -.9 : null
      orbitTarget.copy(current.target)
      keyLight.position.set(-.33,.59,.74).applyAxisAngle(lightAxis, light)
-@@ -210,3 +213,427 @@ export async function createCapturedFilm(context, slug, keys) {
+@@ -210,3 +213,539 @@ export async function createCapturedFilm(context, slug, keys) {
    }
    return { scene, camera, orbitTarget, update, render, dispose() { shots.forEach(s => s.dispose()) } }
  }
@@ -148,6 +167,44 @@ index a2889d2..6b9dbb1 100644
 +// carries the correct sawtooth outline, but depth jumps across overlapping pinnae.
 +function shapeRest(T, part, geometry, key) {
 +  const {position:p,uv}=geometry.attributes
++  const smooth=T.MathUtils.smoothstep
++  if(part.name==='moss-covered-log'){
++    // The front of the trunk has to carry the front toes and both berries.
++    // Broaden the existing closed sections, retaining the bark and the knots.
++    const crown=key===90 ? -.96 : key===20 ? -.835 : -.778
++    const center=key===90 ? -5.46 : key===20 ? -5.21 : -5.07
++    for(let i=0;i<p.count;i++){
++      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
++      const weight=1-smooth(Math.abs(x),1.85,3.5)
++      const depth=z+weight*(key===180 ? .69 : .91)*smooth(z,center-.55,center+.76)
++      const level=smooth(y,crown-.31,crown-.093)*weight
++      p.setXYZ(i,x,T.MathUtils.lerp(y,crown,level),depth)
++    }
++  }
++  if(part.name==='courier-model' && key===20){
++    // The original pack fruit was joined to the bag. Keep its attachment
++    // enclosed inside the new radial shell and driven by the same joints.
++    for(let i=0;i<p.count;i++){
++      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
++      const w=smooth(y,.34,.52)*(1-smooth(x,-.16,.09))*smooth(-z,4.28,4.49)
++      if(w)p.setXYZ(i,x+w*(-.32-x)*.84,y+w*(.711-y)*.85,z+w*(-4.81-z)*.85)
++    }
++  }
++  if(part.name==='courier-model' && key===90){
++    // The unseen portion beneath the sweater was fused to the front wrist.
++    // Fold the shared volume into a single tapered forearm rather than letting
++    // a metre-wide strip follow the rear knee.
++    for(let i=0;i<p.count;i++){
++      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
++      const a=smooth(-y,.337,.51)*smooth(x,-.38,-.12)*(1-smooth(x,.424,.537))
++      if(!a)continue
++      const joint=smooth(-y,.43,.865)
++      const cx=-.046+.206*joint,cz=-4.36+.197*joint
++      const radius=.077+.165*smooth(-y,.705,.867)
++      const scale=Math.min(1,radius/Math.max(.001,Math.hypot(x-cx,z-cz)))
++      p.setXYZ(i,x+(cx-x)*(1-scale)*a,y,z+(cz-z)*(1-scale)*a)
++    }
++  }
 +  if(part.name==='shelter') {
 +    for(let i=0;i<p.count;i++){
 +      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
@@ -231,36 +288,59 @@ index a2889d2..6b9dbb1 100644
 +    return ()=>source.getVertexPosition(nearest,p)
 +  }
 +  const cast={part,ball,pin,find}
-+  if(spec.key===90) {
-+    // Replace the pigment under the separate tracked far eye with socket skin.
-+    for (const mat of find('courier-model').material) {
-+      mat.onBeforeCompile=shader=>{
-+        shader.vertexShader='varying vec3 socket;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n socket=position;')
-+        shader.fragmentShader='varying vec3 socket;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-+          float mask=length((socket-vec3(.752,.398,-4.386))/vec3(.103,.128,.19));
-+          diffuseColor.rgb=mix(vec3(.009,.048,.032),diffuseColor.rgb,smoothstep(.88,1.13,mask));`)
-+      }
++  // Replace painted pupils and the incomplete far cheek in bind space.
++  // The skin pigmentation travels with the head as the animal turns.
++  const night=spec.key===90, handoff=spec.key===180
++  const near=handoff ? [-.47,.51,-3.93] : night ? [.33,.39,-4.08] : [.34,.56,-4.04]
++  const far=handoff ? [-.17,.55,-4.24] : night ? [.745,.408,-4.43] : [.708,.50,-4.28]
++  for(const mat of find('courier-model').material){
++    mat.customProgramCacheKey=()=>'courier-'+spec.key
++    mat.onBeforeCompile=shader=>{
++      shader.vertexShader='varying vec3 bindPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n bindPoint=position;')
++      shader.fragmentShader='varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
++        vec3 p=bindPoint;
++        vec3 nearEye=vec3(${near.join(',')});
++        vec3 farEye=vec3(${far.join(',')});
++        float eye=min(length((p-nearEye)/vec3(.155,.149,.178)),length((p-farEye)/vec3(.16,.156,.245)));
++        vec3 cheek=p-farEye;
++        float skin=smoothstep(-.15,.01,cheek.x)*(1.-smoothstep(.31,.445,cheek.z));
++        skin*=smoothstep(-.545,-.345,cheek.y)*(1.-smoothstep(-.04,.09,cheek.y));
++        float lower=1.-smoothstep(-.405,-.235,cheek.y);
++        float freckles=sin(81.*p.y+6.*sin(42.*p.z))*cos(p.x*127.+p.y*30.);
++        vec3 pigment=${night?'vec3(.009,.069,.046)':'vec3(.51,.547,.087)'};
++        pigment*=.925+.075*freckles-.18*smoothstep(.79,1.,freckles);
++        pigment*=1.-.71*lower;
++        pigment*=.84+.15*cos(23.*cheek.y+3.*cheek.z);
++        diffuseColor.rgb=mix(diffuseColor.rgb,pigment,max(skin,1.-smoothstep(.73,1.,eye)));
++        ${handoff ? `float stain=smoothstep(-.63,-.49,p.x)*(1.-smoothstep(-.11,-.005,p.y))*smoothstep(-4.55,-4.30,p.z);
++        float row=.53+.33*sin((p.x-p.y)*178.);
++        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.023,.039,.062)*row,stain);` : ''}
++      `)
 +    }
 +  }
-+  if(spec.key===180) {
-+    for(const mat of find('courier-model').material){
-+      mat.onBeforeCompile=shader=>{
-+        shader.vertexShader='varying vec3 bindPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n bindPoint=position;')
-+        shader.fragmentShader='varying vec3 bindPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-+          vec3 p=bindPoint;
-+          float stain=smoothstep(-.63,-.49,p.x)*(1.-smoothstep(-.11,-.005,p.y))*smoothstep(-4.55,-4.30,p.z);
-+          float row=.53+.33*sin((p.x-p.y)*178.);
-+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.023,.039,.062)*row,stain);
-+          float cheek=(1.-smoothstep(-4.24,-4.05,p.z))*smoothstep(-.31,-.20,p.x)*(1.-smoothstep(.44,.49,p.y))*smoothstep(.16,.27,p.y);
-+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.51,.087),cheek*.82);`)
-+      }
++  if(night) {
++    // Round the rain-darkened wrists between the cuff and the tracked toes.
++    for(const [from,to] of [[[-.074,-.47,-4.26],[.183,-.80,-4.114]],[[.623,-.508,-4.98],[.889,-.82,-4.74]]]){
++      const a=pin('courier-model',from), b=pin('courier-model',to)
++      const limb=link(T,cast,root,'Courier wrist',0x082b21)
++      updates.push(()=>bridge(limb,a(),b(),.068))
 +    }
 +  }
-+  if(spec.eyes)updates.push(makeEyes(T,root,spec.eyes,cast))
++  if(handoff) {
++    const base=pin('courier-model',[-.339,.175,-3.869])
++    const jaw=ball(root,'Lower jaw',0x70651d)
++    jaw.scale.set(.218,.111,.158)
++    jaw.rotation.z=.16
++    updates.push(()=>{
++      jaw.position.copy(base())
++      jaw.position.y-=.025
++      jaw.position.x+=.006
++      jaw.position.z-=.245
++    })
++  }
++  updates.push(makeEyes(T,root,spec,cast))
 +  if(find('mouth-vault'))updates.push(bindSmile(T,cast,root,tracked,resources))
-+  if(spec.key===180 || spec.key===90) {
-+    updates.push(fruitRig(T,cast,root,spec.key,resources))
-+  }
++  updates.push(fruitRig(T,cast,root,spec.key))
 +  if(spec.key===180) {
 +    updates.push(snailRig(T,cast,root))
 +  }
@@ -378,6 +458,21 @@ index a2889d2..6b9dbb1 100644
 +function fruitRig(T,cast,root,key) {
 +  const night=key===90, label=night?'berry':'near-berry'
 +  const fruit=strawberry(T,cast,root,label+' flesh',night)
++  if(key===20){
++    const anchor=cast.pin('courier-model',[-.325,.714,-4.815])
++    fruit.scale.set(1.34,1.13,1.30)
++    fruit.rotation.z=.38
++    const tray=cast.ball(root,'Pack top flap',0x733e2a)
++    tray.scale.set(.345,.096,.323)
++    tray.rotation.z=.16
++    return ()=>{
++      fruit.position.copy(anchor())
++      fruit.position.x-=.025
++      tray.position.copy(fruit.position)
++      tray.position.y-=.33
++      tray.position.x-=.046
++    }
++  }
 +  cast.find(label).visible=cast.find(label+'-calyx').visible=false
 +  if(night){
 +    const anchor=cast.pin('berry',[-.32,.64,-4.52])
@@ -391,12 +486,48 @@ index a2889d2..6b9dbb1 100644
 +  cast.find('ground-berry').visible=cast.find('ground-berry-calyx').visible=false
 +  const settled=strawberry(T,cast,root,'Resting berry',false)
 +  settled.scale.setScalar(.91)
-+  settled.position.set(.311,-.555,-4.36);settled.rotation.z=.76
++  settled.position.set(.328,0,-4.522);settled.rotation.z=.76
 +  fruit.scale.setScalar(.957)
++  const log=cast.find('moss-covered-log')
++  // Seat the lowest point of the rotated flesh on the actual bark at its
++  // footprint. A pair of contact shadows follows both bodies in world space.
++  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0))
++  const surface=new T.Vector3(),q=new T.Vector3()
++  function seat(group){
++    const points=group.children[0].geometry.attributes.position
++    group.position.y=0
++    group.updateMatrix()
++    surface.set(0,Infinity,0)
++    for(let i=0;i<points.count;i++){
++      q.fromBufferAttribute(points,i).applyMatrix4(group.matrix)
++      if(q.y<surface.y)surface.copy(q)
++    }
++    ray.ray.origin.set(surface.x,0,surface.z)
++    const hit=ray.intersectObject(log,false)[0]
++    if(!hit)throw new Error('Fruit footprint outside the log')
++    return hit.point.y-surface.y-.004
++  }
++  settled.position.y=seat(settled)
++  fruit.rotation.set(0,.17,-.76)
++  fruit.position.set(.424,0,-3.919)
++  const placed=seat(fruit)
++  const previous=log.material.onBeforeCompile
++  log.material.onBeforeCompile=(shader,renderer)=>{
++    previous(shader,renderer)
++    shader.uniforms.berry={value:fruit.position}
++    shader.uniforms.fixedFruit={value:settled.position}
++    shader.fragmentShader='uniform vec3 berry,fixedFruit;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
++      vec2 d=grovePoint.xz-berry.xz;
++      vec2 e=grovePoint.xz-fixedFruit.xz;
++      outgoingLight*=1.-.55*exp(-dot(e,e)*19.)-.58*exp(-dot(d,d)*18.)*(1.-smoothstep(.305,.67,berry.y-grovePoint.y));
++      #include <opaque_fragment>`)
++  }
++  const keyFn=log.material.customProgramCacheKey()
++  log.material.customProgramCacheKey=()=>keyFn+'-fruit'
 +  const poses=[
 +    [160,-.182,-.235,-4.084],[173,-.024,-.139,-4.04],[180,.013,-.095,-4.02],
-+    [190,.146,-.133,-3.91],[200,.278,-.177,-3.855],[210,.342,-.246,-3.81],
-+    [220,.399,-.374,-3.79],[230,.418,-.371,-3.755],[237,.431,-.37,-3.80]
++    [190,.146,-.133,-3.978],[200,.278,-.177,-3.941],[210,.342,-.246,-3.915],
++    [220,.414,placed,-3.919],[224,.424,placed,-3.919]
 +  ]
 +  const times=poses.map(p=>p[0]),p=new T.Vector3()
 +  const grasp=handoff(T,cast,root,fruit)
@@ -496,10 +627,10 @@ index a2889d2..6b9dbb1 100644
 +  const smooth=T.MathUtils.smoothstep
 +  for(let i=0;i<position.count;i++) {
 +    const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
-+    if(y>.008 && y<.24 && x>-.39 && z>-4.5){
-+      const lip=-.403+1.57*y
-+      if(x>lip){
-+        position.setX(i,lip+.08*(x-lip))
++    if(y>.0 && y<.24 && x>-.45 && z>-4.5){
++      const lip=-.389+1.38*y
++      if(x>lip-.10){
++        position.setX(i,Math.min(x,lip+.04*(x-lip)))
 +        const w=smooth(y,.01,.23)
 +        skinIndex.setXYZW(i,39,78,31,16)
 +        skinWeight.setXYZW(i,.60*(1-w),.4*(1-w),.5*w,.5*w)
@@ -567,10 +698,10 @@ index a2889d2..6b9dbb1 100644
 +  }
 +}
 diff --git a/capture/woodland-set.js b/capture/woodland-set.js
-index d115fc8..8acdeb6 100644
+index d115fc8..267f881 100644
 --- a/capture/woodland-set.js
 +++ b/capture/woodland-set.js
-@@ -1,141 +1,307 @@
+@@ -1,141 +1,366 @@
 -/** Continue the measured miniature set through the full inspection orbit. All placement is in scene units. */
 +/** Build the miniature forest around the calibrated clearing. */
  export async function extendWoodland(T, root, spec, path) {
@@ -585,6 +716,16 @@ index d115fc8..8acdeb6 100644
 -  for(let i=0;i<pos.count;i++) {
 -    const x=pos.getX(i),z=pos.getZ(i)
 -    pos.setY(i,-1.5+.08*Math.sin(.57*x+.39*z)+.055*Math.cos(.63*z-.32*x))
+-  }
+-  groundGeometry.computeVertexNormals()
+-  const groundMaterial=new T.MeshStandardMaterial({map:soil,roughness:.96})
+-  groundMaterial.onBeforeCompile=shader=>{
+-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+-      vec2 uv=vMapUv;
+-      vec3 a=texture2D(map,uv).rgb;
+-      vec3 b=texture2D(map,mat2(.73,-.68,.68,.73)*uv*1.63+vec2(.29,.47)).rgb;
+-      vec3 c=texture2D(map,mat2(.44,.89,-.89,.44)*uv*.67+vec2(.61,.17)).rgb;
+-      diffuseColor.rgb*=mix(mix(a,b,.43),c,.28);`)
 +  const night = spec.key === 90, amber = spec.key === 180
 +  let seed = 5137
 +  const random = () => (seed = (1664525*seed + 1013904223) >>> 0)/4294967296
@@ -633,18 +774,10 @@ index d115fc8..8acdeb6 100644
 +  const height = (x,z) => {
 +    const distance=Math.hypot(x,(z+4.8)*1.6)
 +    const shoulder=Math.min(1,Math.max(0,(distance-1.75)/4))
-+    return (night ? -1.65 : -1.47)+shoulder*(.18+.21*Math.sin(x*1.4+z*.6)+.18*Math.cos(z*1.35-x*.8))
++    const hollow=Math.max(0,Math.min(1,(-z-6)/4))
++    return (night ? -1.65 : -1.47)-hollow*1.7+shoulder*(-.18+.21*Math.sin(x*1.4+z*.6)+.18*Math.cos(z*1.35-x*.8))
 +      +.05*Math.sin(x*4.7+z*3.1)*Math.cos(z*2.3-x*1.2)
-   }
--  groundGeometry.computeVertexNormals()
--  const groundMaterial=new T.MeshStandardMaterial({map:soil,roughness:.96})
--  groundMaterial.onBeforeCompile=shader=>{
--    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
--      vec2 uv=vMapUv;
--      vec3 a=texture2D(map,uv).rgb;
--      vec3 b=texture2D(map,mat2(.73,-.68,.68,.73)*uv*1.63+vec2(.29,.47)).rgb;
--      vec3 c=texture2D(map,mat2(.44,.89,-.89,.44)*uv*.67+vec2(.61,.17)).rgb;
--      diffuseColor.rgb*=mix(mix(a,b,.43),c,.28);`)
++  }
 +  const ground=keep(new T.PlaneGeometry(44,44,200,200))
 +  ground.rotateX(-Math.PI/2)
 +  ground.translate(0,0,-4.5)
@@ -722,42 +855,26 @@ index d115fc8..8acdeb6 100644
 -    const r=1+t*.32
 -    cp.setXYZ(i,x*r,y*r,z*r)
 -    cc.push(.53+t*.17,.58+t*.19,.49+t*.13)
+-  }
+-  crown.setAttribute('color',new T.Float32BufferAttribute(cc,3));crown.computeVertexNormals()
+-  const trees=new T.InstancedMesh(branch,bark,100), canopy=new T.InstancedMesh(crown,leaves,150)
 +  detail(floorPaint,`
 +    float shade=.81+.28*sin(p.x*1.4+p.z*.7)*sin(p.z*1.9);
-+    float shadow=1.-.67*exp(-pow(abs(p.z+5.1),2.)*2.);
++    float shadow=1.-.67*exp(-pow(abs(p.z+4.7),2.)*1.5);
 +    diffuseColor.rgb=moss*shade*shadow;
 +  `)
-+  const terrain=landscape.material
-+  terrain.alphaTest=.5
-+  terrain.depthWrite=true
-+  detail(terrain,`
-+    if(forestTint.r>.99 && forestTint.b<.3) {
-+      float sun=smoothstep(.62,.83,p.x/(-p.z))*smoothstep(.12,.42,p.y/(-p.z));
-+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.54,.18),sun*.55);
-+    }
-+    float rim=max(smoothstep(.24,.47,abs(vMapUv.x-.5)),smoothstep(.486,.50,abs(vMapUv.y-.5)));
-+    float ground=1.-smoothstep(-1.14,-.74,p.y);
-+    float turn=smoothstep(.08,.34,1.-axis.z);
-+    float border=smoothstep(.28,.5,abs(vMapUv.x-.5));
-+    diffuseColor.rgb=mix(diffuseColor.rgb,moss,max(rim,turn)*ground);
-+    diffuseColor.a *= (1.-rim)*(1.-turn*max(ground,border));
-+  `)
-+  // Let the sunlit backdrop show through the incomplete crown of the eastern trunk.
++  // The original terrain records a partial field of view. Sample its canopy
++  // into the spherical forest instead of leaving a finite wall in orbit.
++  const canopyMap=landscape.material.map
++  landscape.visible=false
++  for (const side of ['west','east']) root.getObjectByName(side+'-trunk').visible=false
 +  if (amber) {
-+    const trunk=root.getObjectByName('east-trunk').material
-+    trunk.alphaTest=.5
-+    detail(trunk,`
-+      float crown=smoothstep(-.1,.25,p.y);
-+      diffuseColor.a *= 1.-crown*(1.-grazing);
-+    `)
 +    const fern=root.getObjectByName('east-fern').material
 +    detail(fern,`
 +      float light=smoothstep(.45,1.2,p.y);
 +      diffuseColor.rgb+=vec3(.16,.105,.025)*light;
 +    `)
-   }
--  crown.setAttribute('color',new T.Float32BufferAttribute(cc,3));crown.computeVertexNormals()
--  const trees=new T.InstancedMesh(branch,bark,100), canopy=new T.InstancedMesh(crown,leaves,150)
++  }
 +  detail(log.material,`
 +    vec2 grainUV=vec2(p.y+.34*p.z,p.x)*vec2(.82,.42);
 +    vec3 grain=texture2D(barkMap,grainUV).rgb*forestTint;
@@ -765,12 +882,24 @@ index d115fc8..8acdeb6 100644
 +    float local=smoothstep(1.7,3.2,abs(p.x));
 +    float back=1.-smoothstep(-5.6,-5.1,p.z);
 +    float weathered=max(max(local,back),max(grazing,smoothstep(.30,.62,abs(axis.y))));
++    float face=smoothstep(-4.92,-4.27,p.z);
++    float barkU=clamp((-.85-p.y)*.48+.47,.43,.69);
++    vec3 bark=texture2D(map,vec2(barkU,vMapUv.y)).rgb;
++    diffuseColor.rgb=mix(diffuseColor.rgb,bark,face);
 +    vec3 coating=mix(grain,moss*1.45,ridge);
 +    vec3 normalWeight=abs(normalize(cross(dFdx(p),dFdy(p))));
 +    vec3 facing=texture2D(mossMap,vec2(p.x,p.y)*vec2(.6,1.5)).rgb*forestTint;
 +    coating=mix(coating,facing*1.3,ridge*normalWeight.z);
 +    coating=mix(coating,moss*1.5,ridge*normalWeight.y);
 +    diffuseColor.rgb=mix(diffuseColor.rgb,coating,weathered);
++    float lip=smoothstep(-1.05,-.815,p.y);
++    float top=smoothstep(.15,.78,normalWeight.y);
++    vec3 cap=mix(facing,moss,top)*1.64;
++    diffuseColor.rgb=mix(diffuseColor.rgb,cap,face*lip*.92);
++    if(forestTint.b>forestTint.r) {
++      float wet=smoothstep(-1.4,-.97,p.y);
++      diffuseColor.rgb=mix(diffuseColor.rgb,cap*1.35,wet*.82);
++    }
 +  `)
 +
    const pose=new T.Object3D()
@@ -789,7 +918,6 @@ index d115fc8..8acdeb6 100644
 -        pose.position.set(x+dx*(1.1+k*.8),y+.6+k*.8,z+dz*(1.1+k*.8))
 -        pose.rotation.set(rand(),b,rand());pose.scale.set(1.6+rand(),1.1+rand(),1.6+rand())
 -        pose.updateMatrix();canopy.setMatrixAt(cluster++,pose.matrix)
--      }
 +  const up=new T.Vector3(0,1,0), direction=new T.Vector3()
 +  const color=new T.Color()
 +  function instance(geometry,material,count,name) {
@@ -801,7 +929,7 @@ index d115fc8..8acdeb6 100644
 +  const leafGeo=new T.SphereGeometry(1,6,4)
 +  const leaves=instance(leafGeo,new T.MeshStandardMaterial({roughness:.92}),6400,'Forest floor leaves')
 +  const sprigs=instance(new T.SphereGeometry(1,5,4),new T.MeshStandardMaterial({roughness:.9}),
-+    spec.dressing.moss.length*4+4400,'Moss shoots rooted in bark')
++    spec.dressing.moss.length*4+13200,'Moss shoots rooted in bark')
 +  let leaf=0, sprig=0
 +  function stem(mesh,index,x,y,z,dx,dy,dz,width,length,tint) {
 +    direction.set(dx,dy,dz).normalize()
@@ -815,39 +943,22 @@ index d115fc8..8acdeb6 100644
 +  for (let i=0; i<1500; i++) {
 +    const a=random()*Math.PI*2, r=1.8+random()*8
 +    const x=Math.cos(a)*r,z=-4.7+Math.sin(a)*r
-+    if (Math.abs(z+4.7)<1.0 || (Math.abs(x)<2.7 && z>-7.7 && z<.8)) continue
++    if (Math.hypot(x,z+4.25)<5.45 || Math.abs(z+4.7)<1.0 || (Math.abs(x)<2.7 && z>-7.7 && z<.8)) continue
 +    for (let j=0; j<4; j++) {
 +      const theta=j*1.7+random()
 +      const scale=.06+random()*.12
 +      color.setHSL(.14+random()*.12,.45+random()*.32,.09+random()*.17).multiply(tint)
 +      stem(leaves,leaf++,x,height(x,z),z,Math.cos(theta),.5+random(),Math.sin(theta),
 +        scale*.32,scale,color)
-     }
-   }
--  trees.name='Trunks beyond the clearing';canopy.name='Surrounding canopy'
--  const distant=new T.Scene()
--  distant.add(enclosure,trees,canopy,new T.AmbientLight(0xffffff,Math.PI*.70))
--  const farLight=new T.DirectionalLight(0xffffff,Math.PI*.45)
--  farLight.position.set(-.33,.59,.74)
--  distant.add(farLight)
--  distant.fog=new T.FogExp2(night?0x10253b:amber?0x89805a:0x65745b,.027)
--  skyMaterial.fog=false
--  const defocus=new T.WebGLRenderTarget(72,48,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
--  resources.push(defocus)
--  resources.push(bark,leaves,branch,crown,trees,canopy)
--  const sprigGeometry=new T.SphereGeometry(1,5,4)
--  const sprigMaterial=new T.MeshStandardMaterial({roughness:.95,vertexColors:false})
--  const samples=spec.dressing.moss
--  const moss=new T.InstancedMesh(sprigGeometry,sprigMaterial,samples.length*4)
--  const tint=new T.Color(),radial=new T.Vector3(),up=new T.Vector3(0,1,0)
--  samples.forEach((s,i)=>{
--    const [x,y,z,r,g,b,size]=s
++    }
++  }
 +  leaves.count=leaf
 +  const litter=instance(new T.SphereGeometry(1,5,3),new T.MeshStandardMaterial({roughness:1}),
 +    6400,'Fallen leaves and low undergrowth')
 +  let pieces=0
 +  for(let i=0;i<1650;i++){
 +    const x=(random()-.5)*12,z=-4.6+(random()-.5)*10
++    if(Math.hypot(x,z+4.25)>3.1 && Math.hypot(x,z+4.25)<5.3) continue
 +    const h=height(x,z)
 +    const a=random()*Math.PI*2
 +    const size=.018+random()*.055
@@ -861,37 +972,45 @@ index d115fc8..8acdeb6 100644
 +    }
 +  }
 +  litter.count=pieces
-+  for (const [x,y,z,r,g,b,size] of spec.dressing.moss) {
++  // Re-seat the authored moss on the current log cross section.
++  const top=log.geometry.attributes.position
++  const cells=new Map()
++  const cell=(x,z)=>Math.floor(x*14)*1000+Math.floor(z*14)
++  for(let i=0;i<top.count;i++){
++    const x=top.getX(i),y=top.getY(i),z=top.getZ(i)
++    if(y<-.99) continue
++    const index=cell(x,z)
++    if(!cells.has(index)) cells.set(index,[])
++    cells.get(index).push(i)
++  }
++  for (const [x,base,z,r,g,b,size] of spec.dressing.moss) {
++    let nearest=.09**2,y=base
++    for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++){
++      for(const i of cells.get(cell(x,z)+a*1000+b) || []) {
++        const distance=(x-top.getX(i))**2+(z-top.getZ(i))**2
++        if(distance<nearest) {nearest=distance;y=top.getY(i)}
+       }
+     }
++    if(nearest===.09**2) continue
 +    color.setRGB(r/255,g/255,b/255,T.SRGBColorSpace)
-     for(let j=0;j<4;j++){
--      const a=Math.PI*2*(j/4+rand()*.18)
--      radial.set(Math.cos(a)*.6,.70+rand()*.44,Math.sin(a)*.6).normalize()
--      pose.position.set(x,y,z).addScaledVector(radial,size*.4)
--      pose.quaternion.setFromUnitVectors(up,radial);pose.scale.set(size*.17,size*.66,size*.15)
--      pose.updateMatrix();moss.setMatrixAt(i*4+j,pose.matrix)
--      tint.setRGB(r/255,g/255,b/255,T.SRGBColorSpace);moss.setColorAt(i*4+j,tint)
++    for(let j=0;j<4;j++){
 +      const a=Math.PI*2*(j/4+random()*.18)
 +      stem(sprigs,sprig++,x,y,z,Math.cos(a)*.6,.7+random()*.44,Math.sin(a)*.6,
 +        size*.17,size*.66,color)
-     }
--  })
--  moss.name='Moss shoots rooted in the bark'
--  root.add(moss);resources.push(moss,sprigMaterial,sprigGeometry)
--  const diagnostics=new Map()
--  for(const m of [floor,enclosure,trees,canopy,moss])diagnostics.set(m,m.material)
--  const clay=new T.MeshStandardMaterial({color:0x999999,roughness:.9,side:T.DoubleSide})
--  const mesh=new T.MeshBasicMaterial({color:0x718f80,wireframe:true,side:T.DoubleSide})
--  const black=new T.MeshBasicMaterial({color:0,side:T.DoubleSide})
--  resources.push(clay,mesh,black)
++    }
 +  }
 +  // Seed extra moss from the actual upper log surface, including its hidden side.
-+  const top=log.geometry.attributes.position
 +  for(let i=0;i<4400;i++) {
 +    const n=Math.floor(random()*top.count)
 +    const x=top.getX(n),y=top.getY(n),z=top.getZ(n)
-+    if(y<-.93 || (Math.abs(x)<2.2 && z>-5.3)) continue
-+    color.setHSL(.13+random()*.12,.6,.14+random()*.14).multiply(tint)
-+    stem(sprigs,sprig++,x,y,z,random()-.5,1,random()-.5,.008+random()*.012,.025+random()*.036,color)
++    if(y<-.93 || (Math.abs(x)<1.65 && z>-4.2 && z<-3.65)) continue
++    color.setHSL(.13+random()*.12,.64,.15+random()*.17).multiply(tint)
++    const length=.017+random()*.021
++    for(let j=0;j<3;j++){
++      const theta=j*2.1+random()
++      stem(sprigs,sprig++,x,y,z,Math.cos(theta),.5+random(),Math.sin(theta),
++        .005+random()*.008,length,color)
++    }
 +  }
 +  sprigs.count=sprig
 +
@@ -912,7 +1031,44 @@ index d115fc8..8acdeb6 100644
 +    mounds.setMatrixAt(i,pose.matrix)
 +  }
 +
-+  const distant=new T.Scene()
++  // Seat the two ends of the fallen trunk in the bank, outside the orbit.
++  const banks=instance(new T.SphereGeometry(1,18,12),new T.MeshStandardMaterial({
++    map:mossMap,color:tint,roughness:1
++  }),2,'Log supports')
++  for(let i=0;i<2;i++) {
++    const x=i===0?-5.75:5.75
++    const base=height(x,-5)
++    pose.position.set(x,base-.16,-5)
++    pose.rotation.set(0,0,0)
++    pose.scale.set(1.2,Math.max(.5,-base-.84),1.35)
++    pose.updateMatrix()
++    banks.setMatrixAt(i,pose.matrix)
+   }
+-  trees.name='Trunks beyond the clearing';canopy.name='Surrounding canopy'
+   const distant=new T.Scene()
+-  distant.add(enclosure,trees,canopy,new T.AmbientLight(0xffffff,Math.PI*.70))
+-  const farLight=new T.DirectionalLight(0xffffff,Math.PI*.45)
+-  farLight.position.set(-.33,.59,.74)
+-  distant.add(farLight)
+-  distant.fog=new T.FogExp2(night?0x10253b:amber?0x89805a:0x65745b,.027)
+-  skyMaterial.fog=false
+-  const defocus=new T.WebGLRenderTarget(72,48,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
+-  resources.push(defocus)
+-  resources.push(bark,leaves,branch,crown,trees,canopy)
+-  const sprigGeometry=new T.SphereGeometry(1,5,4)
+-  const sprigMaterial=new T.MeshStandardMaterial({roughness:.95,vertexColors:false})
+-  const samples=spec.dressing.moss
+-  const moss=new T.InstancedMesh(sprigGeometry,sprigMaterial,samples.length*4)
+-  const tint=new T.Color(),radial=new T.Vector3(),up=new T.Vector3(0,1,0)
+-  samples.forEach((s,i)=>{
+-    const [x,y,z,r,g,b,size]=s
+-    for(let j=0;j<4;j++){
+-      const a=Math.PI*2*(j/4+rand()*.18)
+-      radial.set(Math.cos(a)*.6,.70+rand()*.44,Math.sin(a)*.6).normalize()
+-      pose.position.set(x,y,z).addScaledVector(radial,size*.4)
+-      pose.quaternion.setFromUnitVectors(up,radial);pose.scale.set(size*.17,size*.66,size*.15)
+-      pose.updateMatrix();moss.setMatrixAt(i*4+j,pose.matrix)
+-      tint.setRGB(r/255,g/255,b/255,T.SRGBColorSpace);moss.setColorAt(i*4+j,tint)
 +  const enclosure=new T.Mesh(keep(new T.SphereGeometry(43,48,24)),keep(new T.MeshBasicMaterial({
 +    map:woods,side:T.BackSide,fog:false
 +  })))
@@ -933,7 +1089,7 @@ index d115fc8..8acdeb6 100644
 +  for (let i=0; i<40; i++) {
 +    const angle=(i+random()*.68)*Math.PI*2/40, r=8+random()*12
 +    const x=Math.cos(angle)*r,z=-4+Math.sin(angle)*r, h=5+random()*5
-+    stem(branch,limb++,x,-2.1,z,.1*random(),1,.1*random(),.28+random()*.48,h,color.set(0xffffff))
++    stem(branch,limb++,x,height(x,z)-.5,z,.1*random(),1,.1*random(),.28+random()*.48,h,color.set(0xffffff))
 +    for (let j=0; j<5; j++) {
 +      const a=j*2.1+random(),dx=Math.cos(a),dz=Math.sin(a), y=1.4+random()*h*.7
 +      stem(branch,limb++,x,y,z,dx,.72,dz,.16,2.5,color.set(0xffffff))
@@ -943,18 +1099,33 @@ index d115fc8..8acdeb6 100644
 +        stem(crown,cluster++,x+dx*distance+random()*2-1,y+distance*.66+random()*1.8,
 +          z+dz*distance+random()*2-1,random()-.5,random()-.5,random()-.5,.28+random()*.34,.52,color)
 +      }
-+    }
+     }
+-  })
+-  moss.name='Moss shoots rooted in the bark'
+-  root.add(moss);resources.push(moss,sprigMaterial,sprigGeometry)
+-  const diagnostics=new Map()
+-  for(const m of [floor,enclosure,trees,canopy,moss])diagnostics.set(m,m.material)
+-  const clay=new T.MeshStandardMaterial({color:0x999999,roughness:.9,side:T.DoubleSide})
+-  const mesh=new T.MeshBasicMaterial({color:0x718f80,wireframe:true,side:T.DoubleSide})
+-  const black=new T.MeshBasicMaterial({color:0,side:T.DoubleSide})
+-  resources.push(clay,mesh,black)
 +  }
 +  const defocus=keep(new T.WebGLRenderTarget(256,170,{minFilter:T.LinearFilter,magFilter:T.LinearFilter}))
-+  const soft=keep(new T.WebGLRenderTarget(256,170))
++  const soft=keep(new T.WebGLRenderTarget(384,256))
 +  const blur=new T.Scene()
 +  const screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
++  const viewRotation=new T.Matrix3()
 +  const softPaint=keep(new T.ShaderMaterial({
-+    uniforms:{lightField:{value:defocus.texture}},
++    uniforms:{
++      lightField:{value:defocus.texture}, canopy:{value:canopyMap},
++      viewRotation:{value:viewRotation}, colorPass:{value:true}
++    },
 +    vertexShader:`varying vec2 st; void main(){st=uv; gl_Position=vec4(position.xy,0.,1.);}`,
 +    fragmentShader:`
 +      varying vec2 st;
-+      uniform sampler2D lightField;
++      uniform sampler2D lightField, canopy;
++      uniform mat3 viewRotation;
++      uniform bool colorPass;
 +      void main(){
 +        vec3 c=vec3(0.);
 +        for(int i=0;i<19;i++){
@@ -962,11 +1133,21 @@ index d115fc8..8acdeb6 100644
 +          vec2 d=vec2(cos(a),sin(a))*sqrt(float(i)/19.)*vec2(.014,.021);
 +          c+=texture2D(lightField,st+d).rgb;
 +        }
-+        gl_FragColor=vec4(c/19.,1.);
++        c/=19.;
++        if(colorPass) {
++          vec3 ray=viewRotation*vec3((st-.5)*vec2(1.062,.708),-1.);
++          vec2 uv=.5+vec2(.472,-1.04)*ray.xy/max(-ray.z,.01);
++          vec2 edge=1.-smoothstep(vec2(.31,.38),vec2(.48,.49),abs(uv-.5));
++          float weight=edge.x*edge.y*smoothstep(.5,.88,-ray.z);
++          vec3 forest=texture2D(canopy,uv).rgb;
++          c=mix(c,forest,weight);
++        }
++        gl_FragColor=vec4(c,1.);
 +      }`
 +  }))
 +  blur.add(new T.Mesh(keep(new T.PlaneGeometry(2,2)),softPaint))
-+  const diagnostics=new Map([floor,leaves,litter,sprigs,mounds,enclosure,branch,crown].map(mesh=>[mesh,mesh.material]))
++  const pigments=new Map([leaves,litter,sprigs,branch,crown].map(obj=>[obj,obj.instanceColor]))
++  const diagnostics=new Map([floor,leaves,litter,sprigs,mounds,banks,enclosure,branch,crown].map(mesh=>[mesh,mesh.material]))
 +  const clay=keep(new T.MeshStandardMaterial({color:0x999999,roughness:.9,side:T.DoubleSide}))
 +  const mesh=keep(new T.MeshBasicMaterial({color:0x718f80,wireframe:true,side:T.DoubleSide}))
 +  const black=keep(new T.MeshBasicMaterial({color:0,side:T.DoubleSide}))
@@ -976,7 +1157,11 @@ index d115fc8..8acdeb6 100644
 -      if(defocus.width!==width)defocus.setSize(width,height)
 +    background(renderer,camera) {
 +      const width=Math.round(170*camera.aspect)
-+      if(defocus.width!==width) { defocus.setSize(width,170); soft.setSize(width,170) }
++      if(defocus.width!==width) defocus.setSize(width,170)
++      const softWidth=Math.round(256*camera.aspect)
++      if(soft.width!==softWidth) soft.setSize(softWidth,256)
++      camera.updateMatrixWorld()
++      viewRotation.setFromMatrix4(camera.matrixWorld)
        const target=renderer.getRenderTarget()
        renderer.setRenderTarget(defocus)
        renderer.render(distant,camera)
@@ -989,6 +1174,12 @@ index d115fc8..8acdeb6 100644
 -    pass(value){
 -      for(const [obj,original] of diagnostics){
 +    pass(value) {
++      softPaint.uniforms.colorPass.value=value==="final"
++      const flat=value==='effects'||value==='ids'
++      distant.fog.color.set(flat ? 0 : night?0x10253b:amber?0x89805a:0x65745b)
++      for(const obj of [leaves,litter,sprigs,branch,crown]) {
++        obj.instanceColor=value==='final' ? pigments.get(obj) : null
++      }
 +      for (const [obj,original] of diagnostics) {
          obj.material=value==='clay'?clay:value==='mesh'?mesh:value==='effects'||value==='ids'?black:original
        }
@@ -998,10 +1189,10 @@ index d115fc8..8acdeb6 100644
    }
  }
 diff --git a/capture/woodland-weather.js b/capture/woodland-weather.js
-index 8073f77..1586893 100644
+index 8073f77..b29bcee 100644
 --- a/capture/woodland-weather.js
 +++ b/capture/woodland-weather.js
-@@ -13,42 +13,49 @@ export function woodlandWeather(T, scene) {
+@@ -13,42 +13,52 @@ export function woodlandWeather(T, scene) {
      color:0xeecc71, emissive:0x8c6a2e, emissiveIntensity:.24, transparent:true,
      opacity:.56, depthWrite:false, roughness:.72
    }))
@@ -1034,8 +1225,11 @@ index 8073f77..1586893 100644
 +      grains.count=Math.round(32*amount)
 +      mist.visible=grains.visible=false
 +      if(amount===0) return
-+      rainPaint.opacity=.49*Math.min(1,amount)
-+      pollenPaint.opacity=.56*Math.min(1,amount)
++      const isolated=pass==='effects'
++      rainPaint.emissive.setHex(isolated ? 0x96cfff : 0)
++      rainPaint.opacity=(isolated ? .86 : .49)*Math.min(1,amount)
++      pollenPaint.emissiveIntensity=isolated ? 1 : .24
++      pollenPaint.opacity=(isolated ? .86 : .56)*Math.min(1,amount)
        mist.visible=shot===1 && (pass==='final'||pass==='effects')
        grains.visible=shot!==1 && (pass==='final'||pass==='effects')
        if(mist.visible) {

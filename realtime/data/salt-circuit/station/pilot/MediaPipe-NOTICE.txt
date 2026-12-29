@@ -1,0 +1,7 @@
+The pilot head uses modified canonical face geometry from Google MediaPipe.
+Copyright 2020 The MediaPipe Authors. Licensed under Apache License 2.0.
+Upstream commit a908d668c730da128dfa8d9f6bd25d519d006692
+https://raw.githubusercontent.com/google-ai-edge/mediapipe/a908d668c730da128dfa8d9f6bd25d519d006692/mediapipe/modules/face_geometry/data/canonical_face_model.obj
+Original OBJ SHA-256 8bac80443397e113f41a8b565ea72c59390bc031d9defab289dba7bc0c54e618.
+The included geometry has been registered, scaled and shaped to the pilot.
+The facial materials, pressure shell, physical eyes and eyelid animation are project work.

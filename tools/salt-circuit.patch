@@ -1,0 +1,368 @@
+diff --git a/scenes/salt/base/brine.js b/scenes/salt/base/brine.js
+index d10794a..efbfe0f 100644
+--- a/scenes/salt/base/brine.js
++++ b/scenes/salt/base/brine.js
+@@ -4,21 +4,21 @@ export function brine(stage) {
+   const {T,scene,retain}=stage
+   const geometry=new T.PlaneGeometry(670,670)
+   const shader={
+-    uniforms:{...Reflector.ReflectorShader.uniforms,clock:{value:0},mode:{value:0}},
++    uniforms:{...Reflector.ReflectorShader.uniforms,intensity:{value:1},clock:{value:0},mode:{value:0}},
+     vertexShader:`uniform mat4 textureMatrix;varying vec4 reflection;varying vec3 p;
+       void main(){reflection=textureMatrix*vec4(position,1.);p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+-    fragmentShader:`uniform sampler2D tDiffuse;uniform float clock,mode;varying vec4 reflection;varying vec3 p;
++    fragmentShader:`uniform sampler2D tDiffuse;uniform float clock,mode,intensity;varying vec4 reflection;varying vec3 p;
+       void main(){vec2 uv=reflection.xy/reflection.w;
+         float wave=sin(p.z*.84+p.x*.15+clock*.7)*sin(p.x*.65+clock*.45);
+         vec3 reflected=texture2D(tDiffuse,uv+vec2(wave*.00024,0.)).rgb;
+-        vec3 c=mix(vec3(.29,.405,.327),reflected,.81);
++        vec3 c=mix(vec3(.29,.405,.327),reflected,min(1.,.81*intensity));
+         if(mode==1.)c=vec3(.42); if(mode==2.)c=vec3(.11,.16,.19);
+-        if(mode==3.)c=vec3(.015,.28,.52); if(mode==4.)c=reflected;
++        if(mode==3.)c=vec3(.015,.28,.52); if(mode==4.)c=reflected*intensity;
+         gl_FragColor=vec4(c,1.);
+         #include <colorspace_fragment>
+       }`
+   }
+   const water=new Reflector(geometry,{textureWidth:1024,textureHeight:576,multisample:0,clipBias:.00015,shader})
+   water.rotation.x=-Math.PI/2;scene.add(water);retain(water,geometry)
+-  return p=>{water.material.uniforms.clock.value=p.time;water.material.uniforms.mode.value=['final','clay','mesh','ids','effects'].indexOf(p.pass)}
++  return p=>{water.material.uniforms.intensity.value=p.intensity;water.material.uniforms.clock.value=p.time;water.material.uniforms.mode.value=['final','clay','mesh','ids','effects'].indexOf(p.pass)}
+ }
+diff --git a/scenes/salt/base/flats.js b/scenes/salt/base/flats.js
+index ea56311..a0f4d5f 100644
+--- a/scenes/salt/base/flats.js
++++ b/scenes/salt/base/flats.js
+@@ -84,7 +84,7 @@ export function dust(stage) {
+     scene.add(m);retain(m.geometry,material);objects.push(m)
+   }
+   return pose=>{for(const m of objects){
+-    m.visible=pose.pass!=='mesh';const {uniforms:u}=m.material;u.clock.value=pose.time;u.lamp.value=pose.light
++    m.visible=pose.pass!=='mesh';const {uniforms:u}=m.material;u.strength.value=centers[objects.indexOf(m)][5]*pose.intensity;u.clock.value=pose.time;u.lamp.value=pose.light
+     u.mode.value=['final','clay','mesh','ids','effects'].indexOf(pose.pass)
+   }}
+ }
+diff --git a/scenes/salt/burst.js b/scenes/salt/burst.js
+index eccc36a..394b923 100644
+--- a/scenes/salt/burst.js
++++ b/scenes/salt/burst.js
+@@ -61,7 +61,7 @@ export function emitter(initial, noise) {
+ const vertexShader = `
+ attribute vec2 energy;
+ varying vec2 flux;
+-uniform float turn;
++uniform float turn,intensity;
+ void main(){
+   vec4 clip=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   vec2 pixel=(clip.xy/clip.w*.5+.5)*vec2(1280.,720.);
+@@ -72,7 +72,7 @@ void main(){
+   // Neutral emission at zero. A moved inspection light grazes the spark cloud.
+   vec2 direction=vec2(sin(turn),cos(turn)-1.);
+   float gain=1.+.25*dot(normalize(position.xz+vec2(.001)),direction);
+-  flux=energy*gain;
++  flux=energy*gain*intensity;
+ }`
+ 
+ export async function createShot({THREE, renderer, assetURL}) {
+@@ -96,7 +96,7 @@ export async function createShot({THREE, renderer, assetURL}) {
+   geometry.setAttribute('position', position)
+   geometry.setAttribute('energy', energy)
+   const material = new THREE.ShaderMaterial({
+-    uniforms:{turn:{value:0}}, vertexShader,
++    uniforms:{turn:{value:0},intensity:{value:1}}, vertexShader,
+     fragmentShader:'varying vec2 flux; void main(){gl_FragColor=vec4(flux,0.,1.);}',
+     blending:THREE.AdditiveBlending, transparent:true, depthWrite:false
+   })
+@@ -115,10 +115,11 @@ export async function createShot({THREE, renderer, assetURL}) {
+   const optics = glow(THREE,renderer)
+   return {
+     scene,camera,orbitTarget,
+-    update({localFrame, light, pass}) {
++    update({localFrame, light, pass,intensity}) {
+       camera.position.set(0,1.87,11)
+       camera.quaternion.identity()
+       material.uniforms.turn.value = light
++      material.uniforms.intensity.value=intensity
+       size = 0
+       simulate(sourceFrame(localFrame),emit)
+       geometry.setDrawRange(0,size)
+diff --git a/scenes/salt/pilot.js b/scenes/salt/pilot.js
+index a1d9c68..ebeb18d 100644
+--- a/scenes/salt/pilot.js
++++ b/scenes/salt/pilot.js
+@@ -8,9 +8,9 @@ function pressureGlass(stage,optics) {
+   geometry.setAttribute('position',new T.Float32BufferAttribute(optics.glass.flat(),3))
+   geometry.setIndex(optics.tri);geometry.computeVertexNormals()
+   const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{
+-    lightDir:{value:new T.Vector3()},mode:{value:0}
+-  },vertexShader:`varying vec3 p;varying vec3 n;void main(){p=(modelMatrix*vec4(position,1.)).xyz;n=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+-  fragmentShader:`varying vec3 p;varying vec3 n;uniform vec3 lightDir;uniform float mode;
++    intensity:{value:1},directed:{value:new T.Vector3()},lightDir:{value:new T.Vector3()},mode:{value:0}
++  },vertexShader:`varying float rim;varying vec3 p;varying vec3 n;void main(){float row=float(gl_VertexID/193);rim=smoothstep(0.,5.,min(row,46.-row));p=(modelMatrix*vec4(position,1.)).xyz;n=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
++  fragmentShader:`varying float rim;uniform float intensity;uniform vec3 directed;varying vec3 p;varying vec3 n;uniform vec3 lightDir;uniform float mode;
+     void main(){
+       vec3 v=normalize(cameraPosition-p),N=normalize(n);if(dot(N,v)<0.)N=-N;
+       vec3 reflected=reflect(-v,N);
+@@ -20,12 +20,15 @@ function pressureGlass(stage,optics) {
+       float broad=pow(max(0.,dot(reflected,lightDir)),35.);
+       vec3 c=env+glint*1.04+vec3(.82,.72,.48)*broad*.16;
+       if(mode==3.)c=vec3(.02,.45,.73);
+-      gl_FragColor=vec4(c,clamp(f+glint*.66+broad*.10,.018,.68));
++      float orbit=smoothstep(.001,.12,length(cameraPosition-directed));
++      float alpha=clamp(f+glint*.66+broad*.10,.018,.68);
++      if(orbit>0.) alpha*=mix(1.,rim,orbit);
++      gl_FragColor=vec4(c,alpha*intensity);
+       #include <colorspace_fragment>
+     }`})
+   const glass=new T.Mesh(geometry,material);glass.name='curved-pressure-visor';glass.renderOrder=10;groups.head.add(glass);retain(material,geometry)
+   return pose=>{
+-    const u=material.uniforms;glass.visible=pose.pass!=='mesh';u.mode.value=['final','clay','mesh','ids','effects'].indexOf(pose.pass)
++    const u=material.uniforms;glass.visible=pose.pass!=='mesh'&&pose.intensity>0;u.intensity.value=pose.intensity;u.directed.value.copy(stage.camera.position);u.mode.value=['final','clay','mesh','ids','effects'].indexOf(pose.pass)
+     u.lightDir.value.set(-.53,.70,.48).normalize().applyAxisAngle(new T.Vector3(0,1,0),pose.light)
+   }
+ }
+diff --git a/scenes/salt/rally/desert.js b/scenes/salt/rally/desert.js
+index da15fea..e65b57b 100644
+--- a/scenes/salt/rally/desert.js
++++ b/scenes/salt/rally/desert.js
+@@ -104,7 +104,7 @@ export function terrain(T,scene,far,data,u,strata){
+  // Volumetric mesa plateaus have near talus, irregular cliff walls and top faces.
+  const [theta,D,shift,H,tilt,f]=data.base,cos=Math.cos,sin=Math.sin
+  const eye=new T.Vector3(-sin(theta)*D+cos(theta)*shift,H,cos(theta)*D+sin(theta)*shift)
+- const verts=[],cols=[],indices=[];const count=2600
++ const verts=[],cols=[],indices=[],edgeRise=[];const count=2600
+  const levels=Array.from({length:35},(_,i)=>i/34).concat([1.035,1.07])
+  function survey(x,h,ch){
+    const iy=Math.max(0,Math.min(38,Math.round(h*38))),ix=Math.max(0,Math.min(639,Math.round(x/2)))
+@@ -120,7 +120,11 @@ export function terrain(T,scene,far,data,u,strata){
+    const elevation=(norm*cos(tilt)-sin(tilt))/(norm*sin(tilt)+cos(tilt))*Math.cos(a)
+    const distance=835+33*Math.sin(a*9)+wave(i)*1.4
+    const measured=u0>=0&&u0<=1279&&Math.cos(a)>0
+-   const height=measured?Math.max(2,eye.y+elevation*distance):9+6*Math.sin(a*13)+3*Math.sin(a*23+2)
++   const edge=Math.max(0,Math.abs(a)-Math.atan(640/f))
++   const blend=Math.min(1,edge/.24)
++   const distant=9+6*Math.sin(a*13)+3*Math.sin(a*23+2)
++   const height=measured?Math.max(2,eye.y+elevation*distance):distant
++   const extension=measured?0:(Math.max(2,eye.y+elevation*distance)-height)*(1-blend)
+    const left=1/(1+Math.exp((u0-450)/160))
+    for(let j=0;j<levels.length;j++){
+      const h=levels[j],erode=measured?survey(x,h,0):.31+.18*wave(i+j*.32)
+@@ -129,6 +133,7 @@ export function terrain(T,scene,far,data,u,strata){
+      const fluting=erode*(2.1+height*.12)*Math.pow(Math.sin(Math.min(1,h)*Math.PI),.63)
+      const r=distance*(.966-talus+top)+wave(i*.64+j*.19)*.99+fluting
+      const y=h*height+(j>0&&j<34?.17*wave(i+2*j):0)
++     edgeRise.push(extension*h)
+      verts.push(eye.x+rayX*r,y,eye.z+rayZ*r)
+      const hue=1-left*.85,light=.44+deposit*.77-.12*erode
+      let r0=light+.106*hue,g=light-.113*hue,b=light-.188*hue
+@@ -140,8 +145,9 @@ export function terrain(T,scene,far,data,u,strata){
+  }
+  const cliffs=new T.BufferGeometry()
+  cliffs.setAttribute('position',new T.Float32BufferAttribute(verts,3));cliffs.setAttribute('color',new T.Float32BufferAttribute(cols,3));cliffs.setIndex(indices)
++ cliffs.setAttribute('edgeRise',new T.Float32BufferAttribute(edgeRise,1))
+  const mesa=new T.ShaderMaterial({side:T.DoubleSide,vertexColors:true,uniforms:u,
+- vertexShader:`varying vec3 vcol,wp;void main(){wp=position;vcol=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1);}`,
++ vertexShader:`attribute float edgeRise;uniform vec3 directed;varying vec3 vcol,wp;void main(){wp=position;wp.y+=edgeRise*smoothstep(.001,.3,length(cameraPosition-directed));vcol=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(wp,1);}`,
+  fragmentShader:`varying vec3 vcol,wp;uniform float lightAngle;uniform int mode;${noiseGLSL}
+  void main(){float grit=fb(vec2((wp.x+wp.z)*.88,wp.y*1.3));float band=fb(vec2((wp.x+wp.z)*.045,wp.y*4.2));
+  vec3 c=vcol+(grit-.5)*.087+(band-.5)*.08+.04*sin(lightAngle+wp.x*.012);
+@@ -154,7 +160,7 @@ export function sky(T,scene,u){
+  const geometry=new T.SphereGeometry(1700,48,24)
+  const material=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:u,
+  vertexShader:`varying vec3 P;void main(){P=position;gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1);}`,fragmentShader:`
+- varying vec3 P;uniform sampler2D cloudDepth;uniform float chase,lightAngle;uniform int mode;
++ varying vec3 P;uniform vec2 viewSize;uniform mat4 inverseLens;uniform sampler2D cloudDepth;uniform float chase,lightAngle;uniform int mode;
+  ${noiseGLSL}
+  vec2 weather(vec3 q){
+     // Cross-sections of a distant rain bank in metric world coordinates.
+@@ -163,7 +169,8 @@ export function sky(T,scene,u){
+     return mix(texture2D(cloudDepth,clamp(uv,vec2(.001),vec2(.999))).rg,vec2(.38+.24*fb(q.xy*.006),.02),blend);
+  }
+  void main(){
+-  vec3 r=normalize(P);vec3 color;
++  vec2 ndc=gl_FragCoord.xy/viewSize*2.-1.;
++  vec3 r=normalize(transpose(mat3(viewMatrix))*(inverseLens*vec4(ndc,1.,1.)).xyz);vec3 color;
+   if(chase<.5){
+     float elevation=clamp(r.y/.134,0.,1.85);
+     color=vec3(.688,.732,.758)-vec3(.382,.227,.192)*pow(elevation,.89);
+diff --git a/scenes/salt/rally/dust.js b/scenes/salt/rally/dust.js
+index ce609eb..5e38ef7 100644
+--- a/scenes/salt/rally/dust.js
++++ b/scenes/salt/rally/dust.js
+@@ -17,8 +17,8 @@ export function dust(T,scene,far,uniforms,path,W,L,emission){
+     void main(){local=position.xy;shade=dustInfo.y*(1.-dustInfo.w*.75)*.105;
+     vec3 P=vec3(center.x+(local.x*radii.x)-center.y*.64*cos(lightAngle),.061,center.z+local.y*radii.z+center.y*.21);
+     gl_Position=projectionMatrix*viewMatrix*vec4(P,1);}`,
+-    fragmentShader:`varying vec2 local;varying float shade;uniform int mode;void main(){if(mode!=0)discard;
+-      float a=max(0.,1.-dot(local,local));gl_FragColor=vec4(.21,.19,.20,a*a*shade);}`}))
++    fragmentShader:`varying vec2 local;varying float shade;uniform float intensity;uniform int mode;void main(){if(mode!=0)discard;
++      float a=max(0.,1.-dot(local,local));gl_FragColor=vec4(.21,.19,.20,a*a*shade*intensity);}`}))
+   shadow.frustumCulled=false;shadow.renderOrder=9;scene.add(shadow)
+   const grains=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial({color:0xffffff,roughness:.88}),1100)
+   grains.name='Ballistic sand and salt chips';grains.frustumCulled=false;scene.add(grains)
+@@ -110,6 +110,7 @@ export function dust(T,scene,far,uniforms,path,W,L,emission){
+     grains.count=count;grains.instanceMatrix.needsUpdate=true;if(grains.instanceColor)grains.instanceColor.needsUpdate=true
+   }
+   function sort(camera){
++    grains.visible=uniforms.intensity.value>0
+     const direction=new T.Vector3();camera.getWorldDirection(direction)
+     for(const a of particles)a.depth=a.c[0]*direction.x+a.c[1]*direction.y+a.c[2]*direction.z
+     particles.sort((a,b)=>b.depth-a.depth)
+diff --git a/scenes/salt/rally/index.js b/scenes/salt/rally/index.js
+index 77f8b92..a391ac9 100644
+--- a/scenes/salt/rally/index.js
++++ b/scenes/salt/rally/index.js
+@@ -59,7 +59,7 @@ export async function createRally({THREE:T,renderer,assetURL},far){
+  const ortho=new T.OrthographicCamera(-4.7,4.7,4.7,-4.7,.1,26)
+  ortho.layers.set(1)
+  const depth=new T.MeshBasicMaterial({color:0,side:T.DoubleSide})
+- const uniforms={cloudDepth:{value:tex},lightAngle:{value:0},phase:{value:0},chase:{value:far?1:0},mode:{value:0},
++ const uniforms={inverseLens:{value:camera.projectionMatrixInverse},directed:{value:new T.Vector3()},intensity:{value:1},cloudDepth:{value:tex},lightAngle:{value:0},phase:{value:0},chase:{value:far?1:0},mode:{value:0},
+   shadowMatrix:{value:new T.Matrix4()},tireShadow:{value:target.depthTexture}}
+  const vol=new T.Data3DTexture(new Uint8Array(visibility),79,60,137)
+  vol.format=T.RGFormat;vol.type=T.UnsignedByteType;vol.minFilter=vol.magFilter=T.LinearFilter;vol.unpackAlignment=1;vol.needsUpdate=true
+@@ -108,7 +108,7 @@ export async function createRally({THREE:T,renderer,assetURL},far){
+  const viewport=new T.Vector2()
+  scene.traverse(o=>{if(o.isMesh&&(o.layers.test(ortho.layers)||o.name==='Cut salt crust'||o.name==='Evaporite floor'||o.name==='crystals'))o.layers.enable(2)})
+  let passName,shadowDirty=true,lastFrame,lastLight
+- function update({frame,localFrame,light:angle=0,pass='final'}){
++ function update({frame,localFrame,light:angle=0,pass='final',intensity}){
+    const cut=far?339:253,n=localFrame??(frame-cut)
+    const i=n%3===1?n-1:n,t=i/24,edit=cut+i,pos=track(t)
+    const moving=edit!==lastFrame
+@@ -131,6 +131,7 @@ export async function createRally({THREE:T,renderer,assetURL},far){
+      const dir=new T.Vector3(s*Math.cos(tilt),-Math.sin(tilt),-c*Math.cos(tilt)).applyAxisAngle(up,pos.yaw)
+      camera.lookAt(dir.add(camera.position));camera.fov=T.MathUtils.radToDeg(2*Math.atan(360/f))
+    }
++   uniforms.directed.value.copy(camera.position)
+    camera.updateProjectionMatrix();camera.updateMatrixWorld(true)
+    const dir=far?new T.Vector3(2.1,4.35,-4.9):new T.Vector3(-4.2,7.0,-2.6)
+    dir.applyAxisAngle(up,angle)
+@@ -139,6 +140,7 @@ export async function createRally({THREE:T,renderer,assetURL},far){
+    ortho.lookAt(orbitTarget);ortho.updateMatrixWorld(true)
+    uniforms.shadowMatrix.value.multiplyMatrices(ortho.projectionMatrix,ortho.matrixWorldInverse)
+    uniforms.phase.value=t;uniforms.lightAngle.value=angle
++   uniforms.intensity.value=intensity
+    if(moving)powder.update(t)
+    if(pass!==passName){
+      uniforms.mode.value=['final','clay','mesh','ids','effects'].indexOf(pass)
+diff --git a/scenes/salt/rally/volume.js b/scenes/salt/rally/volume.js
+index e13e0ce..d096fc1 100644
+--- a/scenes/salt/rally/volume.js
++++ b/scenes/salt/rally/volume.js
+@@ -22,8 +22,8 @@ export function cloudVolume(T,scene,u,far){
+  vertexShader:`varying vec3 wp;void main(){wp=(modelMatrix*vec4(position,1)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1);}`,
+  fragmentShader:`varying vec3 wp;uniform highp sampler3D smokeField,flowField;
+  uniform sampler2D viewDepth;uniform vec2 viewSize,clipRange;
+- uniform vec3 volOrigin,volSize,cameraDir;uniform float phase,chase,lightAngle;uniform int mode;
+- float noise3(vec3 q){return texture(flowField,q/48.).r;}
++ uniform vec3 volOrigin,volSize,cameraDir;uniform float phase,chase,lightAngle,intensity;uniform int mode;
++ float noise3(vec3 q){return textureLod(flowField,q/48.,0.).r;}
+  float curl(vec3 p){
+    vec3 warp=vec3(noise3(p*.91),noise3(p*.91+17.),noise3(p*.91-9.));
+    p+=warp*1.65;
+@@ -44,7 +44,7 @@ export function cloudVolume(T,scene,u,far){
+    for(int i=0;i<86;i++){
+      if(t>=stop||carry<.015)break;
+      vec3 P=cameraPosition+rd*t;vec3 uv=(P-volOrigin)/volSize;
+-     vec2 field=texture(smokeField,uv).rg;
++     vec2 field=textureLod(smokeField,uv,0.).rg;
+      if(field.r>.013){
+        vec3 advection=vec3(phase*.22,phase*.56,phase*(chase>.5?.30:-.54));
+        vec3 q=(P-advection)*7.7;
+@@ -53,10 +53,10 @@ export function cloudVolume(T,scene,u,far){
+        float den=max(0.,base*(.31+1.66*smoothstep(.31,.72,n))-(.79-n)*1.01);
+        if(den>.008){
+          float aerial=clamp(field.g,0.,1.);
+-         float shadow=texture(smokeField,uv+sun*.18/volSize).r*.66+
+-            texture(smokeField,uv+sun*.43/volSize).r*.63+
+-            texture(smokeField,uv+sun*.85/volSize).r*.53;
+-         float direct=exp(-shadow*(chase>.5?2.12:2.0));
++         float shadow=textureLod(smokeField,uv+sun*.18/volSize,0.).r*.66+
++            textureLod(smokeField,uv+sun*.43/volSize,0.).r*.63+
++            textureLod(smokeField,uv+sun*.85/volSize,0.).r*.53;
++         float direct=exp(-shadow*intensity*(chase>.5?2.12:2.0));
+          float lit=clamp(.18+direct*(.38+.68*n)+(n-curl(q+sun*.61))*.95,0.,1.);
+          vec3 low=chase>.5?vec3(.48,.15,.026):vec3(.67,.13,.009);
+          vec3 high=chase>.5?vec3(1.,.60,.265):vec3(1.,.59,.25);
+@@ -65,7 +65,7 @@ export function cloudVolume(T,scene,u,far){
+          if(mode==1)code=vec3(.34+.43*lit);
+          if(mode==2)code=vec3(.60,.39,.18);
+          if(mode==3)code=vec3(.85,.57,.14);
+-         float alpha=1.-exp(-den*stride*(4.15-aerial*1.35));
++         float alpha=1.-exp(-den*intensity*stride*(4.15-aerial*1.35));
+          outputColor+=code*carry*alpha;carry*=1.-alpha;
+        }
+      }
+diff --git a/scenes/salt/studio.js b/scenes/salt/studio.js
+index 41f8987..6fdf28e 100644
+--- a/scenes/salt/studio.js
++++ b/scenes/salt/studio.js
+@@ -54,6 +54,7 @@ uniform float turn;
+ uniform sampler2D depth0, depth1, depth2;
+ uniform mat4 lightMatrix[3];
+ uniform int stage, mode;
++uniform float intensity;
+ varying vec3 world, smoothNormal;
+ varying vec4 exposure;
+ varying vec2 tex;
+@@ -127,6 +128,7 @@ void main(){
+                      visibilityAt(depth1,lightMatrix[1],N,.625),
+                      visibilityAt(depth2,lightMatrix[2],N,.6));
+   }
++  if(intensity!=1.) visible=clamp(1.-(1.-visible)*intensity,0.,1.);
+   mat3 r = mat3(cos(turn),0.,-sin(turn), 0.,1.,0., sin(turn),0.,cos(turn));
+   vec3 sky = vec3(.32,.34,.37);
+   vec3 bounce = mix(vec3(.79,.83,.88),sky,N.y*.5+.5);
+@@ -166,7 +168,7 @@ export async function createShot({THREE, renderer, assetURL}) {
+   }
+   const data = 'data/salt-circuit/sim/'
+   const [glb, housing, floor, lut] = await Promise.all([
+-    load('../salt-circuit/media/pixal.glb'), load(data+'housing.bin'), load(data+'floor.bin'), load(data+'display.bin')
++    load('data/salt-circuit/sim/pixal.glb'), load(data+'housing.bin'), load(data+'floor.bin'), load(data+'display.bin')
+   ])
+   const {mesh, maps} = await robot(THREE, glb, new Uint8Array(housing))
+   const shadow = new THREE.DataTexture(new Uint8Array(floor), 256, 256)
+@@ -189,7 +191,7 @@ export async function createShot({THREE, renderer, assetURL}) {
+   const moved = shiftedShadows(THREE,renderer,mesh)
+   const materials = [mesh,ground].map((geometry, stage) => {
+     const uniforms = {
+-      ...moved.uniforms,
++      ...moved.uniforms,intensity:{value:1},
+       paint: {value:maps[0]}, finish: {value:maps[1]}, shadow:{value:shadow}, display:{value:display},
+       stage:{value:stage}, mode:{value:0}, turn:{value:0}
+     }
+@@ -199,11 +201,12 @@ export async function createShot({THREE, renderer, assetURL}) {
+   })
+   return {
+     scene, camera, orbitTarget,
+-    update({localFrame, light, pass}) {
++    update({localFrame, light, pass,intensity}) {
+       const a = localFrame * Math.PI/60
+       camera.position.set(2.58*Math.sin(a), .78, 2.58*Math.cos(a))
+       camera.lookAt(orbitTarget)
+       for (const material of materials) {
++        material.uniforms.intensity.value=intensity
+         material.uniforms.turn.value = light
+         material.uniforms.mode.value = ['final','clay','mesh','ids','effects'].indexOf(pass)
+         material.wireframe = pass === 'mesh'
+diff --git a/scenes/salt-circuit.js b/scenes/salt-circuit.js
+index 78d1915..ee582bd 100644
+--- a/scenes/salt-circuit.js
++++ b/scenes/salt-circuit.js
+@@ -29,13 +29,14 @@ export async function createFilm(context) {
+   }
+   let current = shots[0]
+   return {
++    handlesIntensity:true,
+     get camera() { return current.camera },
+     get scene() { return current.scene },
+     get orbitTarget() { return current.orbitTarget },
+     update(pose) {
+       if (!shots[pose.shot]) throw new RangeError('Unknown Salt Circuit shot ' + pose.shot)
+       current = shots[pose.shot]
+-      current.update(pose)
++      current.update({...pose,intensity:pose.intensity??1})
+     },
+     render(pose) {
+       if (!current.render) { renderer.render(current.scene,current.camera); return }

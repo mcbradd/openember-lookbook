@@ -48,7 +48,8 @@ export async function extendWoodland(T, root, spec, path) {
   const height = (x,z) => {
     const distance=Math.hypot(x,(z+4.8)*1.6)
     const shoulder=Math.min(1,Math.max(0,(distance-1.75)/4))
-    return (night ? -1.65 : -1.47)+shoulder*(.18+.21*Math.sin(x*1.4+z*.6)+.18*Math.cos(z*1.35-x*.8))
+    const hollow=Math.max(0,Math.min(1,(-z-6)/4))
+    return (night ? -1.65 : -1.47)-hollow*1.7+shoulder*(-.18+.21*Math.sin(x*1.4+z*.6)+.18*Math.cos(z*1.35-x*.8))
       +.05*Math.sin(x*4.7+z*3.1)*Math.cos(z*2.3-x*1.2)
   }
   const ground=keep(new T.PlaneGeometry(44,44,200,200))
@@ -90,32 +91,15 @@ export async function extendWoodland(T, root, spec, path) {
   }
   detail(floorPaint,`
     float shade=.81+.28*sin(p.x*1.4+p.z*.7)*sin(p.z*1.9);
-    float shadow=1.-.67*exp(-pow(abs(p.z+5.1),2.)*2.);
+    float shadow=1.-.67*exp(-pow(abs(p.z+4.7),2.)*1.5);
     diffuseColor.rgb=moss*shade*shadow;
   `)
-  const terrain=landscape.material
-  terrain.alphaTest=.5
-  terrain.depthWrite=true
-  detail(terrain,`
-    if(forestTint.r>.99 && forestTint.b<.3) {
-      float sun=smoothstep(.62,.83,p.x/(-p.z))*smoothstep(.12,.42,p.y/(-p.z));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.54,.18),sun*.55);
-    }
-    float rim=max(smoothstep(.24,.47,abs(vMapUv.x-.5)),smoothstep(.486,.50,abs(vMapUv.y-.5)));
-    float ground=1.-smoothstep(-1.14,-.74,p.y);
-    float turn=smoothstep(.08,.34,1.-axis.z);
-    float border=smoothstep(.28,.5,abs(vMapUv.x-.5));
-    diffuseColor.rgb=mix(diffuseColor.rgb,moss,max(rim,turn)*ground);
-    diffuseColor.a *= (1.-rim)*(1.-turn*max(ground,border));
-  `)
-  // Let the sunlit backdrop show through the incomplete crown of the eastern trunk.
+  // The original terrain records a partial field of view. Sample its canopy
+  // into the spherical forest instead of leaving a finite wall in orbit.
+  const canopyMap=landscape.material.map
+  landscape.visible=false
+  for (const side of ['west','east']) root.getObjectByName(side+'-trunk').visible=false
   if (amber) {
-    const trunk=root.getObjectByName('east-trunk').material
-    trunk.alphaTest=.5
-    detail(trunk,`
-      float crown=smoothstep(-.1,.25,p.y);
-      diffuseColor.a *= 1.-crown*(1.-grazing);
-    `)
     const fern=root.getObjectByName('east-fern').material
     detail(fern,`
       float light=smoothstep(.45,1.2,p.y);
@@ -129,12 +113,24 @@ export async function extendWoodland(T, root, spec, path) {
     float local=smoothstep(1.7,3.2,abs(p.x));
     float back=1.-smoothstep(-5.6,-5.1,p.z);
     float weathered=max(max(local,back),max(grazing,smoothstep(.30,.62,abs(axis.y))));
+    float face=smoothstep(-4.92,-4.27,p.z);
+    float barkU=clamp((-.85-p.y)*.48+.47,.43,.69);
+    vec3 bark=texture2D(map,vec2(barkU,vMapUv.y)).rgb;
+    diffuseColor.rgb=mix(diffuseColor.rgb,bark,face);
     vec3 coating=mix(grain,moss*1.45,ridge);
     vec3 normalWeight=abs(normalize(cross(dFdx(p),dFdy(p))));
     vec3 facing=texture2D(mossMap,vec2(p.x,p.y)*vec2(.6,1.5)).rgb*forestTint;
     coating=mix(coating,facing*1.3,ridge*normalWeight.z);
     coating=mix(coating,moss*1.5,ridge*normalWeight.y);
     diffuseColor.rgb=mix(diffuseColor.rgb,coating,weathered);
+    float lip=smoothstep(-1.05,-.815,p.y);
+    float top=smoothstep(.15,.78,normalWeight.y);
+    vec3 cap=mix(facing,moss,top)*1.64;
+    diffuseColor.rgb=mix(diffuseColor.rgb,cap,face*lip*.92);
+    if(forestTint.b>forestTint.r) {
+      float wet=smoothstep(-1.4,-.97,p.y);
+      diffuseColor.rgb=mix(diffuseColor.rgb,cap*1.35,wet*.82);
+    }
   `)
 
   const pose=new T.Object3D()
@@ -149,7 +145,7 @@ export async function extendWoodland(T, root, spec, path) {
   const leafGeo=new T.SphereGeometry(1,6,4)
   const leaves=instance(leafGeo,new T.MeshStandardMaterial({roughness:.92}),6400,'Forest floor leaves')
   const sprigs=instance(new T.SphereGeometry(1,5,4),new T.MeshStandardMaterial({roughness:.9}),
-    spec.dressing.moss.length*4+4400,'Moss shoots rooted in bark')
+    spec.dressing.moss.length*4+13200,'Moss shoots rooted in bark')
   let leaf=0, sprig=0
   function stem(mesh,index,x,y,z,dx,dy,dz,width,length,tint) {
     direction.set(dx,dy,dz).normalize()
@@ -163,7 +159,7 @@ export async function extendWoodland(T, root, spec, path) {
   for (let i=0; i<1500; i++) {
     const a=random()*Math.PI*2, r=1.8+random()*8
     const x=Math.cos(a)*r,z=-4.7+Math.sin(a)*r
-    if (Math.abs(z+4.7)<1.0 || (Math.abs(x)<2.7 && z>-7.7 && z<.8)) continue
+    if (Math.hypot(x,z+4.25)<5.45 || Math.abs(z+4.7)<1.0 || (Math.abs(x)<2.7 && z>-7.7 && z<.8)) continue
     for (let j=0; j<4; j++) {
       const theta=j*1.7+random()
       const scale=.06+random()*.12
@@ -178,6 +174,7 @@ export async function extendWoodland(T, root, spec, path) {
   let pieces=0
   for(let i=0;i<1650;i++){
     const x=(random()-.5)*12,z=-4.6+(random()-.5)*10
+    if(Math.hypot(x,z+4.25)>3.1 && Math.hypot(x,z+4.25)<5.3) continue
     const h=height(x,z)
     const a=random()*Math.PI*2
     const size=.018+random()*.055
@@ -191,7 +188,26 @@ export async function extendWoodland(T, root, spec, path) {
     }
   }
   litter.count=pieces
-  for (const [x,y,z,r,g,b,size] of spec.dressing.moss) {
+  // Re-seat the authored moss on the current log cross section.
+  const top=log.geometry.attributes.position
+  const cells=new Map()
+  const cell=(x,z)=>Math.floor(x*14)*1000+Math.floor(z*14)
+  for(let i=0;i<top.count;i++){
+    const x=top.getX(i),y=top.getY(i),z=top.getZ(i)
+    if(y<-.99) continue
+    const index=cell(x,z)
+    if(!cells.has(index)) cells.set(index,[])
+    cells.get(index).push(i)
+  }
+  for (const [x,base,z,r,g,b,size] of spec.dressing.moss) {
+    let nearest=.09**2,y=base
+    for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++){
+      for(const i of cells.get(cell(x,z)+a*1000+b) || []) {
+        const distance=(x-top.getX(i))**2+(z-top.getZ(i))**2
+        if(distance<nearest) {nearest=distance;y=top.getY(i)}
+      }
+    }
+    if(nearest===.09**2) continue
     color.setRGB(r/255,g/255,b/255,T.SRGBColorSpace)
     for(let j=0;j<4;j++){
       const a=Math.PI*2*(j/4+random()*.18)
@@ -200,13 +216,17 @@ export async function extendWoodland(T, root, spec, path) {
     }
   }
   // Seed extra moss from the actual upper log surface, including its hidden side.
-  const top=log.geometry.attributes.position
   for(let i=0;i<4400;i++) {
     const n=Math.floor(random()*top.count)
     const x=top.getX(n),y=top.getY(n),z=top.getZ(n)
-    if(y<-.93 || (Math.abs(x)<2.2 && z>-5.3)) continue
-    color.setHSL(.13+random()*.12,.6,.14+random()*.14).multiply(tint)
-    stem(sprigs,sprig++,x,y,z,random()-.5,1,random()-.5,.008+random()*.012,.025+random()*.036,color)
+    if(y<-.93 || (Math.abs(x)<1.65 && z>-4.2 && z<-3.65)) continue
+    color.setHSL(.13+random()*.12,.64,.15+random()*.17).multiply(tint)
+    const length=.017+random()*.021
+    for(let j=0;j<3;j++){
+      const theta=j*2.1+random()
+      stem(sprigs,sprig++,x,y,z,Math.cos(theta),.5+random(),Math.sin(theta),
+        .005+random()*.008,length,color)
+    }
   }
   sprigs.count=sprig
 
@@ -227,6 +247,19 @@ export async function extendWoodland(T, root, spec, path) {
     mounds.setMatrixAt(i,pose.matrix)
   }
 
+  // Seat the two ends of the fallen trunk in the bank, outside the orbit.
+  const banks=instance(new T.SphereGeometry(1,18,12),new T.MeshStandardMaterial({
+    map:mossMap,color:tint,roughness:1
+  }),2,'Log supports')
+  for(let i=0;i<2;i++) {
+    const x=i===0?-5.75:5.75
+    const base=height(x,-5)
+    pose.position.set(x,base-.16,-5)
+    pose.rotation.set(0,0,0)
+    pose.scale.set(1.2,Math.max(.5,-base-.84),1.35)
+    pose.updateMatrix()
+    banks.setMatrixAt(i,pose.matrix)
+  }
   const distant=new T.Scene()
   const enclosure=new T.Mesh(keep(new T.SphereGeometry(43,48,24)),keep(new T.MeshBasicMaterial({
     map:woods,side:T.BackSide,fog:false
@@ -248,7 +281,7 @@ export async function extendWoodland(T, root, spec, path) {
   for (let i=0; i<40; i++) {
     const angle=(i+random()*.68)*Math.PI*2/40, r=8+random()*12
     const x=Math.cos(angle)*r,z=-4+Math.sin(angle)*r, h=5+random()*5
-    stem(branch,limb++,x,-2.1,z,.1*random(),1,.1*random(),.28+random()*.48,h,color.set(0xffffff))
+    stem(branch,limb++,x,height(x,z)-.5,z,.1*random(),1,.1*random(),.28+random()*.48,h,color.set(0xffffff))
     for (let j=0; j<5; j++) {
       const a=j*2.1+random(),dx=Math.cos(a),dz=Math.sin(a), y=1.4+random()*h*.7
       stem(branch,limb++,x,y,z,dx,.72,dz,.16,2.5,color.set(0xffffff))
@@ -261,15 +294,21 @@ export async function extendWoodland(T, root, spec, path) {
     }
   }
   const defocus=keep(new T.WebGLRenderTarget(256,170,{minFilter:T.LinearFilter,magFilter:T.LinearFilter}))
-  const soft=keep(new T.WebGLRenderTarget(256,170))
+  const soft=keep(new T.WebGLRenderTarget(384,256))
   const blur=new T.Scene()
   const screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
+  const viewRotation=new T.Matrix3()
   const softPaint=keep(new T.ShaderMaterial({
-    uniforms:{lightField:{value:defocus.texture}},
+    uniforms:{
+      lightField:{value:defocus.texture}, canopy:{value:canopyMap},
+      viewRotation:{value:viewRotation}, colorPass:{value:true}
+    },
     vertexShader:`varying vec2 st; void main(){st=uv; gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
       varying vec2 st;
-      uniform sampler2D lightField;
+      uniform sampler2D lightField, canopy;
+      uniform mat3 viewRotation;
+      uniform bool colorPass;
       void main(){
         vec3 c=vec3(0.);
         for(int i=0;i<19;i++){
@@ -277,18 +316,32 @@ export async function extendWoodland(T, root, spec, path) {
           vec2 d=vec2(cos(a),sin(a))*sqrt(float(i)/19.)*vec2(.014,.021);
           c+=texture2D(lightField,st+d).rgb;
         }
-        gl_FragColor=vec4(c/19.,1.);
+        c/=19.;
+        if(colorPass) {
+          vec3 ray=viewRotation*vec3((st-.5)*vec2(1.062,.708),-1.);
+          vec2 uv=.5+vec2(.472,-1.04)*ray.xy/max(-ray.z,.01);
+          vec2 edge=1.-smoothstep(vec2(.31,.38),vec2(.48,.49),abs(uv-.5));
+          float weight=edge.x*edge.y*smoothstep(.5,.88,-ray.z);
+          vec3 forest=texture2D(canopy,uv).rgb;
+          c=mix(c,forest,weight);
+        }
+        gl_FragColor=vec4(c,1.);
       }`
   }))
   blur.add(new T.Mesh(keep(new T.PlaneGeometry(2,2)),softPaint))
-  const diagnostics=new Map([floor,leaves,litter,sprigs,mounds,enclosure,branch,crown].map(mesh=>[mesh,mesh.material]))
+  const pigments=new Map([leaves,litter,sprigs,branch,crown].map(obj=>[obj,obj.instanceColor]))
+  const diagnostics=new Map([floor,leaves,litter,sprigs,mounds,banks,enclosure,branch,crown].map(mesh=>[mesh,mesh.material]))
   const clay=keep(new T.MeshStandardMaterial({color:0x999999,roughness:.9,side:T.DoubleSide}))
   const mesh=keep(new T.MeshBasicMaterial({color:0x718f80,wireframe:true,side:T.DoubleSide}))
   const black=keep(new T.MeshBasicMaterial({color:0,side:T.DoubleSide}))
   return {
     background(renderer,camera) {
       const width=Math.round(170*camera.aspect)
-      if(defocus.width!==width) { defocus.setSize(width,170); soft.setSize(width,170) }
+      if(defocus.width!==width) defocus.setSize(width,170)
+      const softWidth=Math.round(256*camera.aspect)
+      if(soft.width!==softWidth) soft.setSize(softWidth,256)
+      camera.updateMatrixWorld()
+      viewRotation.setFromMatrix4(camera.matrixWorld)
       const target=renderer.getRenderTarget()
       renderer.setRenderTarget(defocus)
       renderer.render(distant,camera)
@@ -298,6 +351,12 @@ export async function extendWoodland(T, root, spec, path) {
       return soft.texture
     },
     pass(value) {
+      softPaint.uniforms.colorPass.value=value==="final"
+      const flat=value==='effects'||value==='ids'
+      distant.fog.color.set(flat ? 0 : night?0x10253b:amber?0x89805a:0x65745b)
+      for(const obj of [leaves,litter,sprigs,branch,crown]) {
+        obj.instanceColor=value==='final' ? pigments.get(obj) : null
+      }
       for (const [obj,original] of diagnostics) {
         obj.material=value==='clay'?clay:value==='mesh'?mesh:value==='effects'||value==='ids'?black:original
       }

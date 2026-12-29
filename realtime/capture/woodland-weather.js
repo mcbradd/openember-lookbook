@@ -36,8 +36,11 @@ export function woodlandWeather(T, scene) {
       grains.count=Math.round(32*amount)
       mist.visible=grains.visible=false
       if(amount===0) return
-      rainPaint.opacity=.49*Math.min(1,amount)
-      pollenPaint.opacity=.56*Math.min(1,amount)
+      const isolated=pass==='effects'
+      rainPaint.emissive.setHex(isolated ? 0x96cfff : 0)
+      rainPaint.opacity=(isolated ? .86 : .49)*Math.min(1,amount)
+      pollenPaint.emissiveIntensity=isolated ? 1 : .24
+      pollenPaint.opacity=(isolated ? .86 : .56)*Math.min(1,amount)
       mist.visible=shot===1 && (pass==='final'||pass==='effects')
       grains.visible=shot!==1 && (pass==='final'||pass==='effects')
       if(mist.visible) {
