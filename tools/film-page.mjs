@@ -24,7 +24,7 @@ function promote() {
     .replace(/^  <meta name="robots" content="noindex">\r?\n/m, '')
     .replace('href="../" class="return"', `href="${destination}" class="return"`)
     .replace('<span>Gallery</span>', '<span>Films</span>')
-    .replace(/^      <span class="review">In review<\/span>\r?\n/m, '')
+    .replace(/^[ \t]*<span class="review">In review<\/span>\r?\n/m, '')
   if (!page.includes(destination) || /noindex|In review|· Review/.test(page)) throw Error('Unexpected review markup')
   const seconds = Math.round(edit.frames / edit.fps)
   const card = `        <a href="../${slug}/" id="${slug}">
@@ -35,7 +35,9 @@ function promote() {
   const marker = '      <div class="films">'
   const cards = list.replace(/^  <meta name="robots" content="noindex">\r?\n/m, '')
   if (!cards.includes(marker) || cards.includes('<template>')) throw Error('Unexpected collection markup')
-  const updated = cards.includes(`id="${slug}"`) ? cards : cards.replace(marker, marker + '\n' + card)
+  const updated = cards.includes(`id="${slug}"`) ? cards : cards.replace(
+    /(<div class="films">[\s\S]*?)\n      <\/div>/, (_, films) => films + '\n' + card + '\n      </div>'
+  )
   if (!updated.includes(card)) throw Error('Unexpected existing card')
   if (page !== route) writeFileSync(entry, page)
   if (updated !== list) writeFileSync(collection, updated)
@@ -53,10 +55,10 @@ if (approve) {
     .replace(/^  <meta name="robots"[^>]+>\r?\n/m, '')
     .replace('</head>', '  <meta name="robots" content="noindex">\n</head>')
     .replace(/<header>[\s\S]*?<\/header>/, `<header>
-        <a href="../" class="return"><svg aria-hidden="true"><use href="#arrow"/></svg><span>Gallery</span></a>
-        <h1>${title}</h1>
-        <span class="review">In review</span>
-      </header>`)
+      <a href="../" class="return"><svg aria-hidden="true"><use href="#arrow"/></svg><span>Gallery</span></a>
+      <h1>${title}</h1>
+      <span class="review">In review</span>
+    </header>`)
     .replaceAll('Still Water', title)
     .replace('data-film="still-water"', `data-film="${slug}"`)
     .replace('width="960" height="544"', `width="${edit.width}" height="${edit.height}"`)
