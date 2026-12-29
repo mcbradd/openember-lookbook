@@ -1,5 +1,13 @@
 # Choosing tools for real-time effects
 
+## Performance and production options · December 29
+
+Start with the [16-source review and 49 pinned projects](SOURCE-OPTIONS.md) for techniques, provenance and adoption tests. The [live Chrome audit](PERFORMANCE-AUDIT.md) and [optimization experiments](PERFORMANCE-REVIEW.md) connect those options to the [production plan](PERFORMANCE.md). These references are available to every contributor and agent. Inclusion does not add a dependency.
+
+For a blocked first frame, time link completion and the first real draw separately. For a slow moving frame, isolate deformation, coverage, transparency, reflection and upload cost one at a time. For a large model, inspect embedded images before simplifying geometry. Preserve a full-quality reference, orbit and split comparison. Test actual presentation separately from animation callbacks and authored frame indices.
+
+## Earlier tool collection
+
 The [20-project post](https://x.com/nagi_aiwatch/status/2137404009921319067) quotes a [second post](https://x.com/nagi_aiwatch/status/2134587321706274983) with a [32-project map](https://x.com/i/article/2134576069676064768). UniRig appears in both. The expanded links, project documentation and repository metadata were checked on December 27, 2026 Pacific time. Each project name below links to the README at the revision reviewed. The notes combine upstream capabilities with suggested production checks.
 
 ## Audit findings

@@ -2,6 +2,12 @@
 
 [Explore the eight interactive studies](https://mcbradd.github.io/openember-lookbook/) · [Watch Films](https://mcbradd.github.io/openember-lookbook/films/) · [Inspect the Redline drift](https://mcbradd.github.io/openember-lookbook/?shot=redline)
 
+## Performance and production planning
+
+[Read the production plan](PERFORMANCE.md) · [Live Chrome measurements](PERFORMANCE-AUDIT.md) · [Review findings](PERFORMANCE-REVIEW.md)
+
+The [gallery backlog](SHOT-PERFORMANCE.md) and [film backlog](FILM-PERFORMANCE.md) cover 60 Hz playback, visual comparisons and release tests. These are proposed changes. The [research library](VFX-RESEARCH.md) includes [49 additional project references](SOURCE-OPTIONS.md).
+
 ## Films
 
 Open **Films** to browse the collection. Use these direct links to inspect all five edits. Pause at a cut, drag to orbit and switch between Clay and Final on the same frame.
