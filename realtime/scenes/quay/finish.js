@@ -19,7 +19,12 @@ export function finish(T, renderer){
       varying vec2 uv0;
       vec3 readTap(vec2 p){
         vec3 c=texture2D(tex,p).rgb;
-        if(first>.5)c*=smoothstep(.60,1.40,max(c.r,max(c.g,c.b)))*smoothstep(.07,.29,c.r-1.18*c.g);
+        if(first>.5){
+          float hot=smoothstep(.60,1.40,max(c.r,max(c.g,c.b)))*smoothstep(.07,.29,c.r-1.18*c.g);
+          // Include yellow lantern glass and window light in the night diffusion.
+          if(first>1.5)hot=max(hot,smoothstep(.78,1.03,c.r)*smoothstep(.48,.78,c.g)*(1.-smoothstep(.46,.80,c.b)));
+          c*=hot;
+        }
         return c;
       }
       void main(){
@@ -58,7 +63,9 @@ export function finish(T, renderer){
         }
         c*=1.-occ*.031;
         vec3 diffuseGlow=texture2D(bloom,uv0).rgb;
-        c+=diffuseGlow*glow;
+        // A soft shoulder keeps hot ceramic surfaces from picking up a second highlight.
+        float shoulder=1.-smoothstep(.22,.75,c.r);
+        c+=diffuseGlow*glow*mix(1.,shoulder,step(.3,glow));
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`})
@@ -66,12 +73,12 @@ export function finish(T, renderer){
     const prev=renderer.getRenderTarget()
     renderer.setRenderTarget(target);renderer.render(source,view)
     quad.material=blur
-    blur.uniforms.tex.value=target.texture;blur.uniforms.axis.value.set(1/228,0);blur.uniforms.first.value=1
+    blur.uniforms.tex.value=target.texture;blur.uniforms.axis.value.set(1/228,0);blur.uniforms.first.value=shot===1?2:1
     renderer.setRenderTarget(blurTargets[0]);renderer.render(scene,camera)
     blur.uniforms.tex.value=blurTargets[0].texture;blur.uniforms.axis.value.set(0,1/152);blur.uniforms.first.value=0
     renderer.setRenderTarget(blurTargets[1]);renderer.render(scene,camera)
     quad.material=composite
-    composite.uniforms.pxScale.value=scale;composite.uniforms.macro.value=shot===2?1:0;composite.uniforms.glow.value=shot===1?.25:shot===2?.13:.038
+    composite.uniforms.pxScale.value=scale;composite.uniforms.macro.value=shot===2?1:0;composite.uniforms.glow.value=shot===1?.52:shot===2?.13:.038
     renderer.setRenderTarget(prev);renderer.render(scene,camera)
   }
   return {render,dispose(){for(const o of [target,...blurTargets,composite,blur,quad.geometry])o.dispose()}}

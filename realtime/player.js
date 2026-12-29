@@ -71,16 +71,16 @@ function refresh() {
 
 // Derive the inspection orbit from the directed camera anew at every pose.
 // The scene can change cameras, lenses and pivots at a cut.
-function render(pass) {
-  const pose = {...poseAt(slug, state.frame), light: state.light, intensity: state.intensity, pass}
+function render(pass, view = state) {
+  const pose = {...poseAt(slug, view.frame), light: view.light, intensity: view.intensity, pass}
   film.update(pose)
   const {camera, orbitTarget} = film
-  if (state.yaw || state.pitch) {
+  if (view.yaw || view.pitch) {
     const pivot = orbitTarget ?? camera.getWorldDirection(new THREE.Vector3()).add(camera.position)
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion)
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
-    const turn = new THREE.Quaternion().setFromAxisAngle(up, state.yaw)
-    turn.multiply(new THREE.Quaternion().setFromAxisAngle(right, state.pitch))
+    const turn = new THREE.Quaternion().setFromAxisAngle(up, view.yaw)
+    turn.multiply(new THREE.Quaternion().setFromAxisAngle(right, view.pitch))
     camera.position.sub(pivot).applyQuaternion(turn).add(pivot)
     camera.quaternion.premultiply(turn)
     camera.updateMatrixWorld()
@@ -272,6 +272,34 @@ function fail(error) {
   status('3D unavailable. This film requires WebGL 2. Retry or return to the gallery.', true)
 }
 
+// Compiling the scene alone misses mirror, shadow and post-processing programs.
+// Use the real drawing buffer behind the loader to exercise the same output
+// transform and antialiasing as playback. Keep the public clock at rest.
+async function warmShots(gl, signal) {
+  const yieldTask = () => new Promise(resolve => setTimeout(resolve, 4))
+  for (const frame of edit.cuts) {
+    const view = {...initial, ...poseAt(slug, frame)}
+    film.update(view)
+    renderer.compile(film.scene, film.camera)
+    layers.draw(view, pass => render(pass, view))
+    await yieldTask()
+    if (signal.aborted) return
+  }
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  if (!fence) throw Error('Unable to prepare WebGL playback')
+  gl.flush()
+  try {
+    while (!signal.aborted) {
+      const result = gl.clientWaitSync(fence, 0, 0)
+      if (result === gl.WAIT_FAILED) throw Error('WebGL preparation failed')
+      if (result !== gl.TIMEOUT_EXPIRED) return
+      await yieldTask()
+    }
+  } finally {
+    gl.deleteSync(fence)
+  }
+}
+
 async function startScene(signal) {
   try {
     if (signal.aborted) return
@@ -301,13 +329,14 @@ async function startScene(signal) {
     film = instance
     await film.ready
     if (signal.aborted) return
-    for (const frame of edit.cuts) {
-      film.update({...poseAt(slug, frame), light: 0, pass: 'final', intensity: 1})
-      renderer.compile(film.scene, film.camera)
-    }
+    canvas.style.visibility = 'hidden'
+    await warmShots(context, signal)
+    if (signal.aborted) return
     state.ready = true
-    status()
     seek(motion.matches ? 8 : 0)
+    if (signal.aborted) return
+    canvas.style.visibility = ''
+    status()
     preview = motion.matches
     refresh()
     if (!preview) {

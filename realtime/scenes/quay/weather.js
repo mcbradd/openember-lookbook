@@ -87,11 +87,11 @@ void main() {
       float phase=along*35.+swell*1.62+1.17*sin(x*16.+along*7.+t*1.24)
         +.61*sin(x*24.-along*11.+t*.91);
       float edge=x-.075*swell-.043*sin(along*22.-t*1.35);
-      float width=.115+.054*sin(along*9.-t*.83);
+      float width=.151+.067*sin(along*9.-t*.83);
       float reach=1.-smoothstep(.54,1.24,abs(edge)/width);
       float rough=sin(x*33.+along*24.+t)+.48*cos(x*47.-along*18.-t*.5);
       float crest=sin(phase)+.21*rough+.18*sin(along*17.+t*.61);
-      spark=smoothstep(.67,.94,crest)*reach*smoothstep(-.85,.16,rough+.74*swell);
+      spark=smoothstep(.54,.88,crest)*reach*smoothstep(-1.12,.05,rough+.74*swell);
     }
     color=mix(color,vec3(1.,.68,.24),clamp(spark*1.8,0.,1.));
   }

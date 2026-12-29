@@ -167,6 +167,48 @@
    if(close){
      for(const obj of root.children){
        if(Math.abs(obj.position.x)>.88&&['door','window'].includes(obj.userData.kind))obj.position.z-=.135
+--- a/scenes/quay/finish.js
++++ b/scenes/quay/finish.js
+@@ -19,7 +19,12 @@
+       varying vec2 uv0;
+       vec3 readTap(vec2 p){
+         vec3 c=texture2D(tex,p).rgb;
+-        if(first>.5)c*=smoothstep(.60,1.40,max(c.r,max(c.g,c.b)))*smoothstep(.07,.29,c.r-1.18*c.g);
++        if(first>.5){
++          float hot=smoothstep(.60,1.40,max(c.r,max(c.g,c.b)))*smoothstep(.07,.29,c.r-1.18*c.g);
++          // Include yellow lantern glass and window light in the night diffusion.
++          if(first>1.5)hot=max(hot,smoothstep(.78,1.03,c.r)*smoothstep(.48,.78,c.g)*(1.-smoothstep(.46,.80,c.b)));
++          c*=hot;
++        }
+         return c;
+       }
+       void main(){
+@@ -58,7 +63,9 @@
+         }
+         c*=1.-occ*.031;
+         vec3 diffuseGlow=texture2D(bloom,uv0).rgb;
+-        c+=diffuseGlow*glow;
++        // A soft shoulder keeps hot ceramic surfaces from picking up a second highlight.
++        float shoulder=1.-smoothstep(.22,.75,c.r);
++        c+=diffuseGlow*glow*mix(1.,shoulder,step(.3,glow));
+         gl_FragColor=vec4(c,1.);
+         #include <colorspace_fragment>
+       }`})
+@@ -66,12 +73,12 @@
+     const prev=renderer.getRenderTarget()
+     renderer.setRenderTarget(target);renderer.render(source,view)
+     quad.material=blur
+-    blur.uniforms.tex.value=target.texture;blur.uniforms.axis.value.set(1/228,0);blur.uniforms.first.value=1
++    blur.uniforms.tex.value=target.texture;blur.uniforms.axis.value.set(1/228,0);blur.uniforms.first.value=shot===1?2:1
+     renderer.setRenderTarget(blurTargets[0]);renderer.render(scene,camera)
+     blur.uniforms.tex.value=blurTargets[0].texture;blur.uniforms.axis.value.set(0,1/152);blur.uniforms.first.value=0
+     renderer.setRenderTarget(blurTargets[1]);renderer.render(scene,camera)
+     quad.material=composite
+-    composite.uniforms.pxScale.value=scale;composite.uniforms.macro.value=shot===2?1:0;composite.uniforms.glow.value=shot===1?.25:shot===2?.13:.038
++    composite.uniforms.pxScale.value=scale;composite.uniforms.macro.value=shot===2?1:0;composite.uniforms.glow.value=shot===1?.52:shot===2?.13:.038
+     renderer.setRenderTarget(prev);renderer.render(scene,camera)
+   }
+   return {render,dispose(){for(const o of [target,...blurTargets,composite,blur,quad.geometry])o.dispose()}}
 --- a/scenes/quay/foam.js
 +++ b/scenes/quay/foam.js
 @@ -17,7 +17,7 @@
@@ -237,11 +279,11 @@
 +      float phase=along*35.+swell*1.62+1.17*sin(x*16.+along*7.+t*1.24)
 +        +.61*sin(x*24.-along*11.+t*.91);
 +      float edge=x-.075*swell-.043*sin(along*22.-t*1.35);
-+      float width=.115+.054*sin(along*9.-t*.83);
++      float width=.151+.067*sin(along*9.-t*.83);
 +      float reach=1.-smoothstep(.54,1.24,abs(edge)/width);
 +      float rough=sin(x*33.+along*24.+t)+.48*cos(x*47.-along*18.-t*.5);
 +      float crest=sin(phase)+.21*rough+.18*sin(along*17.+t*.61);
-+      spark=smoothstep(.67,.94,crest)*reach*smoothstep(-.85,.16,rough+.74*swell);
++      spark=smoothstep(.54,.88,crest)*reach*smoothstep(-1.12,.05,rough+.74*swell);
      }
      color=mix(color,vec3(1.,.68,.24),clamp(spark*1.8,0.,1.));
    }
