@@ -23,17 +23,17 @@ const poses=[
     [[258,177,-56],[286,117,-35],[307,72,1],[326,53,55]],
     [[302,203,-39],[323,154,-3],[331,115,31],[334,89,78]]],
   [140,
-    [[79,154,55],[117,106,56],[161,73,45],[191,63,38]],
-    [[179,154,-67],[222,78,-43],[241,48,33],[218,59,94]],
-    [[224,159,-62],[276,97,6],[250,88,80],[211,122,119]],
-    [[268,176,-45],[303,137,27],[261,150,105],[206,184,126]],
-    [[309,208,-26],[311,186,48],[264,196,111],[224,218,122]]],
+    [[79,154,55],[113,107,62],[150,86,64],[182,75,64]],
+    [[179,154,-67],[228,76,-13],[239,49,69],[212,68,99]],
+    [[224,159,-62],[274,103,18],[252,93,112],[208,120,121]],
+    [[268,176,-45],[303,143,25],[259,146,131],[202,169,133]],
+    [[309,208,-26],[322,185,43],[271,191,129],[222,207,131]]],
   [159,
-    [[81,157,62],[117,112,67],[158,84,47],[195,69,37]],
-    [[179,154,-65],[220,85,-42],[242,72,33],[203,97,100]],
-    [[224,159,-63],[280,105,2],[270,113,86],[235,135,123]],
-    [[269,176,-42],[306,148,30],[269,160,103],[222,195,115]],
-    [[310,211,-20],[313,198,48],[276,210,111],[244,240,130]]]
+    [[81,157,62],[117,117,68],[151,87,67],[177,77,63]],
+    [[179,154,-65],[235,85,3],[240,73,78],[201,96,96]],
+    [[224,159,-63],[276,111,31],[262,114,115],[221,135,121]],
+    [[269,176,-42],[302,150,41],[269,152,133],[220,179,138]],
+    [[310,211,-20],[314,189,45],[271,193,132],[230,216,130]]]
 ]
 
 // Subdivide before interpolation so the crotches and caps share the very
@@ -70,7 +70,7 @@ function build(T,[frame,...digits]){
   const t=T.MathUtils.smoothstep(frame,80,140)
   const points=[],faces=[],sections=[]
   // The last channels are the palm/dorsum blend, nail and contact shade.
-  const vertex=(v,skin=1,nail=0,shade=1,tip=0,finger=0)=>points.push([...v.toArray(),skin,nail,shade,tip,finger])-1
+  const vertex=(v,skin=1,nail=0,shade=1,tip=-11,finger=0,u=0,vPad=0)=>points.push([...v.toArray(),skin,nail,shade,tip,finger,u,vPad])-1
   const bridge=(a,b)=>a.forEach((v,i)=>{
     const j=(i+1)%a.length
     faces.push([v,a[j],b[j],b[i]])
@@ -138,10 +138,10 @@ function build(T,[frame,...digits]){
   for(let i=0;i<4;i++)roots.push([web[i],...last.a.slice(i*2,i*2+3),web[i+1],...last.b.slice(i*2,i*2+3).reverse()])
   digits.forEach((coords,d)=>{
     const [a,b,c,e]=coords.map(at)
-    const width=[27,25,26,26,24][d]*2
+    const width=[26,26,27,26,24][d]*2*(1+(d===0?.025:.038)*t)
     const circles=[
-      [mix(a,b,.31),1.1],[mix(a,b,.68),1.03],[mix(a,b,.89),1.04],[b,.97],[mix(b,c,.2),1.01],
-      [mix(b,c,.55),.98],[mix(b,c,.82),.96],[c,.92],[mix(c,e,.21),.94],[mix(c,e,.58),.98],[e,.96]]
+      [mix(a,b,.31),d===0?1.08:1.31],[mix(a,b,.68),d===0?1:1.09],[mix(a,b,.89),1.16],[b,1.23],[mix(b,c,.2),1.11],
+      [mix(b,c,.55),.91],[mix(b,c,.82),.99],[c,1.07],[mix(c,e,.21),.9],[mix(c,e,.58),.97],[e,.96]]
     const axis=e.clone().sub(c).normalize()
     circles.push([e.clone().addScaledVector(axis,width*.48),.83],[e.clone().addScaledVector(axis,width*.84),.54],[e.clone().addScaledVector(axis,width*.98),.2])
     const sectionsOfDigit=[];sections.push(sectionsOfDigit)
@@ -154,10 +154,12 @@ function build(T,[frame,...digits]){
       const ring=[]
       for(let j=0;j<8;j++){
         const u=Math.cos(Math.PI*j/4),v=Math.sin(Math.PI*j/4)
+        const joint=i===3||i===7
         const spike=(j%2===0?1.08:1.145)*width*radius
-        const nail=i>=10&&i<=11&&j===6?1.8:0
-        const pt=centre.clone().addScaledVector(side,-u*spike).addScaledVector(pad,v*spike*(v>0?1:.92)+(-nail*1.6))
-        ring.push(vertex(pt,v>.35?1:v<-.35?0:.26,nail,(i===3||i===7)?.72:1,i-10,d===0?-1:1))
+        const profile=v>0?(joint?.74:1.02):(joint?.97:.86)
+        const nail=i>=9&&i<=11&&j===6?(i===9?.82:1.52):0
+        const pt=centre.clone().addScaledVector(side,-u*spike).addScaledVector(pad,v*spike*profile-nail*1.8)
+        ring.push(vertex(pt,v>.35?1:v<-.35?0:.26,nail,(i===3||i===7)?.72:1,i-10,d===0?-1:1,u,v))
       }
       sectionsOfDigit.push({centre:i>10?e:centre,ring})
       bridge(loop,ring);loop=ring
@@ -176,7 +178,7 @@ function build(T,[frame,...digits]){
           const r=delta.length()
           if(r>120||r===0)continue
           delta.multiplyScalar(1/r)
-          const penetration=v.clone().sub(centre).dot(delta)-r*.49+2.75
+          const penetration=v.clone().sub(centre).dot(delta)-r*.49+2.75-(d===0||k===0?1.32:.58)*T.MathUtils.smoothstep(frame,123,150)
           if(penetration>0)v.addScaledVector(delta,-penetration)
         }
       }
@@ -188,7 +190,7 @@ function build(T,[frame,...digits]){
   for(const face of faces)face.forEach((i,j)=>neighbours[i].push(face[(j+1)%face.length]))
   const stiffness=new Float32Array(points.length)
   for(const digit of sections)digit.forEach(({ring},n)=>{
-    for(const id of ring)stiffness[id]=[.62,.52,.26,.38,.34][n]??0
+    for(const id of ring)stiffness[id]=[.62,.48,.26,.38,.34,.15,.20,.42,.38,.15][n]??0
   })
   for(const loop of roots)for(const v of loop)stiffness[v]=.48
   for(let step=0;step<4;step++){
@@ -202,7 +204,56 @@ function build(T,[frame,...digits]){
     })
   }
   const [first,grid]=refine(points,faces)
-  return refine(first,grid)
+  const [surface,quads]=refine(first,grid)
+  // The cage planes keep neighbouring phalanges apart. Subdivision rounds
+  // them away from contact. Gather opposing patches of skin without welding
+  // the tips or changing the palm that supports the ring.
+  if(frame>125){
+    const owner=new Uint8Array(surface.length),bins=new Map()
+    const cell=([x,y,z])=>Math.floor(x/27)+128*Math.floor(y/27)+16384*Math.floor(z/27)
+    let end=quads.length
+    for(let d=5;d>=1;d--){
+      const start=end-(14*8*16+8*4)
+      for(let j=start;j<end;j++)for(const id of quads[j])owner[id]=d
+      end=start
+    }
+    for(let i=0;i<surface.length;i++){
+      if(!owner[i]||surface[i][5]<.7)continue
+      const k=cell(surface[i])
+      if(!bins.has(k))bins.set(k,[])
+      bins.get(k).push(i)
+    }
+    const gather=T.MathUtils.smoothstep(frame,125,150)*.38
+    const moved=surface.map((p,i)=>{
+      if(!owner[i])return p
+      const bin=cell(p)
+      let best=27*27,near
+      for(let z=-1;z<=1;z++)for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+        const row=bins.get(bin+x+y*128+z*16384)
+        if(!row)continue
+        for(const j of row){
+          if(Math.abs(owner[j]-owner[i])!==1)continue
+          const q=surface[j],r=(p[0]-q[0])**2+(p[1]-q[1])**2+(p[2]-q[2])**2
+          if(r<best){best=r;near=q}
+        }
+      }
+      if(!near)return p
+      const amount=gather*(1-T.MathUtils.smoothstep(best,13**2,27**2))*T.MathUtils.smoothstep(Math.abs(p[7]),.25,.89)
+      return p.map((v,k)=>k<3?v+(near[k]-v)*amount:v)
+    })
+    const blends=surface.map(()=>[0,0,0,0])
+    for(const quad of quads)for(let k=0;k<4;k++){
+      const a=quad[k],b=quad[(k+1)%4]
+      for(let j=0;j<3;j++)blends[a][j]+=moved[b][j]-surface[b][j]
+      blends[a][3]++
+    }
+    moved.forEach((p,i)=>{
+      const b=blends[i]
+      for(let j=0;j<3;j++)p[j]+=.69*(b[j]/b[3]+surface[i][j]-p[j])
+    })
+    return [moved,quads]
+  }
+  return [surface,quads]
 }
 
 /** Repack the palmar islands of the existing UV atlas for the new cage.
@@ -297,40 +348,92 @@ export function createPalm(T,add,root,spec,bytes,atlas){
     return [(456+x/(1-z/1450)-inset*12)/912,(304-y/(1-z/1450)+inset*14)/800]
   }),2))
   g.setAttribute('complexion',new T.Float32BufferAttribute(bind.flatMap(p=>p.slice(3,6)),3))
-  g.setAttribute('digit',new T.Float32BufferAttribute(bind.flatMap(p=>p.slice(6)),2))
+  g.setAttribute('digit',new T.Float32BufferAttribute(bind.flatMap(p=>p.slice(6)),4))
+  g.setAttribute('restSkin',new T.BufferAttribute(keys[0],3))
   g.computeVertexNormals()
+  g.setAttribute('restFacing',g.attributes.normal.clone())
   const mat=new T.MeshPhysicalMaterial({map:atlas,roughness:.74,specularIntensity:.13})
   const shade={value:0}
   mat.onBeforeCompile=shader=>{
     shader.uniforms.curl=shade
-    shader.vertexShader='attribute vec3 complexion;attribute vec2 digit;varying vec2 joint;varying vec3 detail;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndetail=complexion;joint=digit;')
-    shader.fragmentShader='varying vec3 detail;varying vec2 joint;uniform float curl;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    // Skin detail is in the undeformed hand's metric space. Articular
+    // folds follow the local digit coordinates even during a tight grip.
+    const varyings='varying vec4 joint;varying vec3 detail,bindPoint,bindN;\n'
+    shader.vertexShader=varyings+`
+      attribute vec3 complexion,restSkin,restFacing;
+      attribute vec4 digit;
+    `+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      detail=complexion;joint=digit;bindPoint=restSkin;bindN=restFacing;
+    `)
+    shader.fragmentShader=varyings+`
+      uniform float curl;
+      float skinNoise(vec3 p){
+        vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        vec4 h=dot(i,vec3(1.,157.,113.))+vec4(0.,1.,157.,158.);
+        vec4 r=mix(fract(sin(h)*4375.77),fract(sin(h+113.)*4375.77),f.z);
+        return mix(mix(r.x,r.y,f.x),mix(r.z,r.w,f.x),f.y)-.5;
+      }
+      float crease(float x,float width){return exp(-x*x/(width*width));}
+    `+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      vec3 nn=normalize(vNormal);
-      vec3 lamp=normalize((viewMatrix*vec4(-.83,.62,.21,0.)).xyz);
-      float light=clamp(dot(nn,lamp),0.,1.);
+      vec3 N=normalize(vNormal);
+      vec3 L=normalize((viewMatrix*vec4(-.83,.62,.21,0.)).xyz);
+      float nail=smoothstep(.31,.49,detail.y);
+      float tip=smoothstep(1.02,1.41,joint.x);
+      float cuticle=smoothstep(.13,.35,detail.y)*(1.-nail);
+      float digit=smoothstep(.15,.87,abs(joint.y));
+      float palm=smoothstep(.03,.96,detail.x);
+      float coarse=skinNoise(bindPoint*.034);
+      float mid=skinNoise(bindPoint*.112);
+      float pore=skinNoise(bindPoint*.48);
+      float arc=joint.z*joint.z;
+      float s=joint.x+.4*arc+.33*coarse+.091*mid;
+      float dist=min(abs(s+3.),abs(s+7.));
+      float hinge=crease(dist,.85)*digit;
+      float band=.15+.85*smoothstep(.14,.86,abs(joint.w));
+      float furrow=band*(crease(dist,.14)+(.37+.71*coarse)*crease(dist-.38-.21*coarse,.08)+.21*crease(dist-.61,.086));
+      float ridge=band*(crease(dist-.19,.11)+.34*crease(dist-.43,.078));
+      float u=bindPoint.y+.29*bindPoint.x+.13*bindPoint.z+coarse*14.+mid*2.;
+      float skinV=bindPoint.x-.71*bindPoint.y+.38*bindPoint.z+mid*2.6;
+      float web=mix(.45,.89,palm)*(1.-digit);
+      float wrinkleMap=skinNoise(vec3(u*.092,skinV*.018,bindPoint.z*.011));
+      float wrinkles=web*(.63*crease(wrinkleMap+.16*mid,.068)+.29*crease(coarse+.21*mid,.054));
+      float height=(.62*mid+.19*pore+coarse-.69*wrinkles+digit*(.56*ridge-1.29*furrow))*(1.-nail)-.88*cuticle;
+      vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
+      vec3 gx=cross(dy,N),gy=cross(N,dx);
+      float det=dot(dx,gx);
+      vec3 grad=(gx*dFdx(height)+gy*dFdy(height))*sign(det)/max(abs(det),.001);
+      vec3 nn=normalize(N-grad*.38);
+      float light=clamp(dot(nn,L),0.,1.);
       float rim=pow(light,4.);
-      float gloss=pow(max(0.,dot(nn,normalize(lamp+normalize(vViewPosition)))),32.);
-      float nail=smoothstep(.38,.54,detail.y);
-      float tip=smoothstep(.77,1.33,joint.x);
-      float cuticle=smoothstep(.2,.36,detail.y)*(1.-nail);
-      float pore=sin(vMapUv.x*2113.+sin(vMapUv.y*542.))*sin(vMapUv.y*1214.);
-      vec3 pigment=mix(vec3(.43,.119,.048),vec3(.85,.38,.22),smoothstep(.32,1.1,detail.y));
-      pigment=mix(pigment,vec3(.85,.53,.32),tip);
-      vec3 dorsum=vec3(.255,.076,.033)*(.93+.23*diffuseColor.r+.024*pore);
-      float palm=smoothstep(.0,.83,detail.x);
-      float thumb=smoothstep(.0,.72,-joint.y);
-      vec3 albedo=mix(dorsum,diffuseColor.rgb,palm);
-      albedo=mix(albedo,albedo*vec3(.51,.24,.14)+vec3(.095,.023,.009),thumb*(.16+.84*curl));
-      albedo=mix(albedo,pigment,nail)*(1.-cuticle*.29)*detail.z;
-      float shadow=clamp(.08+.72*light+2.2*rim,.08,2.4);
-      float fold=mix(.23,shadow,clamp(abs(joint.y),0.,1.));
-      float occlusion=smoothstep(.57,.86,vMapUv.x)*smoothstep(.04,.24,vMapUv.y);
-      fold*=1.-.69*occlusion;
-      vec3 grip=albedo*fold+vec3(1.,.6,.35)*gloss*(.05+.5*nail);
-      grip+=vec3(1.,.52,.26)*rim*(.14+.36*nail)*(1.-.77*occlusion);
-      diffuseColor.rgb=mix(albedo,grip,curl);
-        `)
+      float gloss=pow(max(0.,dot(nn,normalize(L+normalize(vViewPosition)))),32.);
+      vec3 pigment=mix(vec3(.42,.10,.06),vec3(.81,.32,.21),smoothstep(.32,1.1,detail.y));
+      pigment=mix(pigment,vec3(.95,.68,.42),tip);
+      vec3 hide=mix(vec3(.21,.061,.031),vec3(.415,.126,.054),palm);
+      hide*=1.+.28*coarse+.19*mid+.14*pore;
+      // Reuse the dense palm albedo only where its chart is well conditioned.
+      // The fingers, wrist and back all share the same volumetric skin.
+      float weight=smoothstep(.37,.86,normalize(bindN).z)*palm;
+      weight*=(1.-smoothstep(.601,.734,vMapUv.y))*smoothstep(.059,.126,vMapUv.x);
+      weight*=1.-digit*(.72+.22*smoothstep(-4.,-.25,joint.x));
+      weight*=1.-.78*smoothstep(.35,.93,-joint.y);
+      vec3 albedo=mix(hide,min(diffuseColor.rgb,vec3(1.,.64,.39)),weight);
+      albedo=mix(albedo,pigment,nail)*(1.-cuticle*.33);
+      albedo*=1.-.14*hinge-.33*furrow*digit-.31*wrinkles;
+      float shade=clamp(.072+.62*light+1.28*rim,.074,1.98);
+      float side=mix(.22,shade,clamp(digit+web*.53,0.,1.));
+      float occlusion=smoothstep(.54,.88,vMapUv.x)*smoothstep(.046,.255,vMapUv.y);
+      side*=1.-.67*occlusion;
+      float baked=weight*(1.-curl);
+      float fill=mix(.24+.58*light+.61*rim,side,curl);
+      diffuseColor.rgb=albedo*mix(fill,1.,baked);
+      diffuseColor.rgb+=vec3(1.,.67,.43)*gloss*(.09+.49*nail)*(1.-.42*occlusion);
+      diffuseColor.rgb+=vec3(1.,.5,.21)*rim*(.11+.31*nail)*(1.-.79*occlusion);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      normal=normalize(normal-grad*.42);
+    `)
   }
   const hand=add(root,'articulated hand, wrist and nails',g,mat)
   hand.castShadow=true;hand.receiveShadow=true;hand.frustumCulled=false

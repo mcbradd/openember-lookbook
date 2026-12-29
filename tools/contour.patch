@@ -1,6 +1,19 @@
 --- a/scenes/contour.js
 +++ b/scenes/contour.js
-@@ -29,44 +29,105 @@
+@@ -19,9 +19,9 @@
+     return res[method]()
+   }
+   const texLoader=new T.TextureLoader()
+-  const names=['basalt','hand-albedo','walnut','wedding-print','plaster','glass','vertical-jamb','cross-jamb','window-sill']
+-  const [rock,buffer,tracks,lampTracks,skinSpec,skinBuffer,optics,chasing,maps]=await Promise.all([
+-    load('basalt.json'),load('basalt.bin','arrayBuffer'),load('gem-track.json'),load('wall-lights.json'),load('articulated-hand.json'),load('articulated-hand.bin','arrayBuffer'),load('emerald.json'),texLoader.loadAsync(assetURL(base+'gold-relief.png')),
++  const names=['hand-albedo','walnut','wedding-print','plaster','glass','vertical-jamb','cross-jamb','window-sill']
++  const [rock,tracks,lampTracks,skinSpec,skinBuffer,optics,chasing,maps]=await Promise.all([
++    load('basalt.json'),load('gem-track.json'),load('wall-lights.json'),load('articulated-hand.json'),load('articulated-hand.bin','arrayBuffer'),load('emerald.json'),texLoader.loadAsync(assetURL(base+'gold-relief.png')),
+     Promise.all(names.map(n=>texLoader.loadAsync(assetURL(base+n+'.webp'))))
+   ])
+   maps.forEach(map=>{map.colorSpace=T.SRGBColorSpace;map.flipY=false;map.anisotropy=4})
+@@ -29,62 +29,148 @@
    const roots=[new T.Group(),new T.Group(),new T.Group()]
    scene.add(...roots);roots.forEach((r,i)=>r.name=['Stone','Palm','Paper'][i])
    const at=(u,v,z)=>new T.Vector3((u-456)*(1-z/focal),(304-v)*(1-z/focal),z)
@@ -30,71 +43,64 @@
    const chaseCanvas=document.createElement('canvas');chaseCanvas.width=chasing.image.width;chaseCanvas.height=chasing.image.height
    const chaseContext=chaseCanvas.getContext('2d');chaseContext.drawImage(chasing.image,0,0)
 -  const ctx={T,add,at,lamp,optics,chasing,chasePixels:chaseContext.getImageData(0,0,chaseCanvas.width,chaseCanvas.height)}
-+  const ctx={T,add,at,lamp,level,isolated,optics,chasing,chasePixels:chaseContext.getImageData(0,0,chaseCanvas.width,chaseCanvas.height)}
-   const data=(Type,k)=>new Type(buffer,...rock.fields[k])
-   const g=new T.BufferGeometry()
+-  const data=(Type,k)=>new Type(buffer,...rock.fields[k])
+-  const g=new T.BufferGeometry()
 -  g.setAttribute('position',new T.BufferAttribute(data(Float32Array,'xyz'),3))
 -  g.setAttribute('uv',new T.BufferAttribute(data(Float32Array,'uv'),2))
 -  g.setIndex(new T.BufferAttribute(data(Uint32Array,'tri'),1));g.computeVertexNormals()
-+  const position=Array.from(data(Float32Array,'xyz')),uv=Array.from(data(Float32Array,'uv'))
-+  const half=position.length/6
-+  const sides=new Array(half).fill(0).concat(new Array(half).fill(1))
-+  // Sculpt a shallow seat below the lip and let the shank clear the back of the rock.
-+  for(let i=0;i<half;i++){
-+    const x=position[i*3],y=position[i*3+1],z=position[i*3+2]
-+    const edge=T.MathUtils.smoothstep(Math.abs(x),380,540)+T.MathUtils.smoothstep(-y,230,355)
-+    const rough=Math.sin(x*.060+y*.022)*Math.cos(y*.09+z*.076)*10+Math.cos(y*.118+z*.25)*3
-+    position[i*3]+=rough*Math.min(1,edge)
-+    position[i*3+2]+=rough*Math.min(1,edge)
-+    const inset=Math.exp(-(((x-38)/205)**2))
-+    const floor=-130-(z+42)*.22
-+    const weight=T.MathUtils.smoothstep(y,-285,-185)*T.MathUtils.smoothstep(z,-320,-160)
-+    const shape=Math.min(y+52*Math.exp(-(((z+38)/80)**2)),floor)
-+    position[i*3+1]=y+(shape-y)*weight*inset+rough*Math.min(1,edge)
+-  const lavaMat=new T.MeshPhysicalMaterial({map:maps[0],specularIntensity:.007,roughness:.86,side:T.DoubleSide})
++  const ctx={T,add,at,lamp,level,isolated,optics,chasing,chasePixels:chaseContext.getImageData(0,0,chaseCanvas.width,chaseCanvas.height)}
++  // A closed shell with a steep, broken perimeter and a flattened top.
++  // Its central shelf retains the surveyed contact height beneath the bezel.
++  const g=new T.SphereGeometry(1,256,112)
++  const positions=g.attributes.position
++  for(let i=0;i<positions.count;i++){
++    const u=positions.getX(i),v=positions.getY(i),w=positions.getZ(i)
++    const r=Math.hypot(u,w),theta=Math.atan2(w,u)
++    const shoulder=1+.076*Math.sin(5*theta+.8)+.043*Math.sin(9*theta-1.6)+.031*Math.cos(17*theta)
++    const radius=Math.pow(r,.64)*shoulder*(1-.1*Math.max(0,-v))
++    const x=radius*493*u/Math.max(.0001,r)
++    const z=-135+radius*362*w/Math.max(.0001,r)
++    const edge=T.MathUtils.smoothstep(r,.46,1)
++    const ridge=17*Math.sin(.042*x+.018*z)*Math.sin(.034*z-.021*x)+8*Math.sin(.069*x-.095*z)
++    const rough=4*Math.sin(.127*x+.25*z)*Math.cos(.163*x-.173*z)
++    const lip=-130-(z+42)*.22
++    const shelf=Math.exp(-(((x-56)/125)**2)-(((z+43)/82)**2))
++    const top=-136-.30*z+ridge+rough-24*edge
++    const rear=Math.exp(-(((x+162)/94)**2)-(((z+247)/105)**2))
++    const y=T.MathUtils.lerp(top+14*rear,lip,shelf)-35*Math.pow(1-Math.abs(v),2)
++      -Math.max(0,-v)*250
++    const cut=edge*(rough+ridge*.38)
++    positions.setXYZ(i,x+cut*u,y,z+cut*w)
 +  }
-+  // Rebuild the connecting wall as a rough, rounded edge. The original
-+  // extrusion shares UVs at both ends and produces streaks in a side view.
-+  const faces=[],side=new Map()
-+  const segments=12
-+  function connect(i,k){
-+    const a=Math.min(i,k),b=Math.max(i,k)
-+    if(!side.has(a)){
-+      const row=[a]
-+      for(let n=1;n<segments;n++){
-+        const t=n/segments,edge=Math.sin(Math.PI*t)
-+        const [x,y,z]=[0,1,2].map(j=>T.MathUtils.lerp(position[a*3+j],position[b*3+j],t))
-+        const noise=Math.sin(.094*x+.027*z)*Math.cos(.082*y-.061*z)*9+Math.cos(.11*x+.09*y+.13*z)*4
-+        row.push(position.length/3)
-+        sides.push(1)
-+        position.push(x-edge*(noise+35)*x/390,y-edge*(noise+35)*y/330,z+edge*noise)
-+        uv.push(.5+x/1550,.52-y/1050)
-+      }
-+      row.push(b)
-+      side.set(a,row)
-+    }
-+    const row=side.get(a)
-+    return i===a?row:row.slice().reverse()
++  g.computeVertexNormals()
++  // Build a periodic pore field once. Both sides of each seam receive the
++  // same grain, with independently varied cavities and illuminated lips.
++  const grainSize=512,grain=new Uint8Array(grainSize*grainSize*4)
++  let state=332
++  const random=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296)
++  for(let i=0;i<grain.length;i+=4){
++    const value=64+random()*44
++    grain.set([value,value,value,255],i)
 +  }
-+  const triangles=data(Uint32Array,'tri')
-+  for(let i=0;i<triangles.length;i+=3){
-+    const a=triangles[i],b=triangles[i+1],c=triangles[i+2]
-+    if((a<half)===(b<half)&&(b<half)===(c<half)){
-+      faces.push(a,b,c)
-+      continue
-+    }
-+    const [u,v,w]=(a<half)===(b<half)?[a,b,c]:(b<half)===(c<half)?[b,c,a]:[c,a,b]
-+    const left=connect(u,w),right=connect(v,w)
-+    for(let n=0;n<segments;n++){
-+      faces.push(left[n],right[n],left[n+1])
-+      if(n<segments-1)faces.push(left[n+1],right[n],right[n+1])
++  for(let i=0;i<6200;i++){
++    const x=random()*grainSize,y=random()*grainSize,r=1.25+6*random()**3
++    const shade=10+random()*23
++    for(let j=Math.floor(y-r-1);j<=y+r+1;j++)for(let k=Math.floor(x-r-1);k<=x+r+1;k++){
++      const d=Math.hypot(k-x,(j-y)*1.15)/r
++      if(d>1.15)continue
++      const index=4*((j&511)*grainSize+(k&511))
++      const value=shade+Math.max(0,(j-y)/r)*Math.max(0,1-Math.abs(d-1)*6)*100
++      grain.set([value,value,value,255],index)
 +    }
 +  }
-+  g.setAttribute('position',new T.Float32BufferAttribute(position,3))
-+  g.setAttribute('sideWeight',new T.Float32BufferAttribute(sides,1))
-+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-+  g.setIndex(faces);g.computeVertexNormals()
-+  maps[0].wrapS=maps[0].wrapT=T.MirroredRepeatWrapping
-   const lavaMat=new T.MeshPhysicalMaterial({map:maps[0],specularIntensity:.007,roughness:.86,side:T.DoubleSide})
++  const pores=new T.DataTexture(grain,grainSize,grainSize)
++  pores.wrapS=pores.wrapT=T.RepeatWrapping
++  pores.minFilter=T.LinearMipmapLinearFilter
++  pores.magFilter=T.LinearFilter
++  pores.generateMipmaps=true;pores.needsUpdate=true
++  pores.colorSpace=T.SRGBColorSpace
++  const lavaMat=new T.MeshPhysicalMaterial({map:pores,specularIntensity:.007,roughness:.86,side:T.DoubleSide})
    const lava=add(roots[0],'vesicular basalt',g,lavaMat);lava.receiveShadow=true
 -  const wallUniforms={base:{value:0},origin:{value:[new T.Vector2(),new T.Vector2()]},axis:{value:[new T.Vector2(),new T.Vector2()]},beam:{value:[new T.Vector3(),new T.Vector3()]},lamp}
 +  const wallUniforms={base:{value:0},origin:{value:[new T.Vector2(),new T.Vector2()]},axis:{value:[new T.Vector2(),new T.Vector2()]},beam:{value:[new T.Vector3(),new T.Vector3()]},lamp,level,isolated}
@@ -114,15 +120,20 @@
 -  const wall=add(roots[0],'studio cyclorama',new T.BoxGeometry(12000,6500,25),wallMat,true);wall.position.z=-1100
 +  const wall=add(roots[0],'studio cyclorama',new T.BoxGeometry(12000,6500,25),wallMat);wall.position.z=-1100
    const rings=roots.map((r,i)=>makeSignet(ctx,r,i))
-   const updateHand=createPalm(T,add,roots[1],skinSpec,skinBuffer,maps[1])
+-  const updateHand=createPalm(T,add,roots[1],skinSpec,skinBuffer,maps[1])
++  const updateHand=createPalm(T,add,roots[1],skinSpec,skinBuffer,maps[0])
 +  const hand=objects.at(-1)
    makeRoom(ctx,roots[1],Object.fromEntries(names.map((name,i)=>[name,maps[i]])))
-   const paper=makePaper(ctx,roots[2],maps[2],maps[3])
+-  const paper=makePaper(ctx,roots[2],maps[2],maps[3])
++  const paper=makePaper(ctx,roots[2],maps[1],maps[2])
    const amb=new T.AmbientLight(0xfffbfa,2.62),sun=new T.DirectionalLight(0xffe5c8,1.35)
-@@ -77,14 +138,53 @@
+   scene.add(amb,sun,sun.target);sun.target.position.set(0,-35,-40)
+   sun.castShadow=true;sun.shadow.mapSize.set(1536,1536)
+   Object.assign(sun.shadow.camera,{left:-710,right:710,top:650,bottom:-650,near:70,far:2550})
+   sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.86;sun.shadow.bias=-.00008
    for(const m of objects){
-     if(m.name.includes('gold')||m.name.includes('bezel')||m.name.includes('crown')||m.name.includes('claw')||m.name.includes('emerald'))m.castShadow=true
-   }
+-    if(m.name.includes('gold')||m.name.includes('bezel')||m.name.includes('crown')||m.name.includes('claw')||m.name.includes('emerald'))m.castShadow=true
+-  }
 -  // Caustics arise on a receiving 3D surface and move with the incident ray.
 -  const caustics=[0,1].map(i=>{
 -    const mat=new T.ShaderMaterial({uniforms:{strength:{value:1},phase:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
@@ -131,6 +142,8 @@
 -    const m=add(roots[i],'emerald caustic',new T.PlaneGeometry(96,52),mat,true)
 -    return m
 -  })
++    if(m.parent.parent===rings[0].body||m.name.includes('gold')||m.name.includes('bezel')||m.name.includes('crown')||m.name.includes('claw')||m.name.includes('emerald'))m.castShadow=true
++  }
 +  // Project the beam in world space onto the actual receiving triangles.
 +  // The same fragment and depth test run in Final and in isolated Effects.
 +  const beam={center:{value:new T.Vector3()},right:{value:new T.Vector3()},
@@ -143,25 +156,21 @@
 +      shader.vertexShader='varying vec3 receiverP;\n'+shader.vertexShader.replace(
 +        '#include <project_vertex>', '#include <project_vertex>\nreceiverP=(modelMatrix*vec4(transformed,1.)).xyz;')
 +      if(receiver===lava){
-+        shader.vertexShader='attribute float sideWeight; varying float sideAmount;\n'+shader.vertexShader.replace(
-+          '#include <begin_vertex>','#include <begin_vertex>\nsideAmount=sideWeight;')
-+        shader.fragmentShader='varying float sideAmount;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-+          #include <map_fragment>
++        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
 +          vec3 slope=abs(normalize(cross(dFdx(receiverP),dFdy(receiverP))));
-+          vec3 weights=pow(slope,vec3(5.));
++          vec3 weights=pow(slope,vec3(4.));
 +          weights/=max(.0001,weights.x+weights.y+weights.z);
-+          vec3 uvw=.5+.5*sin(receiverP*.019+.18*sin(receiverP.yzx*.061));
-+          vec2 grain=vec2(.104,.60),span=vec2(.174,.16);
-+          vec3 rockColor=texture2D(map,grain+uvw.yz*span).rgb*weights.x+
-+            texture2D(map,grain+uvw.xz*span).rgb*weights.y+texture2D(map,grain+uvw.xy*span).rgb*weights.z;
-+          float stretch=length(dFdx(receiverP))+length(dFdy(receiverP));
-+          float uvScale=length(dFdx(vMapUv))+length(dFdy(vMapUv));
-+          float distortion=smoothstep(2350.,3800.,stretch/max(uvScale,.0001));
-+          float edge=1.-smoothstep(.03,.06,min(vMapUv.x,1.-vMapUv.x));
-+          edge=max(edge,smoothstep(380.,455.,abs(receiverP.x)));
-+          edge=max(edge,smoothstep(230.,292.,-receiverP.y));
-+          distortion=max(distortion,edge);
-+          diffuseColor.rgb=mix(diffuseColor.rgb,.58*rockColor,max(distortion,smoothstep(0.,.22,sideAmount)));
++          vec3 uvw=receiverP/310.;
++          vec3 rockColor=texture2D(map,uvw.yz).rgb*weights.x+
++            texture2D(map,uvw.xz).rgb*weights.y+texture2D(map,uvw.xy).rgb*weights.z;
++          vec2 seat=(receiverP.xz-vec2(-36.,-138.))/vec2(156.,135.);
++          float ao=1.-.86*exp(-dot(seat,seat));
++          // The thin bezel touches at (54,-130,-43). Its nearby lip blocks
++          // the ambient light that the direct shadow cannot extinguish.
++          vec2 contact=(receiverP.xz-vec2(54.,-43.))/vec2(57.,26.);
++          ao*=1.-.93*exp(-dot(contact,contact));
++          float ridge=.55+.29*sin(receiverP.x*.031+receiverP.z*.021);
++          diffuseColor.rgb=rockColor*ridge*ao;
 +        `)
 +      }
 +      shader.fragmentShader=`varying vec3 receiverP;
@@ -181,7 +190,7 @@
    const dustP=new Float32Array(3*65),seeds=[]
    let seed=347
    const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
-@@ -102,26 +202,45 @@
+@@ -102,26 +188,45 @@
      return at(u,v,z).sub(new T.Vector3(0,0,focal)).applyQuaternion(camera.quaternion).add(camera.position)
    }
    let prevPass
@@ -238,7 +247,7 @@
        const lights=sample(lampTracks,frame)
        wallUniforms.base.value=lights[0]
        for(let k=0;k<2;k++){
-@@ -131,59 +250,101 @@
+@@ -131,61 +236,103 @@
          wallUniforms.axis.value[k].set((tip.x-head.x)/150,(tip.y-head.y)/150)
          wallUniforms.beam.value[k].set(right.distanceTo(head),power,fall)
        }
@@ -299,7 +308,7 @@
      sun.intensity=shot===1?1.05:.80
 -    scene.background=pass==='effects'?lightsOff:new T.Color([0x17120f,0x180f09,0x2b180d][shot])
 +    if(shot===0){
-+      sun.intensity=.8+2.15*T.MathUtils.smoothstep(frame,45,79)
++      sun.intensity=1.4+3.6*T.MathUtils.smoothstep(frame,45,79)
 +      amb.intensity=2.62
 +      sun.color.setRGB(1,.72,.46)
 +    }else sun.color.set(0xffe5c8)
@@ -307,7 +316,7 @@
 +    if(study){
 +      amb.intensity=.37;sun.intensity=2.85
 +      sun.position.set(-500,700,700)
-+    }else amb.intensity=2.62
++    }else amb.intensity=shot===0?.97:2.62
 +    scene.background=pass==='effects'?lightsOff:new T.Color(study?0x161b1e:[0x17120f,0x180f09,0x2b180d][shot])
      if(prevPass!==pass){
        for(const m of objects){
@@ -359,8 +368,11 @@
 +    for(const mat of [plain,meshMat,goldWire,gemWire,surfaceWire,depth,black,...ids.values(),...materials])mat.dispose()
 +    for(const m of objects)m.userData.wire?.dispose()
      for(const geo of geometries)geo.dispose()
-     maps.forEach(map=>map.dispose());chasing.dispose();scene.clear()
+-    maps.forEach(map=>map.dispose());chasing.dispose();scene.clear()
++    maps.forEach(map=>map.dispose());pores.dispose();chasing.dispose();scene.clear()
    }}
+ }
+ 
 --- a/scenes/contour/emerald.js
 +++ b/scenes/contour/emerald.js
 @@ -6,12 +6,12 @@
@@ -397,7 +409,7 @@
        }`})
 --- a/scenes/contour/palm.js
 +++ b/scenes/contour/palm.js
-@@ -1,28 +1,348 @@
+@@ -1,28 +1,451 @@
 -/** One indexed skin with a continuous wrist. Its articulated cage and registered
 - * shape correctives are baked into the quantized, interpolated vertex poses. */
 -export function createPalm(T,add,root,spec,bytes,atlas) {
@@ -426,17 +438,17 @@
 +    [[258,177,-56],[286,117,-35],[307,72,1],[326,53,55]],
 +    [[302,203,-39],[323,154,-3],[331,115,31],[334,89,78]]],
 +  [140,
-+    [[79,154,55],[117,106,56],[161,73,45],[191,63,38]],
-+    [[179,154,-67],[222,78,-43],[241,48,33],[218,59,94]],
-+    [[224,159,-62],[276,97,6],[250,88,80],[211,122,119]],
-+    [[268,176,-45],[303,137,27],[261,150,105],[206,184,126]],
-+    [[309,208,-26],[311,186,48],[264,196,111],[224,218,122]]],
++    [[79,154,55],[113,107,62],[150,86,64],[182,75,64]],
++    [[179,154,-67],[228,76,-13],[239,49,69],[212,68,99]],
++    [[224,159,-62],[274,103,18],[252,93,112],[208,120,121]],
++    [[268,176,-45],[303,143,25],[259,146,131],[202,169,133]],
++    [[309,208,-26],[322,185,43],[271,191,129],[222,207,131]]],
 +  [159,
-+    [[81,157,62],[117,112,67],[158,84,47],[195,69,37]],
-+    [[179,154,-65],[220,85,-42],[242,72,33],[203,97,100]],
-+    [[224,159,-63],[280,105,2],[270,113,86],[235,135,123]],
-+    [[269,176,-42],[306,148,30],[269,160,103],[222,195,115]],
-+    [[310,211,-20],[313,198,48],[276,210,111],[244,240,130]]]
++    [[81,157,62],[117,117,68],[151,87,67],[177,77,63]],
++    [[179,154,-65],[235,85,3],[240,73,78],[201,96,96]],
++    [[224,159,-63],[276,111,31],[262,114,115],[221,135,121]],
++    [[269,176,-42],[302,150,41],[269,152,133],[220,179,138]],
++    [[310,211,-20],[314,189,45],[271,193,132],[230,216,130]]]
 +]
 +
 +// Subdivide before interpolation so the crotches and caps share the very
@@ -473,7 +485,7 @@
 +  const t=T.MathUtils.smoothstep(frame,80,140)
 +  const points=[],faces=[],sections=[]
 +  // The last channels are the palm/dorsum blend, nail and contact shade.
-+  const vertex=(v,skin=1,nail=0,shade=1,tip=0,finger=0)=>points.push([...v.toArray(),skin,nail,shade,tip,finger])-1
++  const vertex=(v,skin=1,nail=0,shade=1,tip=-11,finger=0,u=0,vPad=0)=>points.push([...v.toArray(),skin,nail,shade,tip,finger,u,vPad])-1
 +  const bridge=(a,b)=>a.forEach((v,i)=>{
 +    const j=(i+1)%a.length
 +    faces.push([v,a[j],b[j],b[i]])
@@ -541,10 +553,10 @@
 +  for(let i=0;i<4;i++)roots.push([web[i],...last.a.slice(i*2,i*2+3),web[i+1],...last.b.slice(i*2,i*2+3).reverse()])
 +  digits.forEach((coords,d)=>{
 +    const [a,b,c,e]=coords.map(at)
-+    const width=[27,25,26,26,24][d]*2
++    const width=[26,26,27,26,24][d]*2*(1+(d===0?.025:.038)*t)
 +    const circles=[
-+      [mix(a,b,.31),1.1],[mix(a,b,.68),1.03],[mix(a,b,.89),1.04],[b,.97],[mix(b,c,.2),1.01],
-+      [mix(b,c,.55),.98],[mix(b,c,.82),.96],[c,.92],[mix(c,e,.21),.94],[mix(c,e,.58),.98],[e,.96]]
++      [mix(a,b,.31),d===0?1.08:1.31],[mix(a,b,.68),d===0?1:1.09],[mix(a,b,.89),1.16],[b,1.23],[mix(b,c,.2),1.11],
++      [mix(b,c,.55),.91],[mix(b,c,.82),.99],[c,1.07],[mix(c,e,.21),.9],[mix(c,e,.58),.97],[e,.96]]
 +    const axis=e.clone().sub(c).normalize()
 +    circles.push([e.clone().addScaledVector(axis,width*.48),.83],[e.clone().addScaledVector(axis,width*.84),.54],[e.clone().addScaledVector(axis,width*.98),.2])
 +    const sectionsOfDigit=[];sections.push(sectionsOfDigit)
@@ -557,10 +569,12 @@
 +      const ring=[]
 +      for(let j=0;j<8;j++){
 +        const u=Math.cos(Math.PI*j/4),v=Math.sin(Math.PI*j/4)
++        const joint=i===3||i===7
 +        const spike=(j%2===0?1.08:1.145)*width*radius
-+        const nail=i>=10&&i<=11&&j===6?1.8:0
-+        const pt=centre.clone().addScaledVector(side,-u*spike).addScaledVector(pad,v*spike*(v>0?1:.92)+(-nail*1.6))
-+        ring.push(vertex(pt,v>.35?1:v<-.35?0:.26,nail,(i===3||i===7)?.72:1,i-10,d===0?-1:1))
++        const profile=v>0?(joint?.74:1.02):(joint?.97:.86)
++        const nail=i>=9&&i<=11&&j===6?(i===9?.82:1.52):0
++        const pt=centre.clone().addScaledVector(side,-u*spike).addScaledVector(pad,v*spike*profile-nail*1.8)
++        ring.push(vertex(pt,v>.35?1:v<-.35?0:.26,nail,(i===3||i===7)?.72:1,i-10,d===0?-1:1,u,v))
 +      }
 +      sectionsOfDigit.push({centre:i>10?e:centre,ring})
 +      bridge(loop,ring);loop=ring
@@ -579,7 +593,7 @@
 +          const r=delta.length()
 +          if(r>120||r===0)continue
 +          delta.multiplyScalar(1/r)
-+          const penetration=v.clone().sub(centre).dot(delta)-r*.49+2.75
++          const penetration=v.clone().sub(centre).dot(delta)-r*.49+2.75-(d===0||k===0?1.32:.58)*T.MathUtils.smoothstep(frame,123,150)
 +          if(penetration>0)v.addScaledVector(delta,-penetration)
 +        }
 +      }
@@ -591,7 +605,7 @@
 +  for(const face of faces)face.forEach((i,j)=>neighbours[i].push(face[(j+1)%face.length]))
 +  const stiffness=new Float32Array(points.length)
 +  for(const digit of sections)digit.forEach(({ring},n)=>{
-+    for(const id of ring)stiffness[id]=[.62,.52,.26,.38,.34][n]??0
++    for(const id of ring)stiffness[id]=[.62,.48,.26,.38,.34,.15,.20,.42,.38,.15][n]??0
 +  })
 +  for(const loop of roots)for(const v of loop)stiffness[v]=.48
 +  for(let step=0;step<4;step++){
@@ -605,7 +619,56 @@
 +    })
 +  }
 +  const [first,grid]=refine(points,faces)
-+  return refine(first,grid)
++  const [surface,quads]=refine(first,grid)
++  // The cage planes keep neighbouring phalanges apart. Subdivision rounds
++  // them away from contact. Gather opposing patches of skin without welding
++  // the tips or changing the palm that supports the ring.
++  if(frame>125){
++    const owner=new Uint8Array(surface.length),bins=new Map()
++    const cell=([x,y,z])=>Math.floor(x/27)+128*Math.floor(y/27)+16384*Math.floor(z/27)
++    let end=quads.length
++    for(let d=5;d>=1;d--){
++      const start=end-(14*8*16+8*4)
++      for(let j=start;j<end;j++)for(const id of quads[j])owner[id]=d
++      end=start
++    }
++    for(let i=0;i<surface.length;i++){
++      if(!owner[i]||surface[i][5]<.7)continue
++      const k=cell(surface[i])
++      if(!bins.has(k))bins.set(k,[])
++      bins.get(k).push(i)
++    }
++    const gather=T.MathUtils.smoothstep(frame,125,150)*.38
++    const moved=surface.map((p,i)=>{
++      if(!owner[i])return p
++      const bin=cell(p)
++      let best=27*27,near
++      for(let z=-1;z<=1;z++)for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
++        const row=bins.get(bin+x+y*128+z*16384)
++        if(!row)continue
++        for(const j of row){
++          if(Math.abs(owner[j]-owner[i])!==1)continue
++          const q=surface[j],r=(p[0]-q[0])**2+(p[1]-q[1])**2+(p[2]-q[2])**2
++          if(r<best){best=r;near=q}
++        }
++      }
++      if(!near)return p
++      const amount=gather*(1-T.MathUtils.smoothstep(best,13**2,27**2))*T.MathUtils.smoothstep(Math.abs(p[7]),.25,.89)
++      return p.map((v,k)=>k<3?v+(near[k]-v)*amount:v)
++    })
++    const blends=surface.map(()=>[0,0,0,0])
++    for(const quad of quads)for(let k=0;k<4;k++){
++      const a=quad[k],b=quad[(k+1)%4]
++      for(let j=0;j<3;j++)blends[a][j]+=moved[b][j]-surface[b][j]
++      blends[a][3]++
++    }
++    moved.forEach((p,i)=>{
++      const b=blends[i]
++      for(let j=0;j<3;j++)p[j]+=.69*(b[j]/b[3]+surface[i][j]-p[j])
++    })
++    return [moved,quads]
++  }
++  return [surface,quads]
 +}
 +
 +/** Repack the palmar islands of the existing UV atlas for the new cage.
@@ -709,40 +772,92 @@
 +    return [(456+x/(1-z/1450)-inset*12)/912,(304-y/(1-z/1450)+inset*14)/800]
 +  }),2))
 +  g.setAttribute('complexion',new T.Float32BufferAttribute(bind.flatMap(p=>p.slice(3,6)),3))
-+  g.setAttribute('digit',new T.Float32BufferAttribute(bind.flatMap(p=>p.slice(6)),2))
++  g.setAttribute('digit',new T.Float32BufferAttribute(bind.flatMap(p=>p.slice(6)),4))
++  g.setAttribute('restSkin',new T.BufferAttribute(keys[0],3))
 +  g.computeVertexNormals()
++  g.setAttribute('restFacing',g.attributes.normal.clone())
 +  const mat=new T.MeshPhysicalMaterial({map:atlas,roughness:.74,specularIntensity:.13})
 +  const shade={value:0}
 +  mat.onBeforeCompile=shader=>{
 +    shader.uniforms.curl=shade
-+    shader.vertexShader='attribute vec3 complexion;attribute vec2 digit;varying vec2 joint;varying vec3 detail;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndetail=complexion;joint=digit;')
-+    shader.fragmentShader='varying vec3 detail;varying vec2 joint;uniform float curl;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
++    // Skin detail is in the undeformed hand's metric space. Articular
++    // folds follow the local digit coordinates even during a tight grip.
++    const varyings='varying vec4 joint;varying vec3 detail,bindPoint,bindN;\n'
++    shader.vertexShader=varyings+`
++      attribute vec3 complexion,restSkin,restFacing;
++      attribute vec4 digit;
++    `+shader.vertexShader.replace('#include <begin_vertex>',`
++      #include <begin_vertex>
++      detail=complexion;joint=digit;bindPoint=restSkin;bindN=restFacing;
++    `)
++    shader.fragmentShader=varyings+`
++      uniform float curl;
++      float skinNoise(vec3 p){
++        vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
++        vec4 h=dot(i,vec3(1.,157.,113.))+vec4(0.,1.,157.,158.);
++        vec4 r=mix(fract(sin(h)*4375.77),fract(sin(h+113.)*4375.77),f.z);
++        return mix(mix(r.x,r.y,f.x),mix(r.z,r.w,f.x),f.y)-.5;
++      }
++      float crease(float x,float width){return exp(-x*x/(width*width));}
++    `+shader.fragmentShader.replace('#include <map_fragment>',`
 +      #include <map_fragment>
-+      vec3 nn=normalize(vNormal);
-+      vec3 lamp=normalize((viewMatrix*vec4(-.83,.62,.21,0.)).xyz);
-+      float light=clamp(dot(nn,lamp),0.,1.);
++      vec3 N=normalize(vNormal);
++      vec3 L=normalize((viewMatrix*vec4(-.83,.62,.21,0.)).xyz);
++      float nail=smoothstep(.31,.49,detail.y);
++      float tip=smoothstep(1.02,1.41,joint.x);
++      float cuticle=smoothstep(.13,.35,detail.y)*(1.-nail);
++      float digit=smoothstep(.15,.87,abs(joint.y));
++      float palm=smoothstep(.03,.96,detail.x);
++      float coarse=skinNoise(bindPoint*.034);
++      float mid=skinNoise(bindPoint*.112);
++      float pore=skinNoise(bindPoint*.48);
++      float arc=joint.z*joint.z;
++      float s=joint.x+.4*arc+.33*coarse+.091*mid;
++      float dist=min(abs(s+3.),abs(s+7.));
++      float hinge=crease(dist,.85)*digit;
++      float band=.15+.85*smoothstep(.14,.86,abs(joint.w));
++      float furrow=band*(crease(dist,.14)+(.37+.71*coarse)*crease(dist-.38-.21*coarse,.08)+.21*crease(dist-.61,.086));
++      float ridge=band*(crease(dist-.19,.11)+.34*crease(dist-.43,.078));
++      float u=bindPoint.y+.29*bindPoint.x+.13*bindPoint.z+coarse*14.+mid*2.;
++      float skinV=bindPoint.x-.71*bindPoint.y+.38*bindPoint.z+mid*2.6;
++      float web=mix(.45,.89,palm)*(1.-digit);
++      float wrinkleMap=skinNoise(vec3(u*.092,skinV*.018,bindPoint.z*.011));
++      float wrinkles=web*(.63*crease(wrinkleMap+.16*mid,.068)+.29*crease(coarse+.21*mid,.054));
++      float height=(.62*mid+.19*pore+coarse-.69*wrinkles+digit*(.56*ridge-1.29*furrow))*(1.-nail)-.88*cuticle;
++      vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
++      vec3 gx=cross(dy,N),gy=cross(N,dx);
++      float det=dot(dx,gx);
++      vec3 grad=(gx*dFdx(height)+gy*dFdy(height))*sign(det)/max(abs(det),.001);
++      vec3 nn=normalize(N-grad*.38);
++      float light=clamp(dot(nn,L),0.,1.);
 +      float rim=pow(light,4.);
-+      float gloss=pow(max(0.,dot(nn,normalize(lamp+normalize(vViewPosition)))),32.);
-+      float nail=smoothstep(.38,.54,detail.y);
-+      float tip=smoothstep(.77,1.33,joint.x);
-+      float cuticle=smoothstep(.2,.36,detail.y)*(1.-nail);
-+      float pore=sin(vMapUv.x*2113.+sin(vMapUv.y*542.))*sin(vMapUv.y*1214.);
-+      vec3 pigment=mix(vec3(.43,.119,.048),vec3(.85,.38,.22),smoothstep(.32,1.1,detail.y));
-+      pigment=mix(pigment,vec3(.85,.53,.32),tip);
-+      vec3 dorsum=vec3(.255,.076,.033)*(.93+.23*diffuseColor.r+.024*pore);
-+      float palm=smoothstep(.0,.83,detail.x);
-+      float thumb=smoothstep(.0,.72,-joint.y);
-+      vec3 albedo=mix(dorsum,diffuseColor.rgb,palm);
-+      albedo=mix(albedo,albedo*vec3(.51,.24,.14)+vec3(.095,.023,.009),thumb*(.16+.84*curl));
-+      albedo=mix(albedo,pigment,nail)*(1.-cuticle*.29)*detail.z;
-+      float shadow=clamp(.08+.72*light+2.2*rim,.08,2.4);
-+      float fold=mix(.23,shadow,clamp(abs(joint.y),0.,1.));
-+      float occlusion=smoothstep(.57,.86,vMapUv.x)*smoothstep(.04,.24,vMapUv.y);
-+      fold*=1.-.69*occlusion;
-+      vec3 grip=albedo*fold+vec3(1.,.6,.35)*gloss*(.05+.5*nail);
-+      grip+=vec3(1.,.52,.26)*rim*(.14+.36*nail)*(1.-.77*occlusion);
-+      diffuseColor.rgb=mix(albedo,grip,curl);
-+        `)
++      float gloss=pow(max(0.,dot(nn,normalize(L+normalize(vViewPosition)))),32.);
++      vec3 pigment=mix(vec3(.42,.10,.06),vec3(.81,.32,.21),smoothstep(.32,1.1,detail.y));
++      pigment=mix(pigment,vec3(.95,.68,.42),tip);
++      vec3 hide=mix(vec3(.21,.061,.031),vec3(.415,.126,.054),palm);
++      hide*=1.+.28*coarse+.19*mid+.14*pore;
++      // Reuse the dense palm albedo only where its chart is well conditioned.
++      // The fingers, wrist and back all share the same volumetric skin.
++      float weight=smoothstep(.37,.86,normalize(bindN).z)*palm;
++      weight*=(1.-smoothstep(.601,.734,vMapUv.y))*smoothstep(.059,.126,vMapUv.x);
++      weight*=1.-digit*(.72+.22*smoothstep(-4.,-.25,joint.x));
++      weight*=1.-.78*smoothstep(.35,.93,-joint.y);
++      vec3 albedo=mix(hide,min(diffuseColor.rgb,vec3(1.,.64,.39)),weight);
++      albedo=mix(albedo,pigment,nail)*(1.-cuticle*.33);
++      albedo*=1.-.14*hinge-.33*furrow*digit-.31*wrinkles;
++      float shade=clamp(.072+.62*light+1.28*rim,.074,1.98);
++      float side=mix(.22,shade,clamp(digit+web*.53,0.,1.));
++      float occlusion=smoothstep(.54,.88,vMapUv.x)*smoothstep(.046,.255,vMapUv.y);
++      side*=1.-.67*occlusion;
++      float baked=weight*(1.-curl);
++      float fill=mix(.24+.58*light+.61*rim,side,curl);
++      diffuseColor.rgb=albedo*mix(fill,1.,baked);
++      diffuseColor.rgb+=vec3(1.,.67,.43)*gloss*(.09+.49*nail)*(1.-.42*occlusion);
++      diffuseColor.rgb+=vec3(1.,.5,.21)*rim*(.11+.31*nail)*(1.-.79*occlusion);
++    `).replace('#include <normal_fragment_maps>',`
++      #include <normal_fragment_maps>
++      normal=normalize(normal-grad*.42);
++    `)
 +  }
 +  const hand=add(root,'articulated hand, wrist and nails',g,mat)
 +  hand.castShadow=true;hand.receiveShadow=true;hand.frustumCulled=false
@@ -769,6 +884,37 @@
 +    current=frame
    }
  }
+--- a/scenes/contour/room.js
++++ b/scenes/contour/room.js
+@@ -1,19 +1,25 @@
+ /** Fit each diffuse material to a separate member of the solid sash window. */
+ export function makeRoom(ctx,root,textures){
+   const {T,at,add}=ctx
++  const enclosure=add(root,'room return',new T.CylinderGeometry(2800,2800,8000,72),
++    new T.MeshBasicMaterial({color:0x0a0604,side:T.BackSide}))
++  enclosure.position.z=400
+   const slabs=[
+-    ['plaster wall',[-250,-230,1230,880],-655,85,'plaster',0],
++    ['plaster wall',[-4500,-2900,5300,3100],-655,85,'plaster',0],
+     ['frosted glass',[-140,-180,65,165],-497,16,'glass',0],
+     ['upright oak jamb',[54,-180,169,217],-456,61,'vertical-jamb',0],
+     ['cross sash',[-140,154,121,225],-433,40,'cross-jamb',.148],
+     ['window sill',[-140,207,166,264],-383,76,'window-sill',.148]
+   ]
+-  for(const [name,[l,t,r,b],depth,thick,key,slope] of slabs){
++  for(const [name,[left,t,r,b],depth,thick,key,slope] of slabs){
++    let l=left
++    if(key==='glass'||key==='cross-jamb'||key==='window-sill')l=-2600
+     const geo=new T.BoxGeometry(1,1,1),p=geo.attributes.position,uv=geo.attributes.uv
+     for(let i=0;i<p.count;i++){
+       const u=p.getX(i)+.5,v=.5-p.getY(i),x=l+u*(r-l),y=t+v*(b-t)-x*slope
+       const z=depth+(p.getZ(i)-.5)*thick,pt=at(x,y,z)
+-      p.setXYZ(i,pt.x,pt.y,pt.z);uv.setXY(i,u,v)
++      p.setXYZ(i,pt.x,pt.y,pt.z);if(key==='plaster')uv.setXY(i,(x+250)/1480,(y+230)/1110)
++      else uv.setXY(i,(x-left)/(r-left),v)
+     }
+     geo.computeVertexNormals()
+     const mat=new T.MeshPhysicalMaterial({map:textures[key],roughness:.89,specularIntensity:.002,side:T.DoubleSide})
 --- a/scenes/contour/signet.js
 +++ b/scenes/contour/signet.js
 @@ -5,12 +5,12 @@

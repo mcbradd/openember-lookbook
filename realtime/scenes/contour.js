@@ -19,9 +19,9 @@ export async function createFilm({THREE:T,renderer,assetURL}){
     return res[method]()
   }
   const texLoader=new T.TextureLoader()
-  const names=['basalt','hand-albedo','walnut','wedding-print','plaster','glass','vertical-jamb','cross-jamb','window-sill']
-  const [rock,buffer,tracks,lampTracks,skinSpec,skinBuffer,optics,chasing,maps]=await Promise.all([
-    load('basalt.json'),load('basalt.bin','arrayBuffer'),load('gem-track.json'),load('wall-lights.json'),load('articulated-hand.json'),load('articulated-hand.bin','arrayBuffer'),load('emerald.json'),texLoader.loadAsync(assetURL(base+'gold-relief.png')),
+  const names=['hand-albedo','walnut','wedding-print','plaster','glass','vertical-jamb','cross-jamb','window-sill']
+  const [rock,tracks,lampTracks,skinSpec,skinBuffer,optics,chasing,maps]=await Promise.all([
+    load('basalt.json'),load('gem-track.json'),load('wall-lights.json'),load('articulated-hand.json'),load('articulated-hand.bin','arrayBuffer'),load('emerald.json'),texLoader.loadAsync(assetURL(base+'gold-relief.png')),
     Promise.all(names.map(n=>texLoader.loadAsync(assetURL(base+n+'.webp'))))
   ])
   maps.forEach(map=>{map.colorSpace=T.SRGBColorSpace;map.flipY=false;map.anisotropy=4})
@@ -51,67 +51,57 @@ export async function createFilm({THREE:T,renderer,assetURL}){
   const chaseCanvas=document.createElement('canvas');chaseCanvas.width=chasing.image.width;chaseCanvas.height=chasing.image.height
   const chaseContext=chaseCanvas.getContext('2d');chaseContext.drawImage(chasing.image,0,0)
   const ctx={T,add,at,lamp,level,isolated,optics,chasing,chasePixels:chaseContext.getImageData(0,0,chaseCanvas.width,chaseCanvas.height)}
-  const data=(Type,k)=>new Type(buffer,...rock.fields[k])
-  const g=new T.BufferGeometry()
-  const position=Array.from(data(Float32Array,'xyz')),uv=Array.from(data(Float32Array,'uv'))
-  const half=position.length/6
-  const sides=new Array(half).fill(0).concat(new Array(half).fill(1))
-  // Sculpt a shallow seat below the lip and let the shank clear the back of the rock.
-  for(let i=0;i<half;i++){
-    const x=position[i*3],y=position[i*3+1],z=position[i*3+2]
-    const edge=T.MathUtils.smoothstep(Math.abs(x),380,540)+T.MathUtils.smoothstep(-y,230,355)
-    const rough=Math.sin(x*.060+y*.022)*Math.cos(y*.09+z*.076)*10+Math.cos(y*.118+z*.25)*3
-    position[i*3]+=rough*Math.min(1,edge)
-    position[i*3+2]+=rough*Math.min(1,edge)
-    const inset=Math.exp(-(((x-38)/205)**2))
-    const floor=-130-(z+42)*.22
-    const weight=T.MathUtils.smoothstep(y,-285,-185)*T.MathUtils.smoothstep(z,-320,-160)
-    const shape=Math.min(y+52*Math.exp(-(((z+38)/80)**2)),floor)
-    position[i*3+1]=y+(shape-y)*weight*inset+rough*Math.min(1,edge)
+  // A closed shell with a steep, broken perimeter and a flattened top.
+  // Its central shelf retains the surveyed contact height beneath the bezel.
+  const g=new T.SphereGeometry(1,256,112)
+  const positions=g.attributes.position
+  for(let i=0;i<positions.count;i++){
+    const u=positions.getX(i),v=positions.getY(i),w=positions.getZ(i)
+    const r=Math.hypot(u,w),theta=Math.atan2(w,u)
+    const shoulder=1+.076*Math.sin(5*theta+.8)+.043*Math.sin(9*theta-1.6)+.031*Math.cos(17*theta)
+    const radius=Math.pow(r,.64)*shoulder*(1-.1*Math.max(0,-v))
+    const x=radius*493*u/Math.max(.0001,r)
+    const z=-135+radius*362*w/Math.max(.0001,r)
+    const edge=T.MathUtils.smoothstep(r,.46,1)
+    const ridge=17*Math.sin(.042*x+.018*z)*Math.sin(.034*z-.021*x)+8*Math.sin(.069*x-.095*z)
+    const rough=4*Math.sin(.127*x+.25*z)*Math.cos(.163*x-.173*z)
+    const lip=-130-(z+42)*.22
+    const shelf=Math.exp(-(((x-56)/125)**2)-(((z+43)/82)**2))
+    const top=-136-.30*z+ridge+rough-24*edge
+    const rear=Math.exp(-(((x+162)/94)**2)-(((z+247)/105)**2))
+    const y=T.MathUtils.lerp(top+14*rear,lip,shelf)-35*Math.pow(1-Math.abs(v),2)
+      -Math.max(0,-v)*250
+    const cut=edge*(rough+ridge*.38)
+    positions.setXYZ(i,x+cut*u,y,z+cut*w)
   }
-  // Rebuild the connecting wall as a rough, rounded edge. The original
-  // extrusion shares UVs at both ends and produces streaks in a side view.
-  const faces=[],side=new Map()
-  const segments=12
-  function connect(i,k){
-    const a=Math.min(i,k),b=Math.max(i,k)
-    if(!side.has(a)){
-      const row=[a]
-      for(let n=1;n<segments;n++){
-        const t=n/segments,edge=Math.sin(Math.PI*t)
-        const [x,y,z]=[0,1,2].map(j=>T.MathUtils.lerp(position[a*3+j],position[b*3+j],t))
-        const noise=Math.sin(.094*x+.027*z)*Math.cos(.082*y-.061*z)*9+Math.cos(.11*x+.09*y+.13*z)*4
-        row.push(position.length/3)
-        sides.push(1)
-        position.push(x-edge*(noise+35)*x/390,y-edge*(noise+35)*y/330,z+edge*noise)
-        uv.push(.5+x/1550,.52-y/1050)
-      }
-      row.push(b)
-      side.set(a,row)
-    }
-    const row=side.get(a)
-    return i===a?row:row.slice().reverse()
+  g.computeVertexNormals()
+  // Build a periodic pore field once. Both sides of each seam receive the
+  // same grain, with independently varied cavities and illuminated lips.
+  const grainSize=512,grain=new Uint8Array(grainSize*grainSize*4)
+  let state=332
+  const random=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296)
+  for(let i=0;i<grain.length;i+=4){
+    const value=64+random()*44
+    grain.set([value,value,value,255],i)
   }
-  const triangles=data(Uint32Array,'tri')
-  for(let i=0;i<triangles.length;i+=3){
-    const a=triangles[i],b=triangles[i+1],c=triangles[i+2]
-    if((a<half)===(b<half)&&(b<half)===(c<half)){
-      faces.push(a,b,c)
-      continue
-    }
-    const [u,v,w]=(a<half)===(b<half)?[a,b,c]:(b<half)===(c<half)?[b,c,a]:[c,a,b]
-    const left=connect(u,w),right=connect(v,w)
-    for(let n=0;n<segments;n++){
-      faces.push(left[n],right[n],left[n+1])
-      if(n<segments-1)faces.push(left[n+1],right[n],right[n+1])
+  for(let i=0;i<6200;i++){
+    const x=random()*grainSize,y=random()*grainSize,r=1.25+6*random()**3
+    const shade=10+random()*23
+    for(let j=Math.floor(y-r-1);j<=y+r+1;j++)for(let k=Math.floor(x-r-1);k<=x+r+1;k++){
+      const d=Math.hypot(k-x,(j-y)*1.15)/r
+      if(d>1.15)continue
+      const index=4*((j&511)*grainSize+(k&511))
+      const value=shade+Math.max(0,(j-y)/r)*Math.max(0,1-Math.abs(d-1)*6)*100
+      grain.set([value,value,value,255],index)
     }
   }
-  g.setAttribute('position',new T.Float32BufferAttribute(position,3))
-  g.setAttribute('sideWeight',new T.Float32BufferAttribute(sides,1))
-  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  g.setIndex(faces);g.computeVertexNormals()
-  maps[0].wrapS=maps[0].wrapT=T.MirroredRepeatWrapping
-  const lavaMat=new T.MeshPhysicalMaterial({map:maps[0],specularIntensity:.007,roughness:.86,side:T.DoubleSide})
+  const pores=new T.DataTexture(grain,grainSize,grainSize)
+  pores.wrapS=pores.wrapT=T.RepeatWrapping
+  pores.minFilter=T.LinearMipmapLinearFilter
+  pores.magFilter=T.LinearFilter
+  pores.generateMipmaps=true;pores.needsUpdate=true
+  pores.colorSpace=T.SRGBColorSpace
+  const lavaMat=new T.MeshPhysicalMaterial({map:pores,specularIntensity:.007,roughness:.86,side:T.DoubleSide})
   const lava=add(roots[0],'vesicular basalt',g,lavaMat);lava.receiveShadow=true
   const wallUniforms={base:{value:0},origin:{value:[new T.Vector2(),new T.Vector2()]},axis:{value:[new T.Vector2(),new T.Vector2()]},beam:{value:[new T.Vector3(),new T.Vector3()]},lamp,level,isolated}
   const wallMat=new T.ShaderMaterial({uniforms:wallUniforms,side:T.DoubleSide,
@@ -126,17 +116,17 @@ export async function createFilm({THREE:T,renderer,assetURL}){
       }`})
   const wall=add(roots[0],'studio cyclorama',new T.BoxGeometry(12000,6500,25),wallMat);wall.position.z=-1100
   const rings=roots.map((r,i)=>makeSignet(ctx,r,i))
-  const updateHand=createPalm(T,add,roots[1],skinSpec,skinBuffer,maps[1])
+  const updateHand=createPalm(T,add,roots[1],skinSpec,skinBuffer,maps[0])
   const hand=objects.at(-1)
   makeRoom(ctx,roots[1],Object.fromEntries(names.map((name,i)=>[name,maps[i]])))
-  const paper=makePaper(ctx,roots[2],maps[2],maps[3])
+  const paper=makePaper(ctx,roots[2],maps[1],maps[2])
   const amb=new T.AmbientLight(0xfffbfa,2.62),sun=new T.DirectionalLight(0xffe5c8,1.35)
   scene.add(amb,sun,sun.target);sun.target.position.set(0,-35,-40)
   sun.castShadow=true;sun.shadow.mapSize.set(1536,1536)
   Object.assign(sun.shadow.camera,{left:-710,right:710,top:650,bottom:-650,near:70,far:2550})
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.86;sun.shadow.bias=-.00008
   for(const m of objects){
-    if(m.name.includes('gold')||m.name.includes('bezel')||m.name.includes('crown')||m.name.includes('claw')||m.name.includes('emerald'))m.castShadow=true
+    if(m.parent.parent===rings[0].body||m.name.includes('gold')||m.name.includes('bezel')||m.name.includes('crown')||m.name.includes('claw')||m.name.includes('emerald'))m.castShadow=true
   }
   // Project the beam in world space onto the actual receiving triangles.
   // The same fragment and depth test run in Final and in isolated Effects.
@@ -150,25 +140,21 @@ export async function createFilm({THREE:T,renderer,assetURL}){
       shader.vertexShader='varying vec3 receiverP;\n'+shader.vertexShader.replace(
         '#include <project_vertex>', '#include <project_vertex>\nreceiverP=(modelMatrix*vec4(transformed,1.)).xyz;')
       if(receiver===lava){
-        shader.vertexShader='attribute float sideWeight; varying float sideAmount;\n'+shader.vertexShader.replace(
-          '#include <begin_vertex>','#include <begin_vertex>\nsideAmount=sideWeight;')
-        shader.fragmentShader='varying float sideAmount;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-          #include <map_fragment>
+        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
           vec3 slope=abs(normalize(cross(dFdx(receiverP),dFdy(receiverP))));
-          vec3 weights=pow(slope,vec3(5.));
+          vec3 weights=pow(slope,vec3(4.));
           weights/=max(.0001,weights.x+weights.y+weights.z);
-          vec3 uvw=.5+.5*sin(receiverP*.019+.18*sin(receiverP.yzx*.061));
-          vec2 grain=vec2(.104,.60),span=vec2(.174,.16);
-          vec3 rockColor=texture2D(map,grain+uvw.yz*span).rgb*weights.x+
-            texture2D(map,grain+uvw.xz*span).rgb*weights.y+texture2D(map,grain+uvw.xy*span).rgb*weights.z;
-          float stretch=length(dFdx(receiverP))+length(dFdy(receiverP));
-          float uvScale=length(dFdx(vMapUv))+length(dFdy(vMapUv));
-          float distortion=smoothstep(2350.,3800.,stretch/max(uvScale,.0001));
-          float edge=1.-smoothstep(.03,.06,min(vMapUv.x,1.-vMapUv.x));
-          edge=max(edge,smoothstep(380.,455.,abs(receiverP.x)));
-          edge=max(edge,smoothstep(230.,292.,-receiverP.y));
-          distortion=max(distortion,edge);
-          diffuseColor.rgb=mix(diffuseColor.rgb,.58*rockColor,max(distortion,smoothstep(0.,.22,sideAmount)));
+          vec3 uvw=receiverP/310.;
+          vec3 rockColor=texture2D(map,uvw.yz).rgb*weights.x+
+            texture2D(map,uvw.xz).rgb*weights.y+texture2D(map,uvw.xy).rgb*weights.z;
+          vec2 seat=(receiverP.xz-vec2(-36.,-138.))/vec2(156.,135.);
+          float ao=1.-.86*exp(-dot(seat,seat));
+          // The thin bezel touches at (54,-130,-43). Its nearby lip blocks
+          // the ambient light that the direct shadow cannot extinguish.
+          vec2 contact=(receiverP.xz-vec2(54.,-43.))/vec2(57.,26.);
+          ao*=1.-.93*exp(-dot(contact,contact));
+          float ridge=.55+.29*sin(receiverP.x*.031+receiverP.z*.021);
+          diffuseColor.rgb=rockColor*ridge*ao;
         `)
       }
       shader.fragmentShader=`varying vec3 receiverP;
@@ -293,7 +279,7 @@ export async function createFilm({THREE:T,renderer,assetURL}){
     sun.position.set(1000*Math.sin(angle),780,660*Math.cos(angle));sun.updateMatrixWorld()
     sun.intensity=shot===1?1.05:.80
     if(shot===0){
-      sun.intensity=.8+2.15*T.MathUtils.smoothstep(frame,45,79)
+      sun.intensity=1.4+3.6*T.MathUtils.smoothstep(frame,45,79)
       amb.intensity=2.62
       sun.color.setRGB(1,.72,.46)
     }else sun.color.set(0xffe5c8)
@@ -301,7 +287,7 @@ export async function createFilm({THREE:T,renderer,assetURL}){
     if(study){
       amb.intensity=.37;sun.intensity=2.85
       sun.position.set(-500,700,700)
-    }else amb.intensity=2.62
+    }else amb.intensity=shot===0?.97:2.62
     scene.background=pass==='effects'?lightsOff:new T.Color(study?0x161b1e:[0x17120f,0x180f09,0x2b180d][shot])
     if(prevPass!==pass){
       for(const m of objects){
@@ -346,7 +332,7 @@ export async function createFilm({THREE:T,renderer,assetURL}){
     for(const mat of [plain,meshMat,goldWire,gemWire,surfaceWire,depth,black,...ids.values(),...materials])mat.dispose()
     for(const m of objects)m.userData.wire?.dispose()
     for(const geo of geometries)geo.dispose()
-    maps.forEach(map=>map.dispose());chasing.dispose();scene.clear()
+    maps.forEach(map=>map.dispose());pores.dispose();chasing.dispose();scene.clear()
   }}
 }
 
