@@ -59,6 +59,9 @@ The film owner receives the source revision, approved calibration directory, cut
 | M3 · first verdict | [a4be627](https://github.com/mcbradd/openember-lookbook/commit/a4be627). The first play skipped five indices at each cut. Hidden full-frame preparation moved both first draws out of playback. Local two-loop recheck saw every index. | Blocked for public retest. |
 | M3 · second candidate | [56cc87a](https://github.com/mcbradd/openember-lookbook/commit/56cc87a), water_jury, 08:49 UTC. All three cuts passed independent live portfolio review. Both cold loops delivered all indices, with maximum callback gaps of 18.6 and 18.4 ms. All 1,440,000 stereo pairs matched and the call arrived at 4.2813 s. A single one-code Split difference was visually negligible. | Portfolio approved on the second candidate. |
 | M4 entry | Carry the same cold-cut witness into Contour. Track ring contact and caustics before and after a reverse seek. | Start from the existing articulated hand and rock geometry. |
+| M3 · published | c5dcb1a passed the two-film public proof with 38 expected files and 44 observed browser responses. | Both approved studies linked. |
+| M4 · pilot findings | Corrected the ring seat, camera and shading. The first inspection exposed an invalid hand deformation at the end of Palm. | A separate hand repair and independent review remain. |
+| M5 · ready fixtures | Capture a directed, side, high and reverse view at 20, 90 and 180. Test the lid at 140 and lip at 157. Six geometry preflights passed on the original film data and failed on the absent ports. | Stage separate character and environment revisions. Hold integration for M4. |
 | M4–M7 | Require the work and live evidence above. | Open |
 
 ### Calibration ledger

@@ -6,7 +6,8 @@ import { dirname, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // node tools/import-film.mjs still-water [source checkout] [--check]
-// The Still Water patch adds effect controls, depth masks and heron carving.
+// Salt Circuit owners must redirect studio.js to data/salt-circuit/sim/pixal.glb
+// in tools/salt-circuit.patch. The pinned model lives outside portfolio/realtime.
 // Apply it to a temporary copy of the pinned scene before checking local edits.
 const revision = '829f0edc52d446c8aec7514867f1a012d4b9aac3'
 const samples = new Map([
@@ -57,35 +58,44 @@ function preparePatch() {
     rmSync(staging, {recursive: true, force: true})
   }
 }
-function moduleFile(name) {
-  if (files.has(name)) return
+function moduleFile(name, visited) {
+  if (visited.has(name)) return
+  visited.add(name)
   if (!/^(scenes|capture|vendor)\/[\w./-]+\.js$/.test(name) || name.includes('..')) {
     throw Error(`Unsupported module: ${name}`)
   }
-  const bytes = name.startsWith('vendor/') ? vendor(name.slice(7)) : git('show', `${revision}:src/realtime/${name}`)
+  const bytes = files.get(name) ?? (name.startsWith('vendor/') ? vendor(name.slice(7)) : git('show', `${revision}:src/realtime/${name}`))
   files.set(name, bytes)
   const code = bytes.toString()
   if (/\bimport\s*\(/.test(code)) throw Error(`Review dynamic imports in ${name}`)
   for (const [, spec] of code.matchAll(/^\s*(?:import|export)\s+(?:[^'";]*?\bfrom\s*)?['"]([^'"]+)['"]/gm)) {
-    if (spec === 'three') moduleFile('vendor/three.module.js')
-    else if (spec.startsWith('three/addons/')) moduleFile('vendor/' + spec.slice(6))
-    else if (spec.startsWith('.')) moduleFile(posix.join(posix.dirname(name), spec))
+    if (spec === 'three') moduleFile('vendor/three.module.js', visited)
+    else if (spec.startsWith('three/addons/')) moduleFile('vendor/' + spec.slice(6), visited)
+    else if (spec.startsWith('.')) moduleFile(posix.join(posix.dirname(name), spec), visited)
     else throw Error(`Unsupported import: ${spec}`)
   }
 }
-moduleFile('vendor/three.module.js')
-moduleFile(`scenes/${slug}.js`)
+function collectModules() {
+  const visited = new Set()
+  moduleFile('vendor/three.module.js', visited)
+  moduleFile(`scenes/${slug}.js`, visited)
+}
+collectModules()
 preparePatch()
+collectModules()
 const prefix = 'portfolio/realtime/'
 const audio = `audio/${slug}.f32`
 const data = `data/${slug}/`
 const assets = git('ls-tree', '-r', '--name-only', revision, prefix + audio, prefix + data).toString().trim().split('\n')
 for (const path of assets) {
   const name = path.slice(prefix.length)
-  if (name !== audio && !(name.startsWith(data) && /\.(json|bin|webp|png|txt)$/.test(name))) {
+  if (name !== audio && !(name.startsWith(data) && /\.(json|bin|webp|png|txt|glb)$/.test(name))) {
     throw Error(`Unexpected runtime asset: ${path}`)
   }
   files.set(name, git('show', `${revision}:${path}`))
+}
+if (slug === 'salt-circuit') {
+  files.set(data + 'sim/pixal.glb', git('show', `${revision}:site/media/pixal.glb`))
 }
 if (files.get(audio)?.length !== samples.get(slug) * 2 * 4 || !assets.some(path => path.startsWith(prefix + data))) {
   throw Error('Missing runtime data or incorrect stereo PCM length')

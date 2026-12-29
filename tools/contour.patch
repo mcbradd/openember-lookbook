@@ -1,0 +1,875 @@
+--- a/scenes/contour.js
++++ b/scenes/contour.js
+@@ -29,44 +29,105 @@
+   const roots=[new T.Group(),new T.Group(),new T.Group()]
+   scene.add(...roots);roots.forEach((r,i)=>r.name=['Stone','Palm','Paper'][i])
+   const at=(u,v,z)=>new T.Vector3((u-456)*(1-z/focal),(304-v)*(1-z/focal),z)
+-  const objects=[],materials=new Set(),geometries=new Set(),lamp={value:0}
++  const objects=[],materials=new Set(),geometries=new Set(),lamp={value:0},level={value:1},isolated={value:0}
+   const plain=new T.MeshStandardMaterial({color:0xaaa49a,roughness:.86,side:T.DoubleSide})
+-  const meshMat=new T.MeshBasicMaterial({color:0x92b9ae,wireframe:true})
++  const meshMat=new T.MeshBasicMaterial({color:0x92b9ae,wireframe:true,side:T.DoubleSide})
++  const goldWire=new T.MeshBasicMaterial({color:0xd49355,wireframe:true})
++  const gemWire=new T.MeshBasicMaterial({color:0x8fe9ce,wireframe:true})
++  const surfaceWire=new T.MeshBasicMaterial({color:0x506468,wireframe:true})
++  const depth=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide,polygonOffset:true,
++    polygonOffsetFactor:1,polygonOffsetUnits:2})
+   const black=new T.MeshBasicMaterial({color:0x000000,side:T.DoubleSide})
+   const ids=new Map()
+-  function add(root,name,geometry,finish,isFx=false){
++  function add(root,name,geometry,finish){
+     const m=new T.Mesh(geometry,finish)
+     m.name=name
+     if(!ids.has(name))ids.set(name,new T.MeshBasicMaterial({color:new T.Color().setHSL((ids.size*.61803)%1,.68,.49),side:T.DoubleSide}))
+-    m.userData={final:finish,id:ids.get(name),fx:isFx}
++    m.userData={final:finish,id:ids.get(name),geometry}
+     objects.push(m);materials.add(finish);geometries.add(geometry);root.add(m)
+     return m
+   }
+   chasing.flipY=false
+   const chaseCanvas=document.createElement('canvas');chaseCanvas.width=chasing.image.width;chaseCanvas.height=chasing.image.height
+   const chaseContext=chaseCanvas.getContext('2d');chaseContext.drawImage(chasing.image,0,0)
+-  const ctx={T,add,at,lamp,optics,chasing,chasePixels:chaseContext.getImageData(0,0,chaseCanvas.width,chaseCanvas.height)}
++  const ctx={T,add,at,lamp,level,isolated,optics,chasing,chasePixels:chaseContext.getImageData(0,0,chaseCanvas.width,chaseCanvas.height)}
+   const data=(Type,k)=>new Type(buffer,...rock.fields[k])
+   const g=new T.BufferGeometry()
+-  g.setAttribute('position',new T.BufferAttribute(data(Float32Array,'xyz'),3))
+-  g.setAttribute('uv',new T.BufferAttribute(data(Float32Array,'uv'),2))
+-  g.setIndex(new T.BufferAttribute(data(Uint32Array,'tri'),1));g.computeVertexNormals()
++  const position=Array.from(data(Float32Array,'xyz')),uv=Array.from(data(Float32Array,'uv'))
++  const half=position.length/6
++  const sides=new Array(half).fill(0).concat(new Array(half).fill(1))
++  // Sculpt a shallow seat below the lip and let the shank clear the back of the rock.
++  for(let i=0;i<half;i++){
++    const x=position[i*3],y=position[i*3+1],z=position[i*3+2]
++    const edge=T.MathUtils.smoothstep(Math.abs(x),380,540)+T.MathUtils.smoothstep(-y,230,355)
++    const rough=Math.sin(x*.060+y*.022)*Math.cos(y*.09+z*.076)*10+Math.cos(y*.118+z*.25)*3
++    position[i*3]+=rough*Math.min(1,edge)
++    position[i*3+2]+=rough*Math.min(1,edge)
++    const inset=Math.exp(-(((x-38)/205)**2))
++    const floor=-130-(z+42)*.22
++    const weight=T.MathUtils.smoothstep(y,-285,-185)*T.MathUtils.smoothstep(z,-320,-160)
++    const shape=Math.min(y+52*Math.exp(-(((z+38)/80)**2)),floor)
++    position[i*3+1]=y+(shape-y)*weight*inset+rough*Math.min(1,edge)
++  }
++  // Rebuild the connecting wall as a rough, rounded edge. The original
++  // extrusion shares UVs at both ends and produces streaks in a side view.
++  const faces=[],side=new Map()
++  const segments=12
++  function connect(i,k){
++    const a=Math.min(i,k),b=Math.max(i,k)
++    if(!side.has(a)){
++      const row=[a]
++      for(let n=1;n<segments;n++){
++        const t=n/segments,edge=Math.sin(Math.PI*t)
++        const [x,y,z]=[0,1,2].map(j=>T.MathUtils.lerp(position[a*3+j],position[b*3+j],t))
++        const noise=Math.sin(.094*x+.027*z)*Math.cos(.082*y-.061*z)*9+Math.cos(.11*x+.09*y+.13*z)*4
++        row.push(position.length/3)
++        sides.push(1)
++        position.push(x-edge*(noise+35)*x/390,y-edge*(noise+35)*y/330,z+edge*noise)
++        uv.push(.5+x/1550,.52-y/1050)
++      }
++      row.push(b)
++      side.set(a,row)
++    }
++    const row=side.get(a)
++    return i===a?row:row.slice().reverse()
++  }
++  const triangles=data(Uint32Array,'tri')
++  for(let i=0;i<triangles.length;i+=3){
++    const a=triangles[i],b=triangles[i+1],c=triangles[i+2]
++    if((a<half)===(b<half)&&(b<half)===(c<half)){
++      faces.push(a,b,c)
++      continue
++    }
++    const [u,v,w]=(a<half)===(b<half)?[a,b,c]:(b<half)===(c<half)?[b,c,a]:[c,a,b]
++    const left=connect(u,w),right=connect(v,w)
++    for(let n=0;n<segments;n++){
++      faces.push(left[n],right[n],left[n+1])
++      if(n<segments-1)faces.push(left[n+1],right[n],right[n+1])
++    }
++  }
++  g.setAttribute('position',new T.Float32BufferAttribute(position,3))
++  g.setAttribute('sideWeight',new T.Float32BufferAttribute(sides,1))
++  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
++  g.setIndex(faces);g.computeVertexNormals()
++  maps[0].wrapS=maps[0].wrapT=T.MirroredRepeatWrapping
+   const lavaMat=new T.MeshPhysicalMaterial({map:maps[0],specularIntensity:.007,roughness:.86,side:T.DoubleSide})
+   const lava=add(roots[0],'vesicular basalt',g,lavaMat);lava.receiveShadow=true
+-  const wallUniforms={base:{value:0},origin:{value:[new T.Vector2(),new T.Vector2()]},axis:{value:[new T.Vector2(),new T.Vector2()]},beam:{value:[new T.Vector3(),new T.Vector3()]},lamp}
++  const wallUniforms={base:{value:0},origin:{value:[new T.Vector2(),new T.Vector2()]},axis:{value:[new T.Vector2(),new T.Vector2()]},beam:{value:[new T.Vector3(),new T.Vector3()]},lamp,level,isolated}
+   const wallMat=new T.ShaderMaterial({uniforms:wallUniforms,side:T.DoubleSide,
+     vertexShader:'varying vec3 w;void main(){ w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
+-    fragmentShader:`varying vec3 w;uniform vec2 origin[2];uniform vec2 axis[2];uniform vec3 beam[2];uniform float lamp;uniform float base;
+-      void main(){vec3 c=vec3(base,base*.81,base*.72);
++    fragmentShader:`varying vec3 w;uniform vec2 origin[2];uniform vec2 axis[2];uniform vec3 beam[2];uniform float lamp;uniform float base;uniform float level;uniform float isolated;
++      void main(){vec3 c=vec3(base,base*.81,base*.72)*(1.-isolated);
+         for(int i=0;i<2;i++){vec2 delta=w.xy-origin[i];float distance=dot(delta,axis[i])/max(.01,dot(axis[i],axis[i]));float side=delta.x-axis[i].x*distance;
+           float width=beam[i].x+max(-20.,distance)*.09;
+           float b=beam[i].y*exp(-.5*pow((side+sin(lamp)*300.)/max(8.,width),2.))*exp(-max(-60.,distance)*beam[i].z);
+-          c+=vec3(b,b*.80,b*.58);}
++          c+=level*vec3(b,b*.80,b*.58);}
+         gl_FragColor=vec4(clamp(c,0.,1.),1.);
+       }`})
+-  const wall=add(roots[0],'studio cyclorama',new T.BoxGeometry(12000,6500,25),wallMat,true);wall.position.z=-1100
++  const wall=add(roots[0],'studio cyclorama',new T.BoxGeometry(12000,6500,25),wallMat);wall.position.z=-1100
+   const rings=roots.map((r,i)=>makeSignet(ctx,r,i))
+   const updateHand=createPalm(T,add,roots[1],skinSpec,skinBuffer,maps[1])
++  const hand=objects.at(-1)
+   makeRoom(ctx,roots[1],Object.fromEntries(names.map((name,i)=>[name,maps[i]])))
+   const paper=makePaper(ctx,roots[2],maps[2],maps[3])
+   const amb=new T.AmbientLight(0xfffbfa,2.62),sun=new T.DirectionalLight(0xffe5c8,1.35)
+@@ -77,14 +138,53 @@
+   for(const m of objects){
+     if(m.name.includes('gold')||m.name.includes('bezel')||m.name.includes('crown')||m.name.includes('claw')||m.name.includes('emerald'))m.castShadow=true
+   }
+-  // Caustics arise on a receiving 3D surface and move with the incident ray.
+-  const caustics=[0,1].map(i=>{
+-    const mat=new T.ShaderMaterial({uniforms:{strength:{value:1},phase:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
+-      vertexShader:'varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+-      fragmentShader:`varying vec2 p;uniform float strength;uniform float phase;void main(){float e=exp(-4.*dot(p,p));float v=abs(sin(8.*p.x+6.*p.y+phase)+.7*cos(9.*p.y-4.*p.x));float l=e*strength*(.2+.8*exp(-3.*v));gl_FragColor=vec4(.012,.94,.53,l);}`})
+-    const m=add(roots[i],'emerald caustic',new T.PlaneGeometry(96,52),mat,true)
+-    return m
+-  })
++  // Project the beam in world space onto the actual receiving triangles.
++  // The same fragment and depth test run in Final and in isolated Effects.
++  const beam={center:{value:new T.Vector3()},right:{value:new T.Vector3()},
++    up:{value:new T.Vector3()},phase:{value:0},strength:{value:0},isolated}
++  for(const receiver of [lava,hand]){
++    const applyMaterial=receiver.userData.final.onBeforeCompile
++    receiver.userData.final.onBeforeCompile=shader=>{
++      applyMaterial(shader)
++      Object.assign(shader.uniforms,beam)
++      shader.vertexShader='varying vec3 receiverP;\n'+shader.vertexShader.replace(
++        '#include <project_vertex>', '#include <project_vertex>\nreceiverP=(modelMatrix*vec4(transformed,1.)).xyz;')
++      if(receiver===lava){
++        shader.vertexShader='attribute float sideWeight; varying float sideAmount;\n'+shader.vertexShader.replace(
++          '#include <begin_vertex>','#include <begin_vertex>\nsideAmount=sideWeight;')
++        shader.fragmentShader='varying float sideAmount;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
++          #include <map_fragment>
++          vec3 slope=abs(normalize(cross(dFdx(receiverP),dFdy(receiverP))));
++          vec3 weights=pow(slope,vec3(5.));
++          weights/=max(.0001,weights.x+weights.y+weights.z);
++          vec3 uvw=.5+.5*sin(receiverP*.019+.18*sin(receiverP.yzx*.061));
++          vec2 grain=vec2(.104,.60),span=vec2(.174,.16);
++          vec3 rockColor=texture2D(map,grain+uvw.yz*span).rgb*weights.x+
++            texture2D(map,grain+uvw.xz*span).rgb*weights.y+texture2D(map,grain+uvw.xy*span).rgb*weights.z;
++          float stretch=length(dFdx(receiverP))+length(dFdy(receiverP));
++          float uvScale=length(dFdx(vMapUv))+length(dFdy(vMapUv));
++          float distortion=smoothstep(2350.,3800.,stretch/max(uvScale,.0001));
++          float edge=1.-smoothstep(.03,.06,min(vMapUv.x,1.-vMapUv.x));
++          edge=max(edge,smoothstep(380.,455.,abs(receiverP.x)));
++          edge=max(edge,smoothstep(230.,292.,-receiverP.y));
++          distortion=max(distortion,edge);
++          diffuseColor.rgb=mix(diffuseColor.rgb,.58*rockColor,max(distortion,smoothstep(0.,.22,sideAmount)));
++        `)
++      }
++      shader.fragmentShader=`varying vec3 receiverP;
++        uniform vec3 center,right,up;
++        uniform float strength,phase,isolated;
++      `+shader.fragmentShader.replace('#include <colorspace_fragment>',`
++        #include <colorspace_fragment>
++        vec3 delta=receiverP-center;
++        vec2 p=vec2(dot(delta,right)/48.,dot(delta,up)/26.);
++        float e=exp(-4.*dot(p,p));
++        float v=abs(sin(8.*p.x+6.*p.y+phase)+.7*cos(9.*p.y-4.*p.x));
++        float l=e*strength*(.2+.8*exp(-3.*v));
++        gl_FragColor.rgb=gl_FragColor.rgb*(1.-isolated)+vec3(.012,.94,.53)*l;
++      `)
++    }
++  }
+   const dustP=new Float32Array(3*65),seeds=[]
+   let seed=347
+   const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+@@ -102,26 +202,45 @@
+     return at(u,v,z).sub(new T.Vector3(0,0,focal)).applyQuaternion(camera.quaternion).add(camera.position)
+   }
+   let prevPass
++  // The camera approaches a fixed ring. A tracked image-space center would
++  // slide the band across the rock as the apparent oval opens up.
++  const [qx,qy,qz,qw]=sample(rock.cameras,40)
++  const stonePose=new T.Quaternion(qx,qy,qz,qw).normalize()
++  const fixedPoint=new T.Vector3(57,-4,13)
++  // Fit the noisy oval widths and tilt to smooth lens motion. This keeps the
++  // reflection in motion without amplifying one-pixel errors near face-on.
++  function viewingAngle(frame){
++    const roll=-17.75+frame*(-.00826+frame*(.001344+frame*.00000051))
++    const yaw=.6625+frame*(-.008815+frame*(.00007789-frame*.000000581))
++    const rotation=new T.Quaternion().setFromEuler(new T.Euler(.22,0,-roll*Math.PI/180,'XYZ'))
++    return rotation.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw))
++  }
++  const fixedRotation=stonePose.clone().multiply(viewingAngle(40))
++  // Anchor the shank to the rising palm, leaving the closing fingers in front.
++  const palmDepth=[[80,-29],[85,-23],[90,-18],[95,-9],[100,4],[110,24],[120,79],
++    [126,127],[135,170],[137,174],[140,182],[145,187],[150,192],[159,190]]
+   const lightsOff=new T.Color(0x000000)
+-  function update({frame,shot=Math.floor(frame/80),pass='final',light=0}){
++  function update({frame,shot=Math.floor(frame/80),pass='final',light=0,intensity=1}){
+     roots.forEach((r,i)=>r.visible=i===shot)
+     lamp.value=light
++    level.value=intensity
++    isolated.value=pass==='effects'?1:0
++    dustMat.opacity=.63*intensity
++    beam.phase.value=shot===0?frame*.035:0
++    beam.strength.value=0
+     camera.position.set(0,0,focal);camera.quaternion.identity()
+-    if(shot===0){
+-      const [qx,qy,qz,qw,x,y,z]=sample(rock.cameras,frame)
+-      camera.position.add(new T.Vector3(x,y,z));camera.quaternion.set(qx,qy,qz,qw).normalize()
+-    } else if(shot===2){
++    if(shot===2){
+       camera.position.x=.7*Math.sin((frame-160)*.034);camera.position.y=.5*Math.sin((frame-160)*.047)
+     }
+     camera.updateMatrixWorld(true);camera.updateProjectionMatrix()
+-    const [u,v,w,h,roll]=sample(shotTracks[shot],frame),ring=rings[shot]
++    const [u,v,,h,roll]=sample(shotTracks[shot],frame),ring=rings[shot]
+     let z=-31, yaw
+     if(shot===0){
+-      coord.set(u/456-1,1-(v+h*.59+9)/304);hit.setFromCamera(coord,camera)
+-      lava.updateWorldMatrix(true,false)
+-      const meet=hit.intersectObject(lava)[0]
+-      z=meet?camera.worldToLocal(meet.point.clone()).z+focal:-65
+-      yaw=Math.acos(T.MathUtils.clamp(w/(h*.862),0,1))*(frame<74?1:Math.max(-.25,1-(frame-74)*.18))
++      z=12
++      camera.quaternion.copy(fixedRotation).multiply(viewingAngle(frame).invert())
++      camera.position.copy(at(u,v,z)).sub(new T.Vector3(0,0,focal))
++      camera.position.applyQuaternion(camera.quaternion).negate().add(fixedPoint)
++      camera.updateMatrixWorld(true)
+       const lights=sample(lampTracks,frame)
+       wallUniforms.base.value=lights[0]
+       for(let k=0;k<2;k++){
+@@ -131,59 +250,101 @@
+         wallUniforms.axis.value[k].set((tip.x-head.x)/150,(tip.y-head.y)/150)
+         wallUniforms.beam.value[k].set(right.distanceTo(head),power,fall)
+       }
+-      const glow=caustics[0]
+       const gx=u+37-(frame/79)*42,gy=v+h*.80
+       coord.set(gx/456-1,1-gy/304);hit.setFromCamera(coord,camera)
+       const where=hit.intersectObject(lava)[0]
+       if(where){
+-        glow.position.copy(where.point).addScaledVector(where.face.normal,1.5)
+-        glow.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),where.face.normal.clone().normalize())
+-      }
+-      glow.material.uniforms?.phase && (glow.material.uniforms.phase.value=frame*.035)
++        beam.center.value.copy(where.point)
++        const rotation=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),where.face.normal)
++        beam.right.value.set(1,0,0).applyQuaternion(rotation)
++        beam.up.value.set(0,1,0).applyQuaternion(rotation)
++        beam.strength.value=intensity
++      }
+     }else if(shot===1){
+       updateHand(frame)
+-      z=15; yaw=-.03-(frame-80)*.002
+-      caustics[1].position.copy(at(u+42,v+79,-5));caustics[1].rotation.x=-.48
+-      caustics[1].userData.final.uniforms.strength.value=Math.max(0,1-(frame-85)/32)
++      z=sample(palmDepth,frame)[0]; yaw=-.03-(frame-80)*.002
++      beam.center.value.copy(at(u+42,v+79,-5))
++      beam.right.value.set(1,0,0)
++      beam.up.value.set(0,Math.cos(.48),-Math.sin(.48))
++      beam.strength.value=intensity*Math.max(0,1-(frame-85)/32)
+     }else{
+-      const support=paper.planePoint(u,v+h*.58,8);z=support.z+9;yaw=-.56
++      const support=paper.planePoint(u,v+h*.58,8);z=support.z;yaw=-.56
+       for(let i=0;i<seeds.length;i++){
+         const [x,y,depth,phase]=seeds[i],t=(frame-160)/16
+         dustP[3*i]=x+4*t+5*Math.sin(phase+t*.54);dustP[3*i+1]=y+t*3+6*Math.cos(phase+t*.68);dustP[3*i+2]=depth+3*Math.sin(phase+t*.3)
+       }
+       dustG.attributes.position.needsUpdate=true
+     }
+-    const size=h*.5*(1-z/focal)
+-    ring.body.position.copy(sourceWorld(u,v,z))
+-    ring.body.quaternion.copy(camera.quaternion)
+-    ring.body.rotateZ(-roll*Math.PI/180);ring.body.rotateY(yaw)
++    const size=shot===0?114:h*.5*(1-z/focal)
++    if(shot===0){
++      ring.body.position.copy(fixedPoint)
++      ring.body.quaternion.copy(fixedRotation)
++    }else{
++      ring.body.position.copy(sourceWorld(u,v,z))
++      ring.body.quaternion.copy(camera.quaternion)
++      if(shot===1)ring.body.rotateX(-.37*T.MathUtils.smoothstep(frame,105,130))
++      ring.body.rotateZ(-roll*Math.PI/180)
++      ring.body.rotateY(yaw)
++    }
+     ring.body.scale.set(size*(shot===2?1.17:1),size,size)
+     ring.dim(shot===1?Math.max(.12,1-(frame-86)/49):1)
+     orbitTarget.copy(ring.body.position)
+     const angle=light+(shot===0?-.63+(frame/79)*.69:-.7)
+     sun.position.set(1000*Math.sin(angle),780,660*Math.cos(angle));sun.updateMatrixWorld()
+     sun.intensity=shot===1?1.05:.80
+-    scene.background=pass==='effects'?lightsOff:new T.Color([0x17120f,0x180f09,0x2b180d][shot])
++    if(shot===0){
++      sun.intensity=.8+2.15*T.MathUtils.smoothstep(frame,45,79)
++      amb.intensity=2.62
++      sun.color.setRGB(1,.72,.46)
++    }else sun.color.set(0xffe5c8)
++    const study=pass==='clay'||pass==='mesh'
++    if(study){
++      amb.intensity=.37;sun.intensity=2.85
++      sun.position.set(-500,700,700)
++    }else amb.intensity=2.62
++    scene.background=pass==='effects'?lightsOff:new T.Color(study?0x161b1e:[0x17120f,0x180f09,0x2b180d][shot])
+     if(prevPass!==pass){
+       for(const m of objects){
++        m.visible=!(study&&m===wall)
++        m.geometry=pass==='mesh'&&m.userData.wire?m.userData.wire:m.userData.geometry
+         if(pass==='final')m.material=m.userData.final
+         else if(pass==='ids')m.material=m.userData.id
+-        else if(pass==='mesh')m.material=meshMat
++        else if(pass==='mesh'){
++          if(m!==wall&&m.userData.final.isShaderMaterial){
++            m.material=m.name==='oval faceted emerald'?gemWire:goldWire
++          }else m.material=m===lava||m.parent===roots[2]?surfaceWire:meshMat
++        }
+         else if(pass==='clay')m.material=plain
+-        else m.material=m.userData.fx?m.userData.final:black
+-        m.visible=!m.userData.fx||pass==='final'||pass==='effects'
++        else m.material=m.userData.final.isShaderMaterial||m===lava||m===hand?m.userData.final:black
+       }
+       dust.visible=pass==='final'||pass==='effects'
+       prevPass=pass
+     }
+   }
+-  return {scene,camera,orbitTarget,update,render(){
++  return {scene,camera,orbitTarget,update,handlesIntensity:true,render(){
+     const previous=renderer.shadowMap.enabled
+-    renderer.shadowMap.enabled=prevPass==='final'
+-    try{renderer.render(scene,camera)}finally{renderer.shadowMap.enabled=previous}
++    renderer.shadowMap.enabled=prevPass==='final'||prevPass==='clay'
++    const clear=renderer.autoClear
++    const background=scene.background
++    try{
++      if(prevPass==='mesh'){
++        scene.overrideMaterial=depth
++        renderer.render(scene,camera)
++        scene.overrideMaterial=null
++        scene.background=null
++        renderer.autoClear=false
++      }
++      renderer.render(scene,camera)
++    }finally{
++      scene.overrideMaterial=null
++      scene.background=background
++      renderer.autoClear=clear
++      renderer.shadowMap.enabled=previous
++    }
+   },dispose(){
+     for(const m of objects)for(const mat of [].concat(m.userData.final))materials.add(mat)
+-    for(const mat of [plain,meshMat,black,...ids.values(),...materials])mat.dispose()
++    for(const mat of [plain,meshMat,goldWire,gemWire,surfaceWire,depth,black,...ids.values(),...materials])mat.dispose()
++    for(const m of objects)m.userData.wire?.dispose()
+     for(const geo of geometries)geo.dispose()
+     maps.forEach(map=>map.dispose());chasing.dispose();scene.clear()
+   }}
+--- a/scenes/contour/emerald.js
++++ b/scenes/contour/emerald.js
+@@ -6,12 +6,12 @@
+   geom.setAttribute('position',new T.Float32BufferAttribute(p,3));geom.computeVertexNormals()
+   const planes=optics.planes.map(v=>new T.Vector4(...v))
+   const lights=optics.lights.map(v=>new T.Vector4(...v))
+-  const shader=new T.ShaderMaterial({uniforms:{lamp,dim:{value:1},planes:{value:planes},lights:{value:lights},power:{value:optics.profiles[variant]}},
++  const shader=new T.ShaderMaterial({uniforms:{lamp,level:ctx.level,isolated:ctx.isolated,dim:{value:1},planes:{value:planes},lights:{value:lights},power:{value:optics.profiles[variant]}},
+     vertexShader:`varying vec3 localP;varying vec3 localN;varying vec3 worldP;varying mat3 axes;
+       void main(){localP=position;localN=normal;axes=mat3(normalize(modelMatrix[0].xyz),normalize(modelMatrix[1].xyz),normalize(modelMatrix[2].xyz));
+       vec4 p=modelMatrix*vec4(position,1.);worldP=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
+     fragmentShader:`varying vec3 localP;varying vec3 localN;varying vec3 worldP;varying mat3 axes;
+-      uniform vec4 planes[${planes.length}];uniform vec4 lights[${lights.length}];uniform float power[${lights.length}];uniform float dim;uniform float lamp;
++      uniform vec4 planes[${planes.length}];uniform vec4 lights[${lights.length}];uniform float power[${lights.length}];uniform float level;uniform float isolated;uniform float dim;uniform float lamp;
+       float studio(vec3 d){d=axes*d;d.xz=mat2(cos(lamp),-sin(lamp),sin(lamp),cos(lamp))*d.xz;
+         float value=.004;for(int i=0;i<${lights.length};i++){value+=power[i]*exp((clamp(dot(d,lights[i].xyz),-1.,1.)-1.)*lights[i].w);}return value;}
+       void main(){vec3 n=normalize(localN),d=normalize(transpose(axes)*(worldP-cameraPosition));vec3 r=reflect(d,n);
+@@ -29,6 +29,16 @@
+           ray=reflect(ray,side);pos+=ray*.001;
+         }
+         vec3 color=studio(ray)*vec3(.004,.54,.32)*exp(-flight*vec3(1.5,.34,.42))*escape+f*studio(r);
++        // Restore contrast across the dark pavilion and high-angle flashes.
++        color=pow(max(color,vec3(0)),vec3(2.1))*vec3(.98,4.35,4.05);
++        // A narrow white reflection sweeps the table as the camera moves.
++        vec3 reflected=axes*r;
++        reflected.xz=mat2(cos(lamp),-sin(lamp),sin(lamp),cos(lamp))*reflected.xz;
++        float pane=smoothstep(.32,.66,reflected.z)*smoothstep(.08,.26,reflected.y)
++          *smoothstep(-.22,.02,reflected.x)*(1.-smoothstep(.54,.78,reflected.x));
++        color+=pane*vec3(.33,.39,.37);
++        vec3 body=vec3(.003,.042,.021)*(1.-isolated);
++        color=body*(1.-level)+color*level;
+         gl_FragColor=vec4(max(vec3(0),color*dim),1.);
+         #include <colorspace_fragment>
+       }`})
+--- a/scenes/contour/palm.js
++++ b/scenes/contour/palm.js
+@@ -1,28 +1,348 @@
+-/** One indexed skin with a continuous wrist. Its articulated cage and registered
+- * shape correctives are baked into the quantized, interpolated vertex poses. */
+-export function createPalm(T,add,root,spec,bytes,atlas) {
++/**
++ * Joint centres in half-resolution registration units (u, v, depth).
++ * Each ray is anchored at the knuckle, then PIP, DIP and fingertip pad.
++ * Thumb uses CMC, MCP, IP and pad. Positive depth comes towards the lens.
++ */
++const poses=[
++  [80,
++    [[66,170,-4],[76,135,-36],[94,119,-54],[110,97,-66]],
++    [[173,156,-101],[234,109,-110],[272,76,-112],[301,57,-110]],
++    [[222,162,-100],[277,112,-110],[317,75,-111],[354,53,-107]],
++    [[268,180,-92],[314,136,-100],[349,101,-101],[383,79,-95]],
++    [[308,207,-72],[341,173,-82],[366,143,-88],[391,124,-85]]],
++  [100,
++    [[61,157,10],[79,130,-8],[102,107,-23],[128,84,-32]],
++    [[174,152,-86],[228,94,-92],[267,52,-90],[298,32,-81]],
++    [[222,159,-84],[273,97,-85],[309,51,-84],[343,29,-73]],
++    [[267,179,-75],[308,123,-76],[339,78,-71],[369,55,-63]],
++    [[309,204,-53],[340,156,-55],[361,120,-52],[382,100,-46]]],
++  [120,
++    [[64,149,42],[97,119,43],[143,97,38],[178,77,34]],
++    [[164,150,-73],[207,88,-68],[235,36,-38],[268,13,7]],
++    [[211,159,-67],[247,95,-51],[269,48,-13],[291,32,36]],
++    [[258,177,-56],[286,117,-35],[307,72,1],[326,53,55]],
++    [[302,203,-39],[323,154,-3],[331,115,31],[334,89,78]]],
++  [140,
++    [[79,154,55],[117,106,56],[161,73,45],[191,63,38]],
++    [[179,154,-67],[222,78,-43],[241,48,33],[218,59,94]],
++    [[224,159,-62],[276,97,6],[250,88,80],[211,122,119]],
++    [[268,176,-45],[303,137,27],[261,150,105],[206,184,126]],
++    [[309,208,-26],[311,186,48],[264,196,111],[224,218,122]]],
++  [159,
++    [[81,157,62],[117,112,67],[158,84,47],[195,69,37]],
++    [[179,154,-65],[220,85,-42],[242,72,33],[203,97,100]],
++    [[224,159,-63],[280,105,2],[270,113,86],[235,135,123]],
++    [[269,176,-42],[306,148,30],[269,160,103],[222,195,115]],
++    [[310,211,-20],[313,198,48],[276,210,111],[244,240,130]]]
++]
++
++// Subdivide before interpolation so the crotches and caps share the very
++// same vertices as the shafts. Preserve the cage indices for Mesh view.
++function refine(points,faces){
++  const next=[],sum=points.map(()=>[]),edges=new Map(),out=points.slice()
++  const mean=ids=>ids.map(i=>points[i]).reduce((v,p)=>v.map((x,j)=>x+p[j])).map(x=>x/ids.length)
++  const add=p=>out.push(p)-1
++  for(const face of faces){
++    const mid=add(mean(face))
++    const border=face.map((a,i)=>{
++      const b=face[(i+1)%face.length],k=Math.min(a,b)*points.length+Math.max(a,b)
++      sum[a].push(b,mid)
++      if(!edges.has(k))edges.set(k,add(points[a].map((x,j)=>(x+points[b][j]+out[mid][j])*.25)))
++      else {
++        const e=edges.get(k)
++        out[e]=out[e].map((x,j)=>x+out[mid][j]*.25)
++      }
++      return edges.get(k)
++    })
++    face.forEach((a,i)=>next.push([a,border[i],mid,border.at(i-1)]))
++  }
++  sum.forEach((row,i)=>{
++    const n=row.length/2
++    if(n)out[i]=points[i].map((x,j)=>(x*(n-2)+row.reduce((v,k)=>v+(points[k]??out[k])[j],0)/n)/n)
++  })
++  return [out,next]
++}
++
++function build(T,[frame,...digits]){
++  const vec=(...p)=>new T.Vector3(...p)
++  const at=([u,v,z])=>vec((u-228)*(1-z/725),(152-v)*(1-z/725),z).multiplyScalar(2)
++  const mix=(a,b,t)=>a.clone().lerp(b,t)
++  const t=T.MathUtils.smoothstep(frame,80,140)
++  const points=[],faces=[],sections=[]
++  // The last channels are the palm/dorsum blend, nail and contact shade.
++  const vertex=(v,skin=1,nail=0,shade=1,tip=0,finger=0)=>points.push([...v.toArray(),skin,nail,shade,tip,finger])-1
++  const bridge=(a,b)=>a.forEach((v,i)=>{
++    const j=(i+1)%a.length
++    faces.push([v,a[j],b[j],b[i]])
++  })
++  const palm=[]
++  function row(front,back){
++    const a=[],b=[]
++    for(let i=0;i<9;i++){
++      const k=i>>1,l=Math.min(4,k+1)
++      const x=mix(at(front[k]),at(front[l]),(i%2)*.5)
++      const y=mix(at(back[k]),at(back[l]),(i%2)*.5)
++      if(i%2)x.z+=12
++      if(i===0||i===8){
++        x.lerp(y,.18)
++        y.lerp(x,.18)
++      }
++      a.push(vertex(x,i===0||i===8?.55:1))
++      b.push(vertex(y,0))
++    }
++    palm.push({a,b})
++  }
++  // Cross sections run from the proximal forearm to the distal palm. The
++  // thenar mound rises on opposition. A concave central pad seats the band.
++  for(const [y,w,x,z] of [[501,115,45,127],[388,103,87,107],[299,103,134,79],[259,121,152,57],[218,137,172,26]]){
++    const surface=[],dorsum=[]
++    for(let i=-2;i<=2;i++){
++      const u=x+i*w/2+14*t, v=y+i*19
++      const mass=1-i*i*.14
++      surface.push([u,v,z+mass*55+(i===-1?28*t:0)])
++      dorsum.push([u,v,z-57*mass-42])
++    }
++    row(surface,dorsum)
++  }
++  row([[51+7*t,163,47+51*t],[121+22*t,180,51+56*t],[199,189,-36+20*t],[259,214,-24+25*t],[326,248,6]],
++      [[72,165,-59],[120,181,-104],[197,183,-129],[263,213,-118],[319,245,-77]])
++  row([[107+17*t,152,2+51*t],[158,158,-43+34*t],[214,172,-68+33*t],[266,192,-49+28*t],[328,225,-18+18*t]],
++      [[105,154,-100],[150,156,-139],[212,171,-147],[264,192,-134],[330,224,-93]])
++  const front=[],back=[]
++  for(let i=0;i<=4;i++){
++    const a=digits[Math.max(1,i)][0],b=digits[Math.min(4,i+1)][0]
++    const x=(a[0]+b[0])/2+(i===0?-25:i===4?22:0),y=(a[1]+b[1])/2-10+(i===0?-5:i===4?14:0)
++    const z=(a[2]+b[2])/2
++    front.push([x,y,z+29]);back.push([x,y,z-28])
++  }
++  row(front,back)
++  for(const [i,r] of palm.entries()){
++    const middle=j=>vertex(mix(vec(...points[r.a[j]]),vec(...points[r.b[j]]),.5),.18)
++    r.left=i===5?null:middle(0);r.right=middle(8)
++    if(i===0)faces.push([r.left,...r.a,r.right,...r.b.slice().reverse()].reverse())
++    if(i>0){
++      const p=palm[i-1]
++      for(let j=0;j<8;j++){
++        faces.push([p.a[j],p.a[j+1],r.a[j+1],r.a[j]])
++        faces.push([p.b[j+1],p.b[j],r.b[j],r.b[j+1]])
++      }
++      faces.push([p.a[8],p.right,r.right,r.a[8]],[p.right,p.b[8],r.b[8],r.right])
++      if(i!==5&&i!==6)faces.push([p.b[0],p.left,r.left,r.b[0]],[p.left,p.a[0],r.a[0],r.left])
++    }
++  }
++  const last=palm.at(-1),web=[last.left]
++  for(const j of [2,4,6])web.push(vertex(mix(vec(...points[last.a[j]]),vec(...points[last.b[j]]),.5),.3,0,.48))
++  web.push(last.right)
++  const [p,q,r]=palm.slice(4,7)
++  const roots=[[p.left,p.a[0],q.a[0],r.a[0],r.left,r.b[0],q.b[0],p.b[0]]]
++  for(let i=0;i<4;i++)roots.push([web[i],...last.a.slice(i*2,i*2+3),web[i+1],...last.b.slice(i*2,i*2+3).reverse()])
++  digits.forEach((coords,d)=>{
++    const [a,b,c,e]=coords.map(at)
++    const width=[27,25,26,26,24][d]*2
++    const circles=[
++      [mix(a,b,.31),1.1],[mix(a,b,.68),1.03],[mix(a,b,.89),1.04],[b,.97],[mix(b,c,.2),1.01],
++      [mix(b,c,.55),.98],[mix(b,c,.82),.96],[c,.92],[mix(c,e,.21),.94],[mix(c,e,.58),.98],[e,.96]]
++    const axis=e.clone().sub(c).normalize()
++    circles.push([e.clone().addScaledVector(axis,width*.48),.83],[e.clone().addScaledVector(axis,width*.84),.54],[e.clone().addScaledVector(axis,width*.98),.2])
++    const sectionsOfDigit=[];sections.push(sectionsOfDigit)
++    let loop=roots[d],side=d===0?vec(1,-.12,-.28):vec(.85,-.53,.2)
++    for(const [i,[centre,radius]] of circles.entries()){
++      const before=circles[i-1]?.[0]??a,after=circles[i+1]?.[0]??centre.clone().add(axis)
++      const along=after.clone().sub(centre).normalize().add(centre.clone().sub(before).normalize()).normalize()
++      side.addScaledVector(along,-side.dot(along)).normalize()
++      const pad=side.clone().cross(along)
++      const ring=[]
++      for(let j=0;j<8;j++){
++        const u=Math.cos(Math.PI*j/4),v=Math.sin(Math.PI*j/4)
++        const spike=(j%2===0?1.08:1.145)*width*radius
++        const nail=i>=10&&i<=11&&j===6?1.8:0
++        const pt=centre.clone().addScaledVector(side,-u*spike).addScaledVector(pad,v*spike*(v>0?1:.92)+(-nail*1.6))
++        ring.push(vertex(pt,v>.35?1:v<-.35?0:.26,nail,(i===3||i===7)?.72:1,i-10,d===0?-1:1))
++      }
++      sectionsOfDigit.push({centre:i>10?e:centre,ring})
++      bridge(loop,ring);loop=ring
++    }
++    faces.push(loop)
++  })
++  // Flatten pads along the separating planes of adjacent phalanges.
++  // On the gripping pose the pads conform without joining their surfaces.
++  sections.forEach((digit,d)=>digit.forEach(({centre,ring})=>{
++    for(const index of ring){
++      const v=vec(...points[index])
++      for(const k of [d-1,d+1]){
++        if(!sections[k])continue
++        for(const joint of sections[k]){
++          const delta=joint.centre.clone().sub(centre)
++          const r=delta.length()
++          if(r>120||r===0)continue
++          delta.multiplyScalar(1/r)
++          const penetration=v.clone().sub(centre).dot(delta)-r*.49+2.75
++          if(penetration>0)v.addScaledVector(delta,-penetration)
++        }
++      }
++      points[index].splice(0,3,...v.toArray())
++    }
++  }))
++  // Fair the transitions between the palm, webs and the proximal phalanges.
++  const neighbours=points.map(()=>[])
++  for(const face of faces)face.forEach((i,j)=>neighbours[i].push(face[(j+1)%face.length]))
++  const stiffness=new Float32Array(points.length)
++  for(const digit of sections)digit.forEach(({ring},n)=>{
++    for(const id of ring)stiffness[id]=[.62,.52,.26,.38,.34][n]??0
++  })
++  for(const loop of roots)for(const v of loop)stiffness[v]=.48
++  for(let step=0;step<4;step++){
++    const prev=points.slice()
++    neighbours.forEach((row,i)=>{
++      if(!stiffness[i])return
++      const m=vec()
++      for(const j of row)m.add(vec(...prev[j]))
++      m.multiplyScalar(1/row.length)
++      points[i]=[...vec(...prev[i]).lerp(m,stiffness[i]).toArray(),...prev[i].slice(3)]
++    })
++  }
++  const [first,grid]=refine(points,faces)
++  return refine(first,grid)
++}
++
++/** Repack the palmar islands of the existing UV atlas for the new cage.
++ * Only the rest coordinates and albedo participate, once, before animation.
++ * These UVs remain attached to the same skin points in every view and pose.
++ */
++function transfer(T,spec,bytes,atlas){
+   const field=(Type,name)=>new Type(bytes,...spec.fields[name])
+-  const rest=field(Float32Array,'rest'),moves=field(Int16Array,'motion')
+-  const position=new T.BufferAttribute(rest.slice(),3).setUsage(T.DynamicDrawUsage)
+-  const geometry=new T.BufferGeometry()
+-  geometry.setAttribute('position',position)
+-  geometry.setAttribute('uv',new T.BufferAttribute(field(Uint16Array,'uv'),2,true))
+-  geometry.setIndex(new T.BufferAttribute(field(Uint32Array,'tri'),1))
+-  const skin=new T.MeshPhysicalMaterial({map:atlas,roughness:.79,specularIntensity:.014,side:T.DoubleSide})
+-  const object=add(root,'articulated hand, wrist and nails',geometry,skin)
+-  object.castShadow=true;object.receiveShadow=true;object.frustumCulled=false
++  const p=field(Float32Array,'rest'),uv=field(Uint16Array,'uv'),tri=field(Uint32Array,'tri')
++  const source=atlas.image,w=source.width,h=source.height
++  if(w<=1)return
++  const canvas=document.createElement('canvas')
++  canvas.width=w;canvas.height=h
++  const ctx=canvas.getContext('2d')
++  ctx.drawImage(source,0,0)
++  const pixels=ctx.getImageData(0,0,w,h).data
++  const width=912,height=800
++  const colors=ctx.createImageData(width,height),rgba=colors.data
++  const depth=new Float32Array(width*height).fill(-1e4)
++  const x=[],y=[]
++  for(let k=0;k<p.length;k+=3){
++    const factor=1450/(1450-p[k+2])
++    x.push(456+p[k]*factor);y.push(304-p[k+1]*factor)
++  }
++  for(let i=0;i<tri.length;i+=3){
++    const a=tri[i],b=tri[i+1],c=tri[i+2]
++    const bx=x[b]-x[a],by=y[b]-y[a],cx=x[c]-x[a],cy=y[c]-y[a]
++    const det=bx*cy-by*cx
++    if(Math.abs(det)<1e-6)continue
++    const l=Math.max(0,Math.ceil(Math.min(x[a],x[b],x[c]))),r=Math.min(width-1,Math.max(x[a],x[b],x[c]))
++    const t=Math.max(0,Math.ceil(Math.min(y[a],y[b],y[c]))),end=Math.min(height-1,Math.max(y[a],y[b],y[c]))
++    for(let v=t;v<=end;v++)for(let u=l;u<=r;u++){
++      const j=((u-x[a])*cy-(v-y[a])*cx)/det,k=((v-y[a])*bx-(u-x[a])*by)/det,s=1-j-k
++      if(j<0||k<0||s<0)continue
++      const z=s*p[a*3+2]+j*p[b*3+2]+k*p[c*3+2],idx=v*width+u
++      if(z<depth[idx])continue
++      depth[idx]=z
++      const sx=(s*uv[a*2]+j*uv[b*2]+k*uv[c*2])*w/65536
++      const sy=(s*uv[a*2+1]+j*uv[b*2+1]+k*uv[c*2+1])*h/65536
++      const src=((sy|0)*w+(sx|0))*4
++      for(let channel=0;channel<3;channel++)rgba[idx*4+channel]=pixels[src+channel]
++      rgba[idx*4+3]=255
++    }
++  }
++  // Pad the edge texels to prevent missing atlas samples at UV seams.
++  for(let y=0;y<height;y++){
++    let first=-1,last=-1
++    for(let x=0;x<width;x++){
++      if(!rgba[(y*width+x)*4+3])continue
++      if(first===-1)first=x
++      last=x
++    }
++    if(first<0)continue
++    for(let dx=1;dx<60;dx++)for(const side of [-1,1]){
++      const x=side<0?first:last,v=x+side*dx
++      if(v<0||v>=width)continue
++      const src=(y*width+x-side*(4+dx))*4
++      if(rgba[src+3])rgba.copyWithin((y*width+v)*4,src,src+4)
++    }
++  }
++  canvas.width=width;canvas.height=height
++  ctx.putImageData(colors,0,0)
++  ctx.globalCompositeOperation='destination-over'
++  ctx.filter='blur(10px)'
++  for(let i=0;i<3;i++)ctx.drawImage(canvas,0,0)
++  ctx.filter='none';ctx.fillStyle='#85462d';ctx.fillRect(0,0,width,height)
++  atlas.image=canvas;atlas.needsUpdate=true
++}
++
++export function createPalm(T,add,root,spec,bytes,atlas){
++  transfer(T,spec,bytes,atlas)
++  const [bind,faces]=build(T,poses[0])
++  const xyz=vertices=>new Float32Array(vertices.flatMap(p=>p.slice(0,3)))
++  const samples=[poses[0]]
++  // Refit the limiting planes through the sweep to keep neighbouring pads
++  // in their proper order between the photographed extremes.
++  for(let i=1;i<poses.length;i++){
++    const a=poses[i-1],b=poses[i]
++    for(const t of i===1?[.5,1]:[.25,.5,.75,1]){
++      const frame=a[0]+t*(b[0]-a[0])
++      const controls=b.slice(1).map((digit,k)=>digit.map((p,j)=>p.map((v,n)=>T.MathUtils.lerp(a[k+1][j][n],v,t))))
++      samples.push([frame,...controls])
++    }
++  }
++  const keys=samples.map((p,i)=>xyz(i?build(T,p)[0]:bind))
++  const position=new T.BufferAttribute(keys[0].slice(),3).setUsage(T.DynamicDrawUsage)
++  const g=new T.BufferGeometry()
++  g.setAttribute('position',position)
++  g.setIndex(faces.flatMap(([a,b,c,d])=>[a,b,c,a,c,d]))
++  g.setAttribute('uv',new T.Float32BufferAttribute(bind.flatMap(([x,y,z,,,,tip,digit])=>{
++    const inset=T.MathUtils.smoothstep(tip,-4,2)*Math.abs(digit)
++    return [(456+x/(1-z/1450)-inset*12)/912,(304-y/(1-z/1450)+inset*14)/800]
++  }),2))
++  g.setAttribute('complexion',new T.Float32BufferAttribute(bind.flatMap(p=>p.slice(3,6)),3))
++  g.setAttribute('digit',new T.Float32BufferAttribute(bind.flatMap(p=>p.slice(6)),2))
++  g.computeVertexNormals()
++  const mat=new T.MeshPhysicalMaterial({map:atlas,roughness:.74,specularIntensity:.13})
++  const shade={value:0}
++  mat.onBeforeCompile=shader=>{
++    shader.uniforms.curl=shade
++    shader.vertexShader='attribute vec3 complexion;attribute vec2 digit;varying vec2 joint;varying vec3 detail;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndetail=complexion;joint=digit;')
++    shader.fragmentShader='varying vec3 detail;varying vec2 joint;uniform float curl;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
++      #include <map_fragment>
++      vec3 nn=normalize(vNormal);
++      vec3 lamp=normalize((viewMatrix*vec4(-.83,.62,.21,0.)).xyz);
++      float light=clamp(dot(nn,lamp),0.,1.);
++      float rim=pow(light,4.);
++      float gloss=pow(max(0.,dot(nn,normalize(lamp+normalize(vViewPosition)))),32.);
++      float nail=smoothstep(.38,.54,detail.y);
++      float tip=smoothstep(.77,1.33,joint.x);
++      float cuticle=smoothstep(.2,.36,detail.y)*(1.-nail);
++      float pore=sin(vMapUv.x*2113.+sin(vMapUv.y*542.))*sin(vMapUv.y*1214.);
++      vec3 pigment=mix(vec3(.43,.119,.048),vec3(.85,.38,.22),smoothstep(.32,1.1,detail.y));
++      pigment=mix(pigment,vec3(.85,.53,.32),tip);
++      vec3 dorsum=vec3(.255,.076,.033)*(.93+.23*diffuseColor.r+.024*pore);
++      float palm=smoothstep(.0,.83,detail.x);
++      float thumb=smoothstep(.0,.72,-joint.y);
++      vec3 albedo=mix(dorsum,diffuseColor.rgb,palm);
++      albedo=mix(albedo,albedo*vec3(.51,.24,.14)+vec3(.095,.023,.009),thumb*(.16+.84*curl));
++      albedo=mix(albedo,pigment,nail)*(1.-cuticle*.29)*detail.z;
++      float shadow=clamp(.08+.72*light+2.2*rim,.08,2.4);
++      float fold=mix(.23,shadow,clamp(abs(joint.y),0.,1.));
++      float occlusion=smoothstep(.57,.86,vMapUv.x)*smoothstep(.04,.24,vMapUv.y);
++      fold*=1.-.69*occlusion;
++      vec3 grip=albedo*fold+vec3(1.,.6,.35)*gloss*(.05+.5*nail);
++      grip+=vec3(1.,.52,.26)*rim*(.14+.36*nail)*(1.-.77*occlusion);
++      diffuseColor.rgb=mix(albedo,grip,curl);
++        `)
++  }
++  const hand=add(root,'articulated hand, wrist and nails',g,mat)
++  hand.castShadow=true;hand.receiveShadow=true;hand.frustumCulled=false
+   let current=-1
+   return frame=>{
+-    if(frame===current)return
+-    const keys=spec.frames
+-    let b=keys.findIndex(k=>k>=frame)
+-    if(b<0)b=keys.length-1
+-    const a=Math.max(0,b-1),factor=a===b?0:(frame-keys[a])/(keys[b]-keys[a])
+-    const stride=rest.length,p=position.array
+-    for(let n=0;n<stride;n++){
+-      const l=moves[a*stride+n],r=moves[b*stride+n]
+-      p[n]=rest[n]+(l+(r-l)*factor)/spec.positionUnits
+-    }
+-    position.needsUpdate=true;geometry.computeVertexNormals();current=frame
++    if(current===frame)return
++    let b=samples.findIndex(([f])=>f>=frame)
++    if(b<0)b=samples.length-1
++    const a=Math.max(0,b-1),t=a===b?0:(frame-samples[a][0])/(samples[b][0]-samples[a][0])
++    for(let j=0;j<position.array.length;j++)position.array[j]=keys[a][j]*(1-t)+keys[b][j]*t
++    position.needsUpdate=true;g.computeVertexNormals();g.boundingSphere=null
++    shade.value=T.MathUtils.smoothstep(frame,96,140)
++    current=frame
+   }
+ }
+--- a/scenes/contour/signet.js
++++ b/scenes/contour/signet.js
+@@ -5,12 +5,12 @@
+   const body = new T.Group()
+   parent.add(body)
+   const material = engraved => new T.ShaderMaterial({
+-    uniforms:{lamp:ctx.lamp,dim:{value:1},relief:{value:ctx.chasing},engraved:{value:engraved}},
++    uniforms:{lamp:ctx.lamp,level:ctx.level,isolated:ctx.isolated,dim:{value:1},relief:{value:ctx.chasing},engraved:{value:engraved}},
+     side:T.DoubleSide,
+     vertexShader:`varying vec3 P;varying vec3 N;varying vec2 st;
+       void main(){vec4 w=modelMatrix*vec4(position,1.);P=w.xyz;N=normalize(transpose(mat3(viewMatrix))*normalMatrix*normal);
+         st=uv;gl_Position=projectionMatrix*viewMatrix*w;}`,
+-    fragmentShader:`uniform float lamp;uniform float dim;uniform float engraved;uniform sampler2D relief;
++    fragmentShader:`uniform float lamp;uniform float level;uniform float isolated;uniform float dim;uniform float engraved;uniform sampler2D relief;
+       varying vec3 P;varying vec3 N;varying vec2 st;
+       vec3 studio(vec3 d){d.xz=mat2(cos(lamp),-sin(lamp),sin(lamp),cos(lamp))*d.xz;
+         float panel=smoothstep(.11,.30,d.y+.38*d.x)*smoothstep(-.34,-.04,-d.x+.50*d.z);
+@@ -21,28 +21,41 @@
+         vec3 reliefSample=texture2D(relief,st).rgb;
+         float scratches=.91+.09*sin(391.*st.x+4.*sin(19.*st.y)+3.*sin(81.*st.x))*sin(1700.*st.y+.5*sin(st.x*34.));
+         float recess=mix(1.,mix(.23,1.8,smoothstep(.08,.91,reliefSample.r)),engraved*reliefSample.b);
+-        vec3 color=(studio(d)*vec3(1.,.635,.231)+vec3(.053,.022,.006))*(.91+.09*max(0.,n.y))*scratches*recess;
++        vec3 base=vec3(.053,.022,.006)*(1.-isolated);
++        vec3 color=(studio(d)*vec3(1.,.635,.231)*level+base)*(.91+.09*max(0.,n.y))*scratches*recess;
+         gl_FragColor=vec4(max(vec3(0),color*dim),1.);
+         #include <colorspace_fragment>
+       }`
+   })
+   const gold=material(0),chased=material(1)
+   const group=new T.Group();body.add(group)
+-  function surface(name,nu,nv,fn,mat,flat=false){
++  function surface(name,nu,nv,fn,mat){
+     const p=[],uv=[],inds=[]
+     for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){p.push(...fn(i/nu,j/nv));uv.push(i/nu,j/nv)}
+     for(let i=0;i<nu;i++)for(let j=0;j<nv;j++){
+       const a=i*(nv+1)+j,b=a+nv+1
+       inds.push(a,b,a+1,b,b+1,a+1)
+     }
+-    let g=new T.BufferGeometry()
++    const g=new T.BufferGeometry()
+     g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(inds)
+-    if(flat)g=g.toNonIndexed()
+     g.computeVertexNormals()
+-    return add(group,name,g,mat)
++    const mesh=add(group,name,g,mat)
++    // Draw the control grid at a readable density in wireframe. Final, Clay
++    // and Effects use the complete chased surface at the same coordinates.
++    const stepU=nu>150?6:4,stepV=nv>20?5:2
++    const grid=[]
++    for(let i=0;i<nu;i+=stepU)for(let j=0;j<nv;j+=stepV){
++      const a=i*(nv+1)+j,b=Math.min(nu,i+stepU)*(nv+1)+j,d=Math.min(nv-j,stepV)
++      grid.push(a,b,a+d,b,b+d,a+d)
++    }
++    const wire=new T.BufferGeometry()
++    wire.setAttribute('position',g.attributes.position)
++    wire.setIndex(grid)
++    mesh.userData.wire=wire
++    return mesh
+   }
+   const tau=Math.PI*2
+-  const radius=variant===1?.95:1.49
++  const radius=variant===1?.95:variant===2?1.20:1.49
+   const topWidth=variant===0?1.01:1.07
+   const stoneH=1, stoneW=.862
+   // The shoulder narrows towards the rear of the through-hole. Two radial
+@@ -52,11 +65,11 @@
+     const half=.15+Math.pow(front,2.5)*.71
+     const side=Math.sin(theta),c=Math.cos(theta)
+     const pattern=Math.sin(theta*14+2.55*Math.sin(v*5.1+theta*3))+Math.cos(v*9+2.4*Math.sin(theta*11))*.51
+-    const engraving=Math.pow(Math.max(0,1-Math.abs(pattern)*2.5),2)*.066*Math.abs(side)**.8*front
++    const engraving=Math.pow(Math.max(0,1-Math.abs(pattern)*2.5),2)*.025*Math.abs(side)**.8*front
+     const ux=Math.round(((theta/tau%1+1)%1)*(ctx.chasePixels.width-1))
+     const uy=Math.round(v*(ctx.chasePixels.height-1))
+     const index=4*(uy*ctx.chasePixels.width+ux),pix=ctx.chasePixels.data
+-    const relief=(pix[index]/255-.5)*pix[index+2]/255*.14
++    const relief=(pix[index]/255-.5)*pix[index+2]/255*.065
+     const r=inside?radius-.25:radius+.055*Math.cos(Math.PI*(v-.5))-.055+engraving*.23+relief
+     return [Math.sin(theta)*r*topWidth,(v*2-1)*half,Math.cos(theta)*r-radius-.29]
+   }
+@@ -66,15 +79,20 @@
+     return a.map((p,k)=>p+(b[k]-p)*r+(k===1?(v-.5)*.047*Math.sin(r*Math.PI):0))
+   },gold)
+   function bezel(t,r,depth) {return [Math.cos(t)*(stoneW+r),Math.sin(t)*(stoneH+r),depth]}
+-  surface('bezel wall',112,12,(u,v)=>bezel(u*tau,.132+(1-v)*.027,-.36+.375*v),gold)
+-  surface('brushed crown rim',112,18,(u,v)=>bezel(u*tau,.126*(1-v),.016+.055*Math.sin(Math.PI*v)),gold)
+-  surface('bezel basket back',112,10,(u,v)=>bezel(u*tau,.145*(1-v)-.78*v,-.36+.055*v),gold)
++  surface('bezel wall',112,12,(u,v)=>bezel(u*tau,.132+(1-v)*.027,-.36+.376*v),gold)
++  surface('brushed crown rim',112,18,(u,v)=>bezel(u*tau,.132*(1-v),.016+.055*Math.sin(Math.PI*v)),gold)
++  surface('bezel basket back',112,10,(u,v)=>bezel(u*tau,.159*(1-v)-.78*v,-.36+.055*v),gold)
++  // Seat the girdle against the inner lip. The tapered back closes around the pavilion.
++  surface('bezel inner seat',112,8,(u,v)=>bezel(u*tau,-.02,-.05+.066*v),gold)
++  surface('bezel seat lip',112,8,(u,v)=>bezel(u*tau,-.02*(1-v),.016),gold)
+   const emerald=cutEmerald(ctx,group,variant)
+   for(const a of [Math.PI*.23,Math.PI*.77,Math.PI*1.23,Math.PI*1.77]){
+     const claw=add(group,'burnished retaining claw',new T.SphereGeometry(1,22,14),gold)
+     claw.position.set(Math.cos(a)*.868,Math.sin(a)*.978,.071)
+-    claw.rotation.z=a-Math.PI/2;claw.rotation.x=.35;claw.scale.set(.050,.149,.065)
++    claw.rotation.z=a-Math.PI/2;claw.rotation.x=.35;claw.scale.set(.068,.161,.079)
+   }
++  // Crown socket and the back of the bezel share a continuous annular joint.
++  surface('socket',112,8,(u,v)=>bezel(u*tau,-.78+.76*v,-.305+.255*v),gold)
+   gold.side=T.DoubleSide;emerald.side=T.DoubleSide
+   return {body,dim(v){gold.uniforms.dim.value=v;chased.uniforms.dim.value=v;emerald.uniforms.dim.value=v}}
+ }

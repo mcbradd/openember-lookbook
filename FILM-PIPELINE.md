@@ -110,7 +110,28 @@ Push reviewed paths to main. Verify Pages built the exact revision, fetch the se
 
 **Operations.** Start a private ledger at intake including planning from the first event. Reconcile the latest cumulative counters once per coordinator, worker, replacement and reviewer after each wave. Flag missing records as unverifiable. Track actual model, effort, unavailable settings, gross, cached, uncached plus output, wall time, retries and paid credits separately. Reserve 20% of remaining gross for release. Alert on either usage overrun. Read local Atelier guidance and run doctor at every intake, establish queue ownership, keep prompts and unpublished material local and record any authorized remote cost. Ultra coordinates escalations only. Assign hands-on escalations to High or Extra High.
 
+### Operator checklist for this repository
+
+Run commands from the VFX checkout. The source remains read-only. Put the source checkout on the importer's command line if it is outside its default location. Install the exact Three.js dependency there using its lockfile if it is absent. The player needs no server-side code. Playwright and Sharp are the development tools in the private QA directory. Keep the server on loopback.
+
+```powershell
+$env:NODE_PATH = (Resolve-Path .git/qa/node_modules).Path
+$env:SITE = 'http://127.0.0.1:8241/'
+$env:FILM = 'last-orders'
+node tools/import-film.mjs last-orders --check
+node --test tests/film-clock.test.mjs tests/film-inspection.test.mjs tests/film-evidence.test.mjs
+node tests/film-player.cjs
+```
+
+1. Serve with `python -m http.server 8241 --bind 127.0.0.1` in a separate process. For a fresh port, omit `--check` on import, then run `node tools/film-page.mjs last-orders "Closing time" Call Counter` once. Supply one navigation label per cut. Existing routes are protected. For a new source beyond the five edits, first register the shot table in the clock, give the importer a reviewed source revision and dependency list and supply a scene module with `createFilm({THREE,renderer,assetURL,signal})`. Return scene, camera, orbitTarget, update, optional render and dispose. Each update consumes frame, shot, localFrame, time, localTime, light, intensity and pass. Keep state deterministic when applying repeated poses.
+2. Import into a second empty staging copy to preserve the upstream baseline. Make any deliberate scene changes in editable source. Save the reviewed diff relative to the imported files under `tools/<slug>.patch` with paths relative to `realtime/`. Check a clean staged replay and the working copy with the importer. Never patch the pinned source. Use real native canvas output for `films/<slug>.webp`. A poster is only a navigation thumbnail.
+3. During development run only the named test for the changed behavior. Compare a changed and an unchanged moment. In a fresh folder, use `node tools/film-capture.mjs http://127.0.0.1:8241/ trial-01 still-water (git rev-parse HEAD) 10 80 160` to produce approved calibration captures. A local base revision does not certify uncommitted assets. Send the capture directory to the custodian for the frozen comparison.
+4. Publish the direct review route without adding a card. Record the deployed SHA and ask an independent reviewer to complete the per-cut rubric. On approval, execute `node tools/film-page.mjs --approve last-orders` for that film, inspect the link and return path, and commit the collection, thumbnail, approved route and retrospective. Record the first verdict even when promotion required a repair.
+5. On the final build, change SITE to the HTTPS portfolio root and set REVISION to the full deployed Git SHA. Run `node tools/verify-film.mjs still-water last-orders contour forest-delivery salt-circuit` to compare the public files, then test every film with FULL=1 and its FILM slug. Remove the FILM filter for the collection and run `node tests/film-gallery.cjs` with REQUIRE_ALL=1. Run the sound probe with the same five slug arguments and the custodian's original CUES record. Use the default full warmup. Keep sidecar evidence and film reports on private storage. Repeat this matrix locally where applicable. The published evidence must be from one revision.
+
 ## 7. Restart after each film
+
+**Contour → Forest Delivery.** Put the greatest deformation and the unseen side in the first assembly test. A convincing first pose of the hand concealed intersecting fingertips during closure. Inspect the textured source mesh at maximum curl in Clay before changing the light. Factor tracked displacement into the camera when an object should stay planted. Probe the seat against actual support geometry at the beginning, middle and end. In a reconstructed forest, test backside volume and the ground boundary at ±45° before refining the directed light.
 
 **Last Orders → Contour.** Compile-only preparation missed first-use costs of mirrors, light shafts and render targets. Draw each cut through the real compositor behind the loader and wait for GPU completion before starting the clock. Confirm with a cold first loop alongside warmed cadence. Two 300 ms hitches were invisible in the warm test. Keep the frame maximum independent of shot buttons. Compare local pools of light as well as total warm area. Preserve a planted subject when reference drift at one end would force a slide.
 
