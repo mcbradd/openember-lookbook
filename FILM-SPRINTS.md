@@ -74,7 +74,10 @@ The film owner receives the source revision, approved calibration directory, cut
 | M5 · third verdict | [d844c0e](https://github.com/mcbradd/openember-lookbook/commit/d844c0e), forest_jury. All three cuts passed including the prior limb, strap, chin, toe and berry failures. All 67 responses matched. Two complete loops. The far collar and distant moss are simpler away from the staged camera. | Portfolio approved. Replaced the first thumbnail with the accepted frame 20. |
 | M6 · second verdict | d844c0e. The reviewer cleared each previous defect and the first four cuts. A closer inspection at the new side angle found unsupported arms on Rover and a floating cage and seats on Pursuit. Both 447-frame loops and stereo passed. | Hold both rally cuts for the side and elevated chassis checks. |
 | M5 · published | [4bb1e57](https://github.com/mcbradd/openember-lookbook/commit/4bb1e57). The collection, approved route and new 912 × 608 poster matched the committed bytes at the public URLs after the Pages build. | Fourth card live. |
-| M6–M7 | Require the work and live evidence above. | Open |
+| M6 · third verdict | [5fbbdd2](https://github.com/mcbradd/openember-lookbook/commit/5fbbdd2), salt_jury. Six cuts passed across 205 repeated poses and four additional angles. The repaired uprights, seat rails, deck and suspension mounts hold. 91 URL checks, every index and exact stereo including the quiet tail across two loops. | Portfolio approved. Added the chassis regression and refreshed the frame 393 poster. |
+| M7 · combined candidate | Five approved routes, 18 cuts. A clean private rebuild regenerated and verified 211 files in 8.884 s. A second check took 8.851 s and produced the identical SHA256SUMS digest `b97302cc64f4cd5903bc77bed8c714d7c9f79bf15d5ac99d815082c729ea1127`. | Freeze this candidate. Store final local, public and independent results under the resulting Git SHA outside the deployment tree. |
+
+The build measurement covers a replay of five authored conversions on this workstation. It excludes creative decisions, new model work and browser validation. The first portfolio verdict passed for one film, the second for two, and the third for two. Qualification for the sealed source tests remains separate.
 
 ### Measured effort through the first joint repair
 
@@ -93,6 +96,8 @@ The first 1 h 47 min 16 s included 12 published commits through d844c0e, two rou
 Each session contributes a delta when its cumulative counter is recorded. A request spanning two commits falls in the later window. This snapshot precedes final verification. It already represents **11.16% gross, 15.57% excluding cached reads and 14.36% output** of the Redline inventory. The 1% target was missed. Only Still Water cleared its first portfolio verdict. This sample cannot establish one-shot reliability for new concepts.
 
 Use automation for replay and proof. The two most expensive windows both involved hidden surfaces and contacts that a front view failed to reveal. In the next production, hand the modeling team the reverse orbit and maximum deformation pose first. Run pose and timing sweeps locally and send only failing views to the specialist. Preserve one independent review record per decision rather than reloading the entire investigation. Charge the new film for all setup it needs, and keep recipe replay as a separate benchmark.
+
+At 10:09 UTC the 42 recorded sessions comprised one Ultra coordinator, 3 Sol Low, 19 Sol Medium, 18 Astra High and one Extra High repair specialist. Of 204,590,765 gross tokens at this later snapshot, identifiable single-film roles used 3,390,383 for Last Orders, 19,980,842 for Contour, 36,770,945 for Forest Delivery and 23,097,936 for Salt Circuit. Still Water was the shared vertical slice, so its dedicated cost cannot be isolated. Shared roles used 15,678,041. The remaining 105,672,618 cover coordination, packaging, direction, cross-film review and calibration. Treat the dedicated figures as lower bounds and the time windows above as a separate view of the same work.
 
 ### Calibration ledger
 

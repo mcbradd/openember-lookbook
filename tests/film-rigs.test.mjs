@@ -123,6 +123,41 @@ if (!selected || selected === 'forest-delivery') {
 }
 
 if (!selected || selected === 'salt-circuit') {
+  test('Salt Circuit rover and pursuit supports', { skip: Boolean(source) }, async () => {
+    const T = await import('../realtime/vendor/three.module.js')
+    const { vehicle } = await import('../realtime/scenes/salt/rally/vehicle.js')
+    const { finishes } = await import('../realtime/scenes/salt/rally/workshop.js')
+    const { base } = json('salt-circuit/rally/camera.json')
+    for (const far of [false, true]) {
+      const { body, L } = vehicle(T, finishes(T), base, far)
+      body.scale.y = far ? 0.9 : 1
+      body.updateMatrixWorld(true)
+      function contact(name, x, y, z, dx, dz, distance) {
+        const origin = new T.Vector3(x, y * body.scale.y, z)
+        const ray = new T.Raycaster(origin, new T.Vector3(dx, 0, dz), 0, distance)
+        assert.ok(ray.intersectObject(body).length, `${name} gap at ${x}, ${y}, ${z}`)
+      }
+      for (const side of [-1, 1]) {
+        for (const axle of [-1, 1]) {
+          for (const offset of [0, 0.22 - axle * 0.25, 0.22 + axle * 0.23])
+            contact('inboard carrier', side * 0.3, far ? 0.745 : 0.955, axle * (L + offset), side, 0, 0.2)
+        }
+        if (!far) continue
+        // Sweep from the chassis to each roof joint in unscaled body coordinates.
+        for (const [x, top, z] of [[0.741, 1.349, -1.1], [0.685, 1.58, -0.51], [0.818, 1.54, 0.72]]) {
+          for (let y = 0.9; y < top; y += 0.01)
+            contact('cage upright', side * x, y, z - 0.08, 0, 1, 0.16)
+        }
+        for (const z of [-1.79, 1.77])
+          contact('crossmember', side * 0.4, 0.75, z + 0.14, 0, -1, 0.28)
+        for (const offset of [-0.14, 0.14]) {
+          for (let y = 0.86; y < 1.15; y += 0.005)
+            contact('seat rail', side * 0.3 + offset, y, -0.51, 0, 1, 0.23)
+        }
+      }
+    }
+  })
+
   const salt = 'salt-circuit/'
   for (const [name, first, last, action] of [['flats', 4, 65, 'walker'], ['pilot', 66, 137, 'garment']]) {
     test('Salt Circuit ' + name, () => {

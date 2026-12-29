@@ -144,6 +144,8 @@ node tests/film-player.cjs
 
 ## 7. Restart after each film
 
+**Salt Circuit's last two cuts.** A terrain fix can expose a defect that was previously below the horizon. After changing camera freedom, repeat the extreme view *and* the view halfway there. For a vehicle, follow the load path from tire to arm, crossmember and chassis, and from seat and roll cage down to the frame. At the worst angle use a narrow ray sweep at both sides of each joint. On this rover and buggy the shared rig test now covers 24 suspension locations, six posts, four seat rails and the crossmembers. Use the same procedure for a saddle, pack, landing gear or cargo rack.
+
 **Make the final thumbnail last.** After an asset repair, regenerate the poster from the accepted live frame. The first forest poster still showed the retired pack and log after both had changed in 3D. Capture the native player with the directed camera and no controls. Compare its dimensions and silhouette with the current film before promoting the card.
 
 **From the forest and salt flats.** On a dressed character inspect where two individually closed pieces meet. Show the cuff, shell, pack and straps in reverse Clay, then use the same view with material and shadow. Check the *outside* of the toe pad against the actual moss, including the handoff pose. In a translucent effect, compare repeated draws at a single frozen index before blaming the clock. Removing only the dust shadow isolated rare one-code differences. Integrating extinction along the light ray in the ground shader kept the moving shadow and yielded 112 identical repeat comparisons. Add a deterministic replay fixture for the next translucent stack.

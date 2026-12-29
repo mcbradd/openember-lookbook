@@ -1,6 +1,28 @@
 # Bradd McBrearty · Real-time VFX and technical art
 
-[Explore the interactive portfolio](https://mcbradd.github.io/openember-lookbook/)
+[Explore the eight interactive studies](https://mcbradd.github.io/openember-lookbook/) · [Watch Films](https://mcbradd.github.io/openember-lookbook/films/) · [Inspect the Redline drift](https://mcbradd.github.io/openember-lookbook/?shot=redline)
+
+## Films
+
+Open **Films** to browse the collection. Use these direct links to inspect all five edits. Pause at a cut, drag to orbit and switch between Clay and Final on the same frame.
+
+- [Still Water](https://mcbradd.github.io/openember-lookbook/still-water/) follows a heron off the lake. Watch the ripples spread as its feet leave the water.
+- [Last Orders](https://mcbradd.github.io/openember-lookbook/last-orders/) opens under a red awning. Listen for the call at 4.28 seconds, then look for the kitten in the lantern light.
+- [Contour](https://mcbradd.github.io/openember-lookbook/contour/) brings the emerald into close view. Turn the hand to see where the fingers cross and the setting meets the stone.
+- [Forest Delivery](https://mcbradd.github.io/openember-lookbook/forest-delivery/) follows a bouncing pack over a log. Pause the handoff to see how the frog holds the fruit.
+- [Salt Circuit](https://mcbradd.github.io/openember-lookbook/salt-circuit/) cuts from a walker to a rover pursuit. Follow the dust from the wheels to the twin tracks across the flats.
+
+The films adapt scenes and audio from [local-atelier](https://github.com/mcbradd/local-atelier/tree/829f0edc52d446c8aec7514867f1a012d4b9aac3). The [film pipeline](FILM-PIPELINE.md) explains how independent portfolio review judges each cut in motion and from other angles. Strict source comparisons measure numerical error separately. Some tolerances remain open. The [sprint log](FILM-SPRINTS.md) records the iterations behind these ports. The work establishes no one-shot savings.
+
+### Rebuild and check the films
+
+Use Node and Git from this checkout. Keep the pinned source revision available in `C:/Projects/ComfUI_Codex` or pass `--source CHECKOUT` to either rebuild command. Install Three.js from the source lockfile.
+
+- `node tools/rebuild-films.mjs --check` compares the rebuilt assets with the checkout.
+- `node tools/rebuild-films.mjs --out NEW_DIRECTORY` writes a separate build to a new directory.
+- Install Playwright and Sharp in `.git/qa` and serve the checkout on `127.0.0.1:8241` for `node tools/film-rc.mjs --local`. Use `node tools/film-rc.mjs --live` with GitHub CLI access to check the published revision against HEAD. Add `--dry-run` to preview either run.
+
+## Interactive studies
 
 [Play Orrery](https://mcbradd.github.io/openember-lookbook/?shot=orrery) and pause at 7.5 seconds. The moon crosses the sun as the camera closes in on the brass rings. Compare the [silent 15-second master](https://mcbradd.github.io/openember-lookbook/orrery.mp4) with the live shot, then open **Explore scene** to turn the gimbals and move the window light.
 
