@@ -1,0 +1,55 @@
+# Interactive film release plan
+
+[Production guide](FILM-PIPELINE.md) · [Existing shot standard](REDLINE-SPEC.md) · [Source and edit decisions](https://github.com/mcbradd/local-atelier/blob/829f0ed/docs/production.md)
+
+## Plan review
+
+Ten independent specialists reviewed the same draft without author discussion, shared histories or access to one another's verdicts. Each received only the task, discipline and project paths. The second pass reviewed Git blob `1a51ecc23b852ea3e6b1f99fa42120ce04b989ae`. Every reviewer signed the plan. Film and measurement verdicts remain separate.
+
+| Reviewer | First challenge | Second verdict |
+| --- | --- | --- |
+| form1 · modeling and art direction | Signed with multi-angle construction checks | Signed |
+| lens1 · camera and edit | Require signed motion, offset persistence and exact pose at cut neighbors | Signed |
+| motion1 · animation and physics | Reject tangential slide on a moving support even at zero gap | Signed |
+| fx1 · effects | Reject hidden depth, duplicated split halves and non-restoring intensity | Signed |
+| light1 · shading and color | Signed and recommended a mid-gray transfer check | Signed |
+| sound1 · sound | Measure late cues, wraps and silence independently of launch | Signed |
+| ux1 · accessibility | Give sliders keyboard ownership and verify focus and lifecycle | Signed |
+| custody1 · QA | Freeze a per-cut rubric and protect the second reserve | Signed |
+| ship1 · release | Bind every loaded asset and sound to one deployed SHA | Signed |
+| economy1 · operations | Include planning, retries and cached usage and keep private inputs local | Signed |
+
+## Sprint board
+
+Each sprint is a short delivery cycle. Size is relative effort in points. A blocked item returns to its owner with a failing fixture. The next film inherits the previous film's updated guide and measurements. Review an actual playable build at each milestone.
+
+| Sprint and epic | Stories in delivery order | Exit and dependency |
+| --- | --- | --- |
+| S0 · Evidence, 3 | E1 As director I can distinguish the brief from the current shot. E2 As producer I can trace effort and inspect reviewer objections. E3 As QA I can fail an absent or invalid implementation. | M0 signed guide, scope, test-first commit and release checklist. No production edits before M0. |
+| S1 · Shared player, 8 | P1 As a viewer I can discover films and return to Redline. P2 I can hear the complete edit, seek to an exact frame and loop. P3 I can orbit, relight and compare passes, with mouse, touch or keyboard. P4 As an artist I can rebuild one scene without processing other films. | M1 after M0. Local player, isolated source imports, testable APIs and one vertical slice. |
+| S2 · Still Water, 5 | W1 As a viewer I can watch the heron lift cleanly from the water. W2 I can inspect the carved wings and reflection separately. W3 As QA I can follow the flock across the disc. | M2 after M1. Inspect lake, lift and crossing. Record verdict, publish under the status justified by evidence and update playbook. |
+| S3 · Last Orders, 5 | L1 I can orbit a coherent boat. L2 I can hear the call before the cut. L3 I can inspect the kitten, rain and two-cat ending. | M3 after M2 retrospective. Require the three interactions and cross-cut sound. |
+| S4 · Contour, 8 | C1 I can follow light through a setting. C2 I can inspect grip, overlap and scale from another angle. C3 I can examine the ring on the portrait. | M4 after M3 retrospective. Check all three settings and attached materials. |
+| S5 · Forest Delivery, 8 | F1 I can see a planted foot on bark. F2 I can follow the sheltered face in rain. F3 I can inspect fingers, fruit and snail through the handoff. | M5 after M4 retrospective. Reject sliding and missing forms. |
+| S6 · Salt Circuit, 13 | S1 I can see the walker and pilot close up. S2 I can orbit the scout and isolate the discharge. S3 I can track two rally views and hear the quiet tail. | M6 after M5 retrospective. Inspect six shots, all timebase conversions, independent sound wrap and motion continuity. |
+| S7 · Combined release, 8 | R1 As a reviewer I can reproduce the same five edits on a single revision. R2 As a visitor I can reach each production directly in the VFX portfolio. R3 As producer I can verify signed approvals, usage and unresolved deviations. | M7 after M6 and final retrospective. Freeze, robust tests, publish, repeat against public bytes and sign. For strict fidelity follow the separate reserve sequence in the guide. |
+
+## Definition of ready
+
+The film owner receives the source revision, approved calibration directory, cut table, risk checks, editable scene and data closure, named test and write boundaries. Before production edits, write failing unit tests for shared invariants. Before each new effect or defect fix, add the expected observation and a deliberate failing example. Keep private reports outside the web root. Do not infer approval from source publication.
+
+## Validation and definition of done
+
+- **Development.** Run the affected Node unit test and one focused browser inspection at the changed cut. Check one unchanged pose. Use the previously frozen calibration pack and no reserve pixels. Keep repeats limited to the changed component. Share the worst discrepancy and its location.
+- **Unit fixtures.** `node --test tests/film-clock.test.mjs tests/film-inspection.test.mjs tests/film-evidence.test.mjs` covers every index, wrap and audio gap, preservation of the paused frame across controls, independent pass order and failure on stale or missing evidence. The suite must first fail against missing modules. It cannot prove visible quality.
+- **Release candidate.** Freeze content, then run the guide's browser matrix, production sound and negative controls, directed and altered-angle native captures, performance and accessibility tests. Use desktop Chrome plus Firefox and WebKit where available, portrait and landscape touch simulation and a genuine WebGL-disabled path. Classify emulation and untested hardware. Recheck Redline and the existing gallery using `tests/interactive-shots.cjs`, `tests/scenes.cjs`, `tests/clay.cjs`, `tests/compat.cjs` and `tests/viewports.cjs` on release. Preserve existing scene-specific regressions. For failed checks reproduce, patch and re-freeze.
+- **Independent acceptance.** For each shot record observer, revision, time range, camera, controls, browser and review media. Require the guide's rubric for geometry, camera, motion, lighting, effects, sound and controls. Keep each defect and its disposition, plus evidence of action at full speed. Only an independently accepted film can be presented as a finished study. Record the quantitative comparison separately, including any failed, unmeasurable or untested observations. A visual signature cannot override a measured failure.
+- **Published.** Ship reviewed files through main, confirm the Pages build and actual response digests, exercise the exact public routes, and repeat independent inspection against the same files. Each film requires a reachable link, working native 3D, complete timing, audio and inspection controls. All five must coexist. The combined evidence package uses the frozen five-film protocol and distinct calibration, blind and full-film results. A preview, a different site or a local render does not complete delivery.
+- **Retrospective.** Record first-candidate outcome, effort, proof links, failure cause, prevention and remaining risk. Revise the guide, regression fixtures and next milestone. For the final freeze, store the revision-bound report externally so recording the outcome does not change the build.
+
+## Delivery log
+
+| Milestone | Evidence | Status |
+| --- | --- | --- |
+| M0 | Redline a3e028d, Local Atelier 829f0ed, 18 cuts, 1,407 indices. Two plan rounds. | Guide approved. Runtime acceptance pending. |
+| M1–M7 | Require the work and live evidence above. | Open |
